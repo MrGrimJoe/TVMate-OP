@@ -1,0 +1,353 @@
+import { KeyRound, Lock, Plus, Shield, Trash2, Unlock, User } from 'lucide-react';
+import React, { useState } from 'react';
+import { useApp } from '../../context/AppContext';
+import type { AspectRatioMode } from '../../types/media';
+import { PWAInstallButton } from '../pwa/PWAInstallButton';
+
+export const SettingsView: React.FC = () => {
+  const {
+    settings,
+    profiles,
+    updateSettings,
+    setParentalPin,
+    saveProfile,
+    deleteProfile,
+    toggleSamplePack,
+    resetAllAppData,
+    vaultUnlocked,
+    unlockVault,
+    lockVault,
+  } = useApp();
+
+  const [newProfileName, setNewProfileName] = useState('');
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinMsg, setPinMsg] = useState('');
+  const [vaultPassphrase, setVaultPassphrase] = useState('');
+  const [vaultMsg, setVaultMsg] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const handleAddProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProfileName.trim()) return;
+    await saveProfile({
+      id: `profile_${Date.now()}`,
+      name: newProfileName.trim(),
+      isKidSafe: false,
+      createdAt: Date.now(),
+    });
+    setNewProfileName('');
+  };
+
+  const handleSetPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await setParentalPin(pinDraft);
+    setPinMsg(pinDraft.trim() ? 'Parental PIN updated.' : 'Parental PIN cleared.');
+    setPinDraft('');
+  };
+
+  const handleVaultUnlock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!vaultPassphrase.trim()) return;
+    const ok = await unlockVault(vaultPassphrase);
+    if (ok) {
+      await updateSettings({ vaultEnabled: true });
+      setVaultMsg('Encrypted vault unlocked for this session.');
+      setVaultPassphrase('');
+    } else {
+      setVaultMsg('Passphrase did not match stored vault secrets.');
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6 p-4 lg:p-6">
+      <div>
+        <h1 className="text-xl font-bold tracking-tight text-[#f3f5f8]">Settings</h1>
+        <p className="mt-0.5 text-xs text-[#9aa3b2]">
+          Playback defaults, profiles, security vault, PWA installation, and browser compatibility.
+        </p>
+      </div>
+
+      {/* Profiles */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#12151b] p-5 space-y-4">
+        <div className="flex items-center gap-2">
+          <User className="h-4 w-4 text-[#3b82f6]" />
+          <h2 className="text-sm font-semibold text-[#f3f5f8]">Profiles</h2>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {profiles.map((p) => (
+            <div
+              key={p.id}
+              className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                settings.activeProfileId === p.id
+                  ? 'border-[#3b82f6] bg-[#3b82f6]/15 text-white'
+                  : 'border-white/10 bg-[#0b0d10] text-[#9aa3b2]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => void updateSettings({ activeProfileId: p.id })}
+                className="font-medium"
+              >
+                {p.name}
+              </button>
+              {p.id !== 'profile_default' && (
+                <button
+                  type="button"
+                  onClick={() => void deleteProfile(p.id)}
+                  aria-label={`Delete profile ${p.name}`}
+                  className="text-[#657083] hover:text-red-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <form onSubmit={handleAddProfile} className="flex gap-2">
+          <input
+            type="text"
+            value={newProfileName}
+            onChange={(e) => setNewProfileName(e.target.value)}
+            placeholder="New profile name"
+            className="h-9 flex-1 max-w-xs rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-xs text-[#f3f5f8]"
+          />
+          <button
+            type="submit"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-[#181c24] px-3 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add Profile</span>
+          </button>
+        </form>
+      </section>
+
+      {/* Playback & Library Preferences */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#12151b] p-5 space-y-4">
+        <h2 className="text-sm font-semibold text-[#f3f5f8]">Playback &amp; Library</h2>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs text-[#9aa3b2]">Default Aspect Ratio</label>
+            <select
+              value={settings.defaultAspectRatio}
+              onChange={(e) =>
+                void updateSettings({ defaultAspectRatio: e.target.value as AspectRatioMode })
+              }
+              className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-xs text-[#f3f5f8]"
+            >
+              <option value="fit">Fit (Preserve Aspect)</option>
+              <option value="fill">Fill Screen</option>
+              <option value="cover">Cover / Crop</option>
+              <option value="16:9">Force 16:9</option>
+              <option value="4:3">Force 4:3</option>
+              <option value="21:9">Force 21:9</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs text-[#9aa3b2]">Default Camera Grid</label>
+            <select
+              value={settings.cameraDefaultLayout}
+              onChange={(e) =>
+                void updateSettings({
+                  cameraDefaultLayout: Number(e.target.value) as 1 | 2 | 4 | 9 | 16,
+                })
+              }
+              className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-xs text-[#f3f5f8]"
+            >
+              <option value={1}>Single Camera (1x)</option>
+              <option value={2}>2-Camera Split</option>
+              <option value={4}>4-Camera Quad</option>
+              <option value={9}>9-Camera Grid</option>
+              <option value={16}>16-Camera Wall</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="space-y-2.5 pt-1 text-xs text-[#f3f5f8]">
+          <label className="flex items-center justify-between gap-4">
+            <span>Auto-reconnect dropped live streams (up to 3 attempts)</span>
+            <input
+              type="checkbox"
+              checked={settings.autoReconnect}
+              onChange={(e) => void updateSettings({ autoReconnect: e.target.checked })}
+              className="accent-[#3b82f6]"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-4">
+            <span>Prefer Low-Latency HLS mode</span>
+            <input
+              type="checkbox"
+              checked={settings.preferLowLatencyHls}
+              onChange={(e) => void updateSettings({ preferLowLatencyHls: e.target.checked })}
+              className="accent-[#3b82f6]"
+            />
+          </label>
+          <label className="flex items-center justify-between gap-4">
+            <span>Include Open Media Demo Pack (public HLS / DASH / Blender test streams)</span>
+            <input
+              type="checkbox"
+              checked={settings.showSamplePack}
+              onChange={(e) => void toggleSamplePack(e.target.checked)}
+              className="accent-[#3b82f6]"
+            />
+          </label>
+        </div>
+      </section>
+
+      {/* Security, Encrypted Vault & Parental Controls */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#12151b] p-5 space-y-5">
+        <div className="flex items-center gap-2">
+          <Shield className="h-4 w-4 text-[#3b82f6]" />
+          <h2 className="text-sm font-semibold text-[#f3f5f8]">
+            Security Vault &amp; Parental Controls
+          </h2>
+        </div>
+
+        {/* Web Crypto Encrypted Vault */}
+        <div className="rounded-lg border border-white/[0.07] bg-[#0e1015] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#f3f5f8]">
+              <KeyRound className="h-3.5 w-3.5 text-[#3b82f6]" />
+              Web Crypto AES-GCM Credential Vault
+            </span>
+            <span className="text-xs text-[#9aa3b2]">
+              {vaultUnlocked ? 'Unlocked' : settings.vaultEnabled ? 'Locked' : 'Session-only secrets'}
+            </span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#9aa3b2]">
+            Enable vault encryption with a passphrase to persist provider passwords in IndexedDB using PBKDF2 + AES-GCM. Note: Browser-side encryption protects stored records at rest against casual inspection, but does not make a compromised device or origin completely secure.
+          </p>
+
+          {vaultUnlocked ? (
+            <button
+              type="button"
+              onClick={lockVault}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#181c24] px-3 py-1.5 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>Lock Vault</span>
+            </button>
+          ) : (
+            <form onSubmit={handleVaultUnlock} className="flex flex-wrap gap-2">
+              <input
+                type="password"
+                value={vaultPassphrase}
+                onChange={(e) => setVaultPassphrase(e.target.value)}
+                placeholder="Enter or create vault passphrase"
+                className="h-9 flex-1 min-w-[200px] rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-xs text-[#f3f5f8]"
+              />
+              <button
+                type="submit"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3.5 text-xs font-medium text-white hover:bg-[#2563eb]"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                <span>Unlock Vault</span>
+              </button>
+            </form>
+          )}
+          {vaultMsg && <p className="text-xs text-[#3b82f6]">{vaultMsg}</p>}
+        </div>
+
+        {/* Parental PIN */}
+        <form onSubmit={handleSetPin} className="space-y-2">
+          <label className="block text-xs font-medium text-[#9aa3b2]">
+            Parental Control PIN {settings.parentalPinHash ? '(Configured)' : '(Not set)'}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinDraft}
+              onChange={(e) => setPinDraft(e.target.value)}
+              placeholder="Set new PIN (leave blank & save to clear)"
+              className="h-9 flex-1 min-w-[200px] rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-xs text-[#f3f5f8]"
+            />
+            <button
+              type="submit"
+              className="h-9 rounded-lg border border-white/10 bg-[#181c24] px-3.5 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+            >
+              Save PIN
+            </button>
+          </div>
+          {pinMsg && <p className="text-xs text-[#9aa3b2]">{pinMsg}</p>}
+        </form>
+      </section>
+
+      {/* Browser Compatibility & PWA Installation */}
+      <section className="rounded-xl border border-white/[0.08] bg-[#12151b] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-[#f3f5f8]">
+              Progressive Web App &amp; Protocol Compatibility
+            </h2>
+            <p className="mt-0.5 text-xs text-[#9aa3b2]">
+              Honest browser engine capability matrix for this device.
+            </p>
+          </div>
+          <PWAInstallButton variant="settings" />
+        </div>
+
+        <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-[#0e1015] text-xs">
+          <div className="flex items-center justify-between px-3.5 py-2.5">
+            <span className="text-[#f3f5f8]">HLS (.m3u8)</span>
+            <span className="text-emerald-400">Supported (HLS.js MSE / Native Safari)</span>
+          </div>
+          <div className="flex items-center justify-between px-3.5 py-2.5">
+            <span className="text-[#f3f5f8]">MPEG-DASH (.mpd)</span>
+            <span className="text-emerald-400">Supported (dash.js MSE)</span>
+          </div>
+          <div className="flex items-center justify-between px-3.5 py-2.5">
+            <span className="text-[#f3f5f8]">MP4 / WebM / MP3 / AAC / WAV</span>
+            <span className="text-emerald-400">Supported (HTML5 Media API)</span>
+          </div>
+          <div className="flex items-center justify-between px-3.5 py-2.5">
+            <span className="text-[#f3f5f8]">WebRTC (WHEP) &amp; MJPEG Cameras</span>
+            <span className="text-emerald-400">Supported (CORS / signaling permitting)</span>
+          </div>
+          <div className="flex items-center justify-between px-3.5 py-2.5">
+            <span className="text-[#f3f5f8]">RTSP / RTP / Raw UDP</span>
+            <span className="text-amber-400">Requires HLS or WebRTC Gateway Bridge</span>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-white/[0.07] pt-4">
+          <span className="text-xs text-[#9aa3b2]">
+            Clear all sources, cached catalogs, favorites, history, and vault secrets from IndexedDB.
+          </span>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20"
+            >
+              Reset Local Data
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#9aa3b2]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await resetAllAppData();
+                  setConfirmReset(false);
+                }}
+                className="rounded-lg bg-red-600 px-3 py-2 text-xs font-medium text-white hover:bg-red-700"
+              >
+                Confirm Wipe
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+};

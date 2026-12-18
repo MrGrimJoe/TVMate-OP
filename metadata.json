@@ -1,0 +1,6 @@
+{
+  "name": "TVmate OP",
+  "description": "Universal media playback and organization PWA for IPTV providers, direct streams, playlists, and multi-camera feeds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
