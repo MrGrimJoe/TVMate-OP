@@ -1,8 +1,10 @@
 import { KeyRound, Lock, Plus, Shield, Trash2, Unlock, User } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { AspectRatioMode } from '../../types/media';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
+
+const ProvidersPanel = lazy(() => import('../provider/ProvidersPanel'));
 
 export const SettingsView: React.FC = () => {
   const {
@@ -348,6 +350,10 @@ export const SettingsView: React.FC = () => {
           )}
         </div>
       </section>
+
+      <Suspense fallback={null}>
+        <ProvidersPanel />
+      </Suspense>
     </div>
   );
 };

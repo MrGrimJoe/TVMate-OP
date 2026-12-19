@@ -859,6 +859,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     credentialVault.lock();
     setVaultUnlocked(false);
     await localDb.clearAllData();
+    window.dispatchEvent(new Event('tvmate:reset'));
     await loadAllFromDb();
   }, [loadAllFromDb]);
 

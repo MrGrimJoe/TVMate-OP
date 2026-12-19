@@ -82,6 +82,8 @@ export interface MediaSource {
   xmltvUrl?: string;
   hasEncryptedSecret?: boolean;
   secretRefId?: string;
+  /** Set when this source was delivered by a provider invitation; links it to its provider connection. */
+  providerConnectionId?: string;
   status: SourceConnectionStatus;
   lastSyncedAt?: number;
   itemCounts?: {

@@ -42,3 +42,10 @@ persisted in history. The app makes no network requests to third parties (no web
 - [`docs/DRM.md`](docs/DRM.md): protected-content playback
 - [`docs/DESIGN.md`](docs/DESIGN.md): colour tokens, contrast, touch targets, safe areas
 - [`docs/AUDIT.md`](docs/AUDIT.md): what was found broken and what changed
+
+
+## Provider invitations, PWA and Android
+
+- **Optional provider invitations.** Providers can send an invitation link (`/i/<token>`); the app shows a confirmation sheet and only contacts the backend after the user taps Accept. The player works fully without any of it. Set `VITE_TVMATE_API_URL` to enable it. The backend/site contract is in [`docs/PROVIDER_PLATFORM.md`](docs/PROVIDER_PLATFORM.md), with a reference D1 schema in `docs/backend/schema.sql`.
+- **PWA.** Installable, offline shell, about 0.56 MB precache. Engines (hls.js, dash.js) and images are cached on first use.
+- **Google Play.** Trusted Web Activity packaging and Digital Asset Links are described in [`docs/ANDROID.md`](docs/ANDROID.md).

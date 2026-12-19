@@ -6,3 +6,13 @@ coverage/
 *.log
 .env*
 !.env.example
+android/twa-manifest.json
+android/android.keystore
+android/app/
+android/build/
+android/.gradle/
+android/*.aab
+android/*.apk
+android/gradle*
+android/local.properties
+android/store_icon.png

@@ -5,11 +5,48 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+const pkg = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf-8')) as {version: string};
+
+// Digital Asset Links for the Android Trusted Web Activity. Generated from the environment so real signing
+// fingerprints never have to be committed. Without them no file is emitted (a wrong file breaks App Links).
+function assetLinksPlugin() {
+  return {
+    name: 'tvmate-assetlinks',
+    apply: 'build' as const,
+    generateBundle(this: {emitFile: (f: {type: 'asset'; fileName: string; source: string}) => void}) {
+      const pkgName = process.env.ANDROID_PACKAGE_NAME;
+      const prints = (process.env.ANDROID_SHA256_CERT_FINGERPRINTS ?? '')
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      if (!pkgName || prints.length === 0) return;
+      this.emitFile({
+        type: 'asset',
+        fileName: '.well-known/assetlinks.json',
+        source: JSON.stringify(
+          [
+            {
+              relation: ['delegate_permission/common.handle_all_urls'],
+              target: {namespace: 'android_app', package_name: pkgName, sha256_cert_fingerprints: prints},
+            },
+          ],
+          null,
+          2
+        ),
+      });
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(pkg.version),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      assetLinksPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
@@ -25,6 +62,17 @@ export default defineConfig(() => {
           orientation: 'any',
           start_url: '/',
           scope: '/',
+          lang: 'en',
+          categories: ['entertainment', 'video', 'multimedia'],
+          display_override: ['standalone', 'minimal-ui'],
+          prefer_related_applications: false,
+          // Keep invitation links inside the one open window instead of spawning another.
+          launch_handler: {client_mode: ['navigate-existing', 'auto']},
+          shortcuts: [
+            {name: 'Live TV', short_name: 'Live', url: '/?section=live', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
+            {name: 'Cameras', short_name: 'Cameras', url: '/?section=cameras', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
+            {name: 'Sources', short_name: 'Sources', url: '/?section=sources', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',
@@ -47,13 +95,37 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
+          // Precache only the app shell. The HLS/DASH engines and photos are fetched when first needed,
+          // so installing the app is a ~0.5 MB download instead of 7 MB.
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff2}', '*.png'],
+          globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', 'src/assets/**'],
           navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/v1\//],
+          cleanupOutdatedCaches: true,
+          navigationPreload: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/(hls|dash\.all)[^/]*\.js$/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'player-engines',
+                expiration: {maxEntries: 6, maxAgeSeconds: 60 * 60 * 24 * 90},
+              },
+            },
+            {
+              urlPattern: ({request, url}) => request.destination === 'image' && url.origin === self.location.origin,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'app-images',
+                expiration: {maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 30},
+              },
+            },
+          ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
@@ -85,6 +157,8 @@ export default defineConfig(() => {
       },
     },
     build: {
+      target: 'es2022',
+      cssCodeSplit: true,
       // hls.js and dash.js are loaded on demand when something plays, so their size does not affect startup.
       chunkSizeWarningLimit: 900,
     },

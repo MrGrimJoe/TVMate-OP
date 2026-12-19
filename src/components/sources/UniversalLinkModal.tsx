@@ -2,6 +2,8 @@ import { AlertTriangle, CheckCircle2, FolderPlus, Link2, Play, ShieldAlert, X } 
 import React, { useMemo, useState } from 'react';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
+import { extractInvitationToken } from '../../provider/invite';
+import { useProvider } from '../../provider/ProviderContext';
 import { classifyMediaUrl, getFormatLabel } from '../../media/urlClassifier';
 import { DrmFields, drmFormToConfig, EMPTY_DRM_FORM, type DrmFormState } from './DrmFields';
 import type { MediaFormat } from '../../types/media';
@@ -23,6 +25,7 @@ const MANUAL_FORMAT_OPTIONS: Array<{ value: MediaFormat; label: string }> = [
 
 export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { playMedia, saveSource, setSection } = useApp();
+  const { openInvitation } = useProvider();
   const [input, setInput] = useState('');
   const [title, setTitle] = useState('');
   const [manualFormat, setManualFormat] = useState<MediaFormat | 'auto'>('auto');
@@ -47,6 +50,14 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
 
   const handleOpenOrPlay = async () => {
     if (!input.trim()) return;
+
+    // A TVmate OP invitation link opens the confirmation sheet; it is never redeemed here.
+    if (extractInvitationToken(input)) {
+      const res = openInvitation(input);
+      if (res.ok) onClose();
+      else setStatusMsg(res.message ?? 'Invalid invitation link.');
+      return;
+    }
 
     if (tokenMatch) {
       const res = await tokenAdapterRegistry.resolveInput(input);
