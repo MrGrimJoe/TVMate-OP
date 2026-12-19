@@ -1,0 +1,48 @@
+# Design system
+
+The interface follows Apple's Human Interface Guidelines foundations (accessibility, colour, typography,
+layout) translated for a web PWA. Apple's platform components (tab bars, sheets) are matched where they
+already exist: a bottom tab bar on narrow screens, a sidebar on wide screens, sheets with a way out.
+
+## Appearance
+
+Dark only, by design: this is a video app and content (artwork, the player) carries the colour. Setting
+`color-scheme: dark` makes native controls and scrollbars match. A light appearance is **not** included: the
+interface uses roughly 200 white-alpha overlay classes that each need a considered light equivalent.
+
+## Tokens (`src/index.css`, `@theme`)
+
+Use the semantic class, never a hex value.
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `canvas` / `inset` / `surface` / `elevated` / `hover` | `#0b0d10` / `#0e1015` / `#12151b` / `#181c24` / `#1f242f` | Backgrounds, darkest to lightest |
+| `label` | `#f3f5f8` | Primary text |
+| `label-2` | `#9aa3b2` | Secondary text |
+| `label-3` | `#8892a3` | Tertiary text and placeholders |
+| `accent` / `accent-pressed` | `#2563eb` / `#1d4ed8` | Primary buttons (white text) |
+| `accent-text` | `#5b9dff` | Blue text, icons, focus ring on dark surfaces |
+
+### Measured contrast (WCAG, all text must reach 4.5:1)
+
+| Pair | canvas | surface | elevated | hover |
+| --- | --- | --- | --- | --- |
+| `label-2` on | 7.65 | 7.19 | 6.71 | 6.11 |
+| `label-3` on | 6.20 | 5.82 | 5.43 | 4.95 |
+| `accent-text` on | 7.15 | 6.71 | 6.27 | 5.71 |
+
+White on `accent` is 5.17:1. Before this change `#657083` text was 3.1 to 3.9:1 and white on `#3b82f6` was 3.68:1.
+
+## Rules
+
+- **Fonts**: system stack only (`-apple-system`, SF Pro, Segoe UI, Roboto). No web fonts, so no third-party
+  requests and full offline support.
+- **Type**: nothing below 11 px. Secondary text is 12 px or larger.
+- **Hit regions**: icon-only buttons (anything with an `aria-label`), selects and checkboxes are at least
+  44 x 44 px on touch devices (`pointer: coarse`).
+- **Safe areas**: the header, mobile tab bar, mobile sheet and the full-screen player add
+  `env(safe-area-inset-*)`. The shell uses `dvh`, not `vh`, so mobile browser toolbars do not cover content.
+- **Motion**: transitions are removed under `prefers-reduced-motion`.
+- **Focus**: a visible 2 px ring on every focusable element (`accent-text`).
+- **Dialogs**: every modal has `role="dialog"`, `aria-modal` and a label.
+- **Names**: every icon-only button has an accessible name.
