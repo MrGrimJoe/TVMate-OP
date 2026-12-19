@@ -1,8 +1,8 @@
 import { Heart, Layers, Loader2, Play, Search, X } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
+import { resolveSourceSecret } from '../../adapters/sourceRegistry';
 import { fetchXtreamSeriesSeasons } from '../../adapters/xtreamAdapter';
 import { useApp } from '../../context/AppContext';
-import { credentialVault } from '../../security/cryptoVault';
 import type { Episode, PlaybackTarget, Season, SeriesItem } from '../../types/media';
 import { MediaArtwork } from '../ui/MediaArtwork';
 
@@ -35,20 +35,20 @@ export const SeriesView: React.FC = () => {
     <div className="space-y-6 p-4 lg:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#f3f5f8]">Series</h1>
-          <p className="mt-0.5 text-xs text-[#9aa3b2] tabular-nums">
+          <h1 className="text-xl font-bold tracking-tight text-label">Series</h1>
+          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
             {filtered.length} series available across enabled sources
           </p>
         </div>
 
         <div className="relative sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#657083]" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-label-3" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search series..."
-            className="h-9 w-full rounded-lg border border-white/10 bg-[#12151b] pl-9 pr-3 text-xs text-[#f3f5f8] placeholder-[#657083] focus:border-[#3b82f6] focus:outline-none"
+            className="h-9 w-full rounded-lg border border-white/10 bg-surface pl-9 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
           />
         </div>
       </div>
@@ -61,8 +61,8 @@ export const SeriesView: React.FC = () => {
             onClick={() => setSelectedCategory(cat)}
             className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               selectedCategory === cat
-                ? 'bg-[#3b82f6] text-white'
-                : 'bg-[#12151b] text-[#9aa3b2] hover:bg-[#181c24] hover:text-[#f3f5f8]'
+                ? 'bg-accent text-white'
+                : 'bg-surface text-label-2 hover:bg-elevated hover:text-label'
             }`}
           >
             {cat}
@@ -71,10 +71,10 @@ export const SeriesView: React.FC = () => {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.07] bg-[#12151b] p-12 text-center">
-          <Layers className="mx-auto h-8 w-8 text-[#657083]" />
-          <p className="mt-3 text-sm font-medium text-[#f3f5f8]">No series found</p>
-          <p className="mt-1 text-xs text-[#9aa3b2]">
+        <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
+          <Layers className="mx-auto h-8 w-8 text-label-3" />
+          <p className="mt-3 text-sm font-medium text-label">No series found</p>
+          <p className="mt-1 text-xs text-label-2">
             Add an Xtream Codes source with series catalogs or enable the Open Media Demo Pack.
           </p>
         </div>
@@ -88,7 +88,7 @@ export const SeriesView: React.FC = () => {
               onClick={() => setSelectedSeries(item)}
               className="group text-left"
             >
-              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-[#12151b]">
+              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                 <MediaArtwork
                   src={item.poster}
                   alt={item.title}
@@ -96,8 +96,8 @@ export const SeriesView: React.FC = () => {
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                 />
               </div>
-              <p className="mt-2 truncate text-sm font-medium text-[#f3f5f8]">{item.title}</p>
-              <p className="truncate text-xs text-[#9aa3b2] tabular-nums">
+              <p className="mt-2 truncate text-sm font-medium text-label">{item.title}</p>
+              <p className="truncate text-xs text-label-2 tabular-nums">
                 {item.seasons.length > 0
                   ? `${item.seasons.length} Season${item.seasons.length > 1 ? 's' : ''}`
                   : item.category}
@@ -115,7 +115,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
   item,
   onClose,
 }) => {
-  const { sources, history, playMedia, toggleFavorite, isFavorite } = useApp();
+  const { sources, history, playMedia, toggleFavorite, isFavorite, cacheSeriesSeasons } = useApp();
   const [seasons, setSeasons] = useState<Season[]>(item.seasons);
   const [loadingSeasons, setLoadingSeasons] = useState(false);
   const [seasonError, setSeasonError] = useState('');
@@ -134,32 +134,43 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
     }
 
     const src = sources.find((s) => s.id === item.sourceId);
-    if (src?.type === 'xtream' && src.url && src.username) {
-      const secret = src.secretRefId ? credentialVault.getSessionSecret(src.secretRefId) : '';
-      if (!secret) {
-        setSeasonError('Unlock your encrypted vault in Settings to fetch Xtream series episodes.');
-        return;
-      }
-      const numericId = item.id.split('_xt_series_')[1];
-      if (!numericId) return;
+    if (src?.type !== 'xtream' || !src.url || !src.username) return;
 
-      setLoadingSeasons(true);
-      setSeasonError('');
-      fetchXtreamSeriesSeasons(src.id, numericId, {
-        portalUrl: src.url,
-        username: src.username,
-        password: secret,
+    const numericId = item.id.split('_xt_series_')[1];
+    if (!numericId) return;
+
+    let cancelled = false;
+    setLoadingSeasons(true);
+    setSeasonError('');
+
+    resolveSourceSecret(src)
+      .then((password) =>
+        fetchXtreamSeriesSeasons(src.id, numericId, {
+          portalUrl: src.url!,
+          username: src.username!,
+          password,
+        })
+      )
+      .then(async (fetched) => {
+        if (cancelled) return;
+        setSeasons(fetched);
+        if (fetched[0]) setActiveSeasonNum(fetched[0].seasonNumber);
+        // Keep what was fetched so episodes can be resumed from history later.
+        await cacheSeriesSeasons(item.id, fetched);
       })
-        .then((fetched) => {
-          setSeasons(fetched);
-          if (fetched[0]) setActiveSeasonNum(fetched[0].seasonNumber);
-        })
-        .catch((err) => {
-          setSeasonError(err instanceof Error ? err.message : 'Unable to load episodes.');
-        })
-        .finally(() => setLoadingSeasons(false));
-    }
-  }, [item, sources]);
+      .catch((err) => {
+        if (!cancelled) setSeasonError(err instanceof Error ? err.message : 'Unable to load episodes.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingSeasons(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  // Re-run only when the selected show (or its cached seasons) changes, not on every context update.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, item.seasons.length, sources.length]);
 
   const activeSeason = seasons.find((s) => s.seasonNumber === activeSeasonNum) || seasons[0];
 
@@ -200,11 +211,12 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
 
   return (
     <div
+      role="dialog" aria-modal="true" aria-label="Series details"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-white/10 bg-[#12151b]"
+        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-white/10 bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -218,7 +230,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
 
         {/* Series Header */}
         <div className="flex flex-col gap-5 border-b border-white/[0.07] p-5 sm:flex-row sm:p-7">
-          <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#0b0d10] sm:w-40">
+          <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-canvas sm:w-40">
             <MediaArtwork
               src={item.poster}
               alt={item.title}
@@ -228,10 +240,10 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
           </div>
 
           <div className="flex-1 space-y-2.5 pr-8">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#9aa3b2]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-label-2">
               {item.isSample && (
                 <>
-                  <span className="font-medium text-[#3b82f6]">Sample Open Media</span>
+                  <span className="font-medium text-accent-text">Sample Open Media</span>
                   <span aria-hidden="true">·</span>
                 </>
               )}
@@ -250,10 +262,10 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
               )}
             </div>
 
-            <h2 className="text-2xl font-bold tracking-tight text-[#f3f5f8]">{item.title}</h2>
+            <h2 className="text-2xl font-bold tracking-tight text-label">{item.title}</h2>
 
             {item.description && (
-              <p className="text-sm leading-relaxed text-[#9aa3b2]">{item.description}</p>
+              <p className="text-sm leading-relaxed text-label-2">{item.description}</p>
             )}
 
             <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -261,7 +273,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                 <button
                   type="button"
                   onClick={() => playEpisode(firstPlayable)}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium text-white hover:bg-[#2563eb]"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>Play S{firstPlayable.seasonNumber}E{firstPlayable.episodeNumber}</span>
@@ -280,7 +292,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                     image: item.poster,
                   })
                 }
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-[#181c24] px-4 text-sm font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-elevated px-4 text-sm font-medium text-label hover:bg-hover"
               >
                 <Heart className={`h-4 w-4 ${fav ? 'fill-amber-400 text-amber-400' : ''}`} />
                 <span>{fav ? 'Favorited' : 'Favorite'}</span>
@@ -292,8 +304,8 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
         {/* Seasons & Episodes */}
         <div className="p-5 sm:p-7 space-y-4">
           {loadingSeasons ? (
-            <div className="flex items-center gap-2 py-8 text-sm text-[#9aa3b2]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#3b82f6]" />
+            <div className="flex items-center gap-2 py-8 text-sm text-label-2">
+              <Loader2 className="h-4 w-4 animate-spin text-accent-text" />
               <span>Loading seasons and episodes from provider...</span>
             </div>
           ) : seasonError ? (
@@ -301,7 +313,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
               {seasonError}
             </div>
           ) : seasons.length === 0 ? (
-            <p className="text-xs text-[#657083]">No episodes available for this series.</p>
+            <p className="text-xs text-label-3">No episodes available for this series.</p>
           ) : (
             <>
               <div className="no-scrollbar flex items-center gap-2 overflow-x-auto border-b border-white/[0.07] pb-3">
@@ -312,8 +324,8 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                     onClick={() => setActiveSeasonNum(s.seasonNumber)}
                     className={`rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                       activeSeason?.seasonNumber === s.seasonNumber
-                        ? 'bg-[#3b82f6] text-white'
-                        : 'bg-[#181c24] text-[#9aa3b2] hover:text-white'
+                        ? 'bg-accent text-white'
+                        : 'bg-elevated text-label-2 hover:text-white'
                     }`}
                   >
                     {s.title} ({s.episodes.length})
@@ -321,7 +333,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                 ))}
               </div>
 
-              <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-[#0e1015]">
+              <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-inset">
                 {activeSeason?.episodes.map((ep) => {
                   const prog = episodeHistoryMap.get(ep.id);
                   const pct =
@@ -336,7 +348,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                       onClick={() => playEpisode(ep)}
                       className="flex w-full items-center gap-4 p-3.5 text-left transition-colors hover:bg-white/[0.03]"
                     >
-                      <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded border border-white/10 bg-[#12151b]">
+                      <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded border border-white/10 bg-surface">
                         <MediaArtwork
                           src={ep.thumbnail || item.poster}
                           alt={ep.title}
@@ -348,27 +360,27 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                         </div>
                         {pct > 2 && (
                           <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/20">
-                            <div className="h-full bg-[#3b82f6]" style={{ width: `${pct}%` }} />
+                            <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
                           </div>
                         )}
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-sm font-medium text-[#f3f5f8]">
-                            <span className="mr-2 font-[var(--font-mono)] text-xs text-[#657083] tabular-nums">
+                          <p className="truncate text-sm font-medium text-label">
+                            <span className="mr-2 font-[var(--font-mono)] text-xs text-label-3 tabular-nums">
                               E{String(ep.episodeNumber).padStart(2, '0')}
                             </span>
                             {ep.title}
                           </p>
                           {ep.runtimeMinutes && (
-                            <span className="shrink-0 font-[var(--font-mono)] text-xs text-[#657083] tabular-nums">
+                            <span className="shrink-0 font-[var(--font-mono)] text-xs text-label-3 tabular-nums">
                               {ep.runtimeMinutes}m
                             </span>
                           )}
                         </div>
                         {ep.description && (
-                          <p className="mt-1 line-clamp-2 text-xs text-[#9aa3b2]">
+                          <p className="mt-1 line-clamp-2 text-xs text-label-2">
                             {ep.description}
                           </p>
                         )}

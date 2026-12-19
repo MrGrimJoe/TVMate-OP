@@ -36,6 +36,25 @@ export type MediaFormat =
 
 export type AspectRatioMode = 'fit' | 'fill' | 'cover' | '16:9' | '4:3' | '21:9';
 
+export type DrmSystem = 'widevine' | 'playready' | 'fairplay' | 'clearkey';
+
+/**
+ * Encrypted Media Extensions (EME) configuration for one key system.
+ * The license server and any credentials always come from the user or their
+ * provider. TVmate OP never ships keys, license servers or bypass logic.
+ */
+export interface DrmConfig {
+  system: DrmSystem;
+  /** License server endpoint (Widevine, PlayReady, FairPlay). */
+  licenseServerUrl?: string;
+  /** Extra HTTP headers for license requests (may carry tokens, so never logged or stored in history). */
+  licenseHeaders?: Record<string, string>;
+  /** FairPlay application certificate URL. */
+  certificateUrl?: string;
+  /** ClearKey pairs: 32-char hex key ID -> 32-char hex key. */
+  clearKeys?: Record<string, string>;
+}
+
 export interface UserProfile {
   id: string;
   name: string;
@@ -91,6 +110,7 @@ export interface Channel {
   supportsCatchup?: boolean;
   catchupDays?: number;
   catchupTemplate?: string;
+  drm?: DrmConfig[];
   isSample?: boolean;
   locked?: boolean;
 }
@@ -121,6 +141,7 @@ export interface VodItem {
   runtimeMinutes?: number;
   rating?: string;
   addedAt?: number;
+  drm?: DrmConfig[];
   isSample?: boolean;
   locked?: boolean;
 }
@@ -135,6 +156,7 @@ export interface Episode {
   streamUrl: string;
   formatHint?: MediaFormat;
   runtimeMinutes?: number;
+  drm?: DrmConfig[];
 }
 
 export interface Season {
@@ -201,6 +223,8 @@ export interface HistoryEntry {
   formatHint?: MediaFormat;
   positionSeconds: number;
   durationSeconds: number;
+  /** True when the item needs DRM configuration that is deliberately not stored in history. */
+  hasDrm?: boolean;
   updatedAt: number;
   seriesId?: string;
   seasonNumber?: number;
@@ -225,6 +249,9 @@ export interface PlaybackTarget {
   episodeNumber?: number;
   resumePositionSeconds?: number;
   gatewayUrl?: string;
+  drm?: DrmConfig[];
+  /** Set when something prevented the stream URL from being prepared (e.g. a locked vault). Shown by the player. */
+  preflightError?: string;
   isSample?: boolean;
 }
 
@@ -276,7 +303,7 @@ export interface TokenValidationResult {
 
 export interface TokenPlaybackConfig {
   headers?: Record<string, string>;
-  drmSystem?: string;
+  drm?: DrmConfig[];
   preferredFormat?: MediaFormat;
   gatewayEndpoint?: string;
 }

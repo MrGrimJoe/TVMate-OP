@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { refreshSourceData, testSourceConnection } from '../adapters/sourceRegistry';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { refreshSourceData, resolveStreamUrl, testSourceConnection } from '../adapters/sourceRegistry';
+import { hasXtreamCredentialTokens } from '../adapters/xtreamAdapter';
 import {
   buildSampleEpg,
   SAMPLE_CAMERAS,
@@ -10,17 +11,19 @@ import {
   SAMPLE_VOD,
 } from '../data/samplePack';
 import { localDb } from '../db/indexedDb';
-import { credentialVault, hashPin, redactUrl } from '../security/cryptoVault';
+import { credentialVault, hashPin, redactUrl, verifyPinHash } from '../security/cryptoVault';
 import type {
   AppSection,
   AppSettings,
   CameraSource,
   Channel,
+  DrmConfig,
   EpgProgram,
   FavoriteItem,
   HistoryEntry,
   MediaSource,
   PlaybackTarget,
+  Season,
   SeriesItem,
   UserProfile,
   VodItem,
@@ -64,7 +67,11 @@ interface AppContextValue {
   settings: AppSettings;
   activePlayback: PlaybackTarget | null;
   playMedia: (target: PlaybackTarget) => void;
+  /** Rebuilds a playable target for a history entry from the current catalog. Null when it is no longer available. */
+  resolveHistoryTarget: (entry: HistoryEntry) => PlaybackTarget | null;
   closePlayer: () => void;
+  /** Stores seasons/episodes fetched lazily from a provider so they survive reloads and can be resumed. */
+  cacheSeriesSeasons: (seriesId: string, seasons: Season[]) => Promise<void>;
   selectedVod: VodItem | null;
   setSelectedVod: (item: VodItem | null) => void;
   selectedSeries: SeriesItem | null;
@@ -127,6 +134,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [parentalUnlocked, setParentalUnlocked] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
 
+  const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
+  const playRequestRef = useRef(0);
+  const historyRef = useRef<HistoryEntry[]>([]);
+  historyRef.current = history;
+
+  const refreshSources = useCallback(async () => {
+    setSources(await localDb.getSources());
+  }, []);
+  const refreshCameras = useCallback(async () => {
+    const list = await localDb.getCameras();
+    setCameras(list.sort((a, b) => a.order - b.order));
+  }, []);
+  const refreshProfiles = useCallback(async () => {
+    const list = await localDb.getProfiles();
+    setProfiles(list.length > 0 ? list : [DEFAULT_PROFILE]);
+  }, []);
+
   const loadAllFromDb = useCallback(async () => {
     try {
       const [
@@ -168,7 +192,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let nextEpg = dbEpg;
       let nextCameras = dbCameras;
 
-      if (dbSources.length === 0 && resolvedSettings.showSamplePack) {
+      // Seed the demo pack on the very first run only. Deleting every source later must not bring it back.
+      if (!dbSettings && dbSources.length === 0 && resolvedSettings.showSamplePack) {
         const sampleEpg = buildSampleEpg();
         await Promise.all([
           localDb.saveSource(SAMPLE_SOURCE),
@@ -187,14 +212,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         nextCameras = SAMPLE_CAMERAS;
       }
 
+      // Scrub stream URLs that older builds stored for catalog items (they can embed credentials).
+      const scrubbedHistory = dbHistory.map((h) =>
+        h.kind !== 'direct' && h.streamUrl ? { ...h, streamUrl: '' } : h
+      );
+      void Promise.all(
+        scrubbedHistory.filter((h, i) => h !== dbHistory[i]).map((h) => localDb.saveHistory(h))
+      ).catch(() => {});
+
+      settingsRef.current = resolvedSettings;
       setSources(nextSources);
       setChannels(nextChannels);
       setVod(nextVod);
       setSeries(nextSeries);
       setEpg(nextEpg);
-      setCameras(nextCameras.sort((a, b) => a.order - b.order));
+      setCameras([...nextCameras].sort((a, b) => a.order - b.order));
       setFavorites(dbFavorites.sort((a, b) => b.addedAt - a.addedAt));
-      setHistory(dbHistory.sort((a, b) => b.updatedAt - a.updatedAt));
+      setHistory(scrubbedHistory.sort((a, b) => b.updatedAt - a.updatedAt));
       setProfiles(resolvedProfiles);
       setSettings(resolvedSettings);
     } catch {
@@ -243,9 +277,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return new Set(enabled.map((s) => s.id));
   }, [sources, settings.activeProfileId, settings.activeSourceFilterId]);
 
+  const lockedGroupSet = useMemo(() => new Set(settings.lockedGroups), [settings.lockedGroups]);
+  const lockedChannelSet = useMemo(() => new Set(settings.lockedChannelIds), [settings.lockedChannelIds]);
+  const hiddenGroupSet = useMemo(() => new Set(settings.hiddenGroups), [settings.hiddenGroups]);
+  const isKidSafeProfile = useMemo(
+    () => Boolean(profiles.find((p) => p.id === settings.activeProfileId)?.isKidSafe),
+    [profiles, settings.activeProfileId]
+  );
+
+  const isChannelLocked = useCallback(
+    (ch: Channel) => Boolean(ch.locked) || lockedChannelSet.has(ch.id) || lockedGroupSet.has(ch.group),
+    [lockedChannelSet, lockedGroupSet]
+  );
+
+  // A kid-safe profile never sees locked or hidden channels, so they cannot be reached from any screen.
   const filteredChannels = useMemo(
-    () => channels.filter((c) => visibleSourceIds.has(c.sourceId)),
-    [channels, visibleSourceIds]
+    () =>
+      channels.filter(
+        (c) =>
+          visibleSourceIds.has(c.sourceId) &&
+          !(isKidSafeProfile && (isChannelLocked(c) || hiddenGroupSet.has(c.group)))
+      ),
+    [channels, visibleSourceIds, isKidSafeProfile, isChannelLocked, hiddenGroupSet]
   );
   const filteredVod = useMemo(
     () => vod.filter((v) => visibleSourceIds.has(v.sourceId)),
@@ -262,11 +315,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings>) => {
-      const next = { ...settings, ...patch };
+      // Read from a ref so two updates in the same tick cannot overwrite each other.
+      const next = { ...settingsRef.current, ...patch };
+      settingsRef.current = next;
       setSettings(next);
       await localDb.saveSettings(next).catch(() => {});
     },
-    [settings]
+    []
   );
 
   const verifyParentalPin = useCallback(
@@ -275,8 +330,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setParentalUnlocked(true);
         return true;
       }
-      const hashed = await hashPin(pin);
-      if (hashed === settings.parentalPinHash) {
+      if (await verifyPinHash(pin, settings.parentalPinHash)) {
         setParentalUnlocked(true);
         return true;
       }
@@ -303,20 +357,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const recordPlaybackProgress = useCallback(
     async (target: PlaybackTarget, positionSeconds: number, durationSeconds: number) => {
+      if (target.kind === 'camera') return;
       const id = `${target.kind}_${target.id}`;
+      const existing = historyRef.current.find((h) => h.id === id);
+      const hasProgress = durationSeconds > 0;
+
+      // Catalog items are looked up again by id when replayed, so their stream URLs (which can carry
+      // provider credentials) are never written to history. Only user-pasted direct links keep a URL,
+      // and only when it contains nothing that looks like a credential or DRM config.
+      const hasDrm = Boolean(target.drm && target.drm.length > 0);
+      const keepUrl =
+        target.kind === 'direct' && !hasDrm && redactUrl(target.streamUrl) === target.streamUrl;
+
       const entry: HistoryEntry = {
         id,
         itemId: target.id,
-        kind: target.kind === 'camera' ? 'direct' : target.kind,
+        kind: target.kind,
         sourceId: target.sourceId,
         title: target.title,
         subtitle: target.subtitle,
         image: target.poster,
-        // Never persist embedded credentials inside history records
-        streamUrl: redactUrl(target.streamUrl) === target.streamUrl ? target.streamUrl : '',
+        streamUrl: keepUrl ? target.streamUrl : '',
         formatHint: target.formatHint,
-        positionSeconds: Math.floor(positionSeconds),
-        durationSeconds: Math.floor(durationSeconds),
+        // Starting playback reports duration 0; that must not erase a saved resume point.
+        positionSeconds: hasProgress ? Math.floor(positionSeconds) : existing?.positionSeconds ?? 0,
+        durationSeconds: hasProgress ? Math.floor(durationSeconds) : existing?.durationSeconds ?? 0,
+        hasDrm: hasDrm || undefined,
         updatedAt: Date.now(),
         seriesId: target.seriesId,
         seasonNumber: target.seasonNumber,
@@ -332,33 +398,184 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
+  /** Finds DRM settings for a catalog item so every entry point (rails, search, history) plays protected streams. */
+  const findDrmForTarget = useCallback(
+    (target: PlaybackTarget): DrmConfig[] | undefined => {
+      if (target.kind === 'channel') return channels.find((c) => c.id === target.id)?.drm;
+      if (target.kind === 'vod') return vod.find((v) => v.id === target.id)?.drm;
+      if (target.kind === 'episode') {
+        for (const show of series) {
+          for (const season of show.seasons) {
+            const ep = season.episodes.find((e) => e.id === target.id);
+            if (ep) return ep.drm;
+          }
+        }
+      }
+      return undefined;
+    },
+    [channels, vod, series]
+  );
+
+  const resolveHistoryTarget = useCallback(
+    (entry: HistoryEntry): PlaybackTarget | null => {
+      const resume = entry.positionSeconds > 5 ? entry.positionSeconds : undefined;
+
+      if (entry.kind === 'channel') {
+        const ch = filteredChannels.find((c) => c.id === entry.itemId);
+        if (!ch) return null;
+        return {
+          id: ch.id,
+          kind: 'channel',
+          sourceId: ch.sourceId,
+          title: ch.name,
+          subtitle: ch.group,
+          streamUrl: ch.streamUrl,
+          formatHint: ch.formatHint,
+          poster: ch.logo,
+          isLive: true,
+          supportsTimeshift: ch.supportsCatchup,
+          epgId: ch.epgId,
+          channelNumber: ch.number,
+          drm: ch.drm,
+        };
+      }
+
+      if (entry.kind === 'vod') {
+        const item = filteredVod.find((v) => v.id === entry.itemId);
+        if (!item) return null;
+        return {
+          id: item.id,
+          kind: 'vod',
+          sourceId: item.sourceId,
+          title: item.title,
+          streamUrl: item.streamUrl,
+          formatHint: item.formatHint,
+          poster: item.poster,
+          isLive: false,
+          resumePositionSeconds: resume,
+          drm: item.drm,
+        };
+      }
+
+      if (entry.kind === 'episode') {
+        for (const show of filteredSeries) {
+          for (const season of show.seasons) {
+            const ep = season.episodes.find((e) => e.id === entry.itemId);
+            if (ep) {
+              return {
+                id: ep.id,
+                kind: 'episode',
+                sourceId: show.sourceId,
+                title: show.title,
+                subtitle: `S${ep.seasonNumber} E${ep.episodeNumber} · ${ep.title}`,
+                streamUrl: ep.streamUrl,
+                formatHint: ep.formatHint,
+                poster: ep.thumbnail || show.poster,
+                isLive: false,
+                resumePositionSeconds: resume,
+                seriesId: show.id,
+                seasonNumber: ep.seasonNumber,
+                episodeNumber: ep.episodeNumber,
+                drm: ep.drm,
+              };
+            }
+          }
+        }
+        return null;
+      }
+
+      // Direct links keep their own URL, unless it was withheld because it looked sensitive.
+      if (!entry.streamUrl || entry.hasDrm) return null;
+      return {
+        id: entry.itemId,
+        kind: 'direct',
+        sourceId: entry.sourceId,
+        title: entry.title,
+        subtitle: entry.subtitle,
+        streamUrl: entry.streamUrl,
+        formatHint: entry.formatHint,
+        poster: entry.image,
+        isLive: false,
+        resumePositionSeconds: resume,
+      };
+    },
+    [filteredChannels, filteredVod, filteredSeries]
+  );
+
   const playMedia = useCallback(
     (target: PlaybackTarget) => {
-      // Check for saved resume position if VOD or Episode
       let nextTarget = target;
+
+      if (target.drm === undefined) {
+        const drm = findDrmForTarget(target);
+        if (drm && drm.length > 0) nextTarget = { ...nextTarget, drm };
+      }
+
+      // Check for saved resume position if VOD or Episode
       if (!target.isLive && target.resumePositionSeconds === undefined) {
         const existing = history.find((h) => h.itemId === target.id && h.kind === target.kind);
         if (existing && existing.positionSeconds > 5 && existing.durationSeconds > 30) {
           if (existing.positionSeconds < existing.durationSeconds * 0.94) {
-            nextTarget = { ...target, resumePositionSeconds: existing.positionSeconds };
+            nextTarget = { ...nextTarget, resumePositionSeconds: existing.positionSeconds };
           }
         }
       }
-      setActivePlayback(nextTarget);
-      if (target.kind !== 'camera') {
-        void recordPlaybackProgress(
-          nextTarget,
-          nextTarget.resumePositionSeconds || 0,
-          0
-        );
+      const request = ++playRequestRef.current;
+
+      // Enforce the parental lock for every entry point (rails, search, favourites, history, next/previous),
+      // not only the Live TV screen.
+      if (target.kind === 'channel' && settingsRef.current.parentalPinHash && !parentalUnlocked) {
+        const channel = channels.find((c) => c.id === target.id);
+        if (channel && isChannelLocked(channel)) {
+          setActivePlayback({
+            ...nextTarget,
+            streamUrl: '',
+            preflightError: 'This channel is locked. Unlock it with your parental PIN in Live TV, then try again.',
+          });
+          return;
+        }
       }
+
+      if (target.kind !== 'camera') {
+        void recordPlaybackProgress(nextTarget, nextTarget.resumePositionSeconds || 0, 0);
+      }
+
+      if (!hasXtreamCredentialTokens(nextTarget.streamUrl)) {
+        setActivePlayback(nextTarget);
+        return;
+      }
+
+      // Provider credentials are filled in only now, in memory, never in stored catalog data.
+      void resolveStreamUrl(nextTarget.streamUrl, nextTarget.sourceId, sources)
+        .then((url) => {
+          if (request === playRequestRef.current) setActivePlayback({ ...nextTarget, streamUrl: url });
+        })
+        .catch((err: unknown) => {
+          if (request !== playRequestRef.current) return;
+          setActivePlayback({
+            ...nextTarget,
+            preflightError: err instanceof Error ? err.message : 'Could not prepare this stream.',
+          });
+        });
     },
-    [history, recordPlaybackProgress]
+    [history, recordPlaybackProgress, findDrmForTarget, sources, channels, parentalUnlocked, isChannelLocked]
   );
 
   const closePlayer = useCallback(() => {
+    playRequestRef.current++;
     setActivePlayback(null);
   }, []);
+
+  const cacheSeriesSeasons = useCallback(
+    async (seriesId: string, seasons: Season[]) => {
+      const current = series.find((s) => s.id === seriesId);
+      if (!current) return;
+      const updated: SeriesItem = { ...current, seasons };
+      setSeries((prev) => prev.map((s) => (s.id === seriesId ? updated : s)));
+      await localDb.saveSeriesItem(updated).catch(() => {});
+    },
+    [series]
+  );
 
   const clearWatchHistory = useCallback(async () => {
     setHistory([]);
@@ -393,6 +610,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       options?: { plainSecret?: string; rawPlaylistText?: string; rawXmltvText?: string; syncAfterSave?: boolean }
     ) => {
       let prepared = { ...source };
+      let secretWarning: string | undefined;
       if (options?.plainSecret) {
         const secretId = prepared.secretRefId || `sec_${prepared.id}`;
         prepared.secretRefId = secretId;
@@ -404,6 +622,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Hold only in memory for this session unless encrypted vault is active
           credentialVault.setSessionSecret(secretId, options.plainSecret);
           prepared.hasEncryptedSecret = false;
+          secretWarning = settings.vaultEnabled
+            ? 'The vault is locked, so this password was kept for this session only. Unlock the vault in Settings and save again to store it encrypted.'
+            : 'The password is kept in memory for this session only. Enable the encrypted vault in Settings to keep it between visits.';
         }
       }
 
@@ -427,7 +648,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return {
             ok: true,
             message: outcome.source.status.message || 'Source synced successfully.',
-            warnings: outcome.warnings,
+            warnings: secretWarning ? [secretWarning, ...outcome.warnings] : outcome.warnings,
           };
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : 'Sync failed.';
@@ -442,20 +663,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       await loadAllFromDb();
-      return { ok: true, message: 'Source saved.' };
+      return { ok: true, message: 'Source saved.', warnings: secretWarning ? [secretWarning] : undefined };
     },
     [sources, settings.vaultEnabled, loadAllFromDb]
   );
 
   const deleteSource = useCallback(
     async (sourceId: string) => {
+      const target = sources.find((s) => s.id === sourceId);
       await localDb.deleteSourceAndCatalog(sourceId);
-      if (settings.activeSourceFilterId === sourceId) {
+
+      // Leave nothing behind: stored credentials, and favourites/history that point at removed items.
+      if (target?.secretRefId) {
+        credentialVault.clearSessionSecret(target.secretRefId);
+        await localDb.deleteVaultSecret(target.secretRefId).catch(() => {});
+      }
+      await Promise.all([
+        ...favorites.filter((f) => f.sourceId === sourceId).map((f) => localDb.deleteFavorite(f.id)),
+        ...history.filter((h) => h.sourceId === sourceId).map((h) => localDb.deleteHistory(h.id)),
+      ]).catch(() => {});
+
+      if (settingsRef.current.activeSourceFilterId === sourceId) {
         await updateSettings({ activeSourceFilterId: 'all' });
       }
       await loadAllFromDb();
     },
-    [settings.activeSourceFilterId, updateSettings, loadAllFromDb]
+    [sources, favorites, history, updateSettings, loadAllFromDb]
   );
 
   const toggleSourceEnabled = useCallback(
@@ -463,9 +696,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const target = sources.find((s) => s.id === sourceId);
       if (!target) return;
       await localDb.saveSource({ ...target, enabled: !target.enabled });
-      await loadAllFromDb();
+      await refreshSources();
     },
-    [sources, loadAllFromDb]
+    [sources, refreshSources]
   );
 
   const setDefaultSource = useCallback(
@@ -475,9 +708,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           await localDb.saveSource({ ...s, isDefault: s.id === sourceId });
         }
       }
-      await loadAllFromDb();
+      await refreshSources();
     },
-    [sources, loadAllFromDb]
+    [sources, refreshSources]
   );
 
   const syncSource = useCallback(
@@ -525,10 +758,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           checkedAt: Date.now(),
         },
       });
-      await loadAllFromDb();
+      await refreshSources();
       return res;
     },
-    [sources, loadAllFromDb]
+    [sources, refreshSources]
   );
 
   const saveCamera = useCallback(
@@ -546,32 +779,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       await localDb.saveCamera(prepared);
-      await loadAllFromDb();
+      await refreshCameras();
     },
-    [settings.vaultEnabled, loadAllFromDb]
+    [settings.vaultEnabled, refreshCameras]
   );
 
   const deleteCamera = useCallback(
     async (cameraId: string) => {
       await localDb.deleteCamera(cameraId);
-      await loadAllFromDb();
+      await refreshCameras();
     },
-    [loadAllFromDb]
+    [refreshCameras]
   );
 
   const reorderCameras = useCallback(
     async (orderedIds: string[]) => {
       const map = new Map(cameras.map((c) => [c.id, c]));
       const next: CameraSource[] = [];
-      for (let i = 0; i < orderedIds.length; i++) {
-        const cam = map.get(orderedIds[i]);
-        if (cam) {
-          const updated = { ...cam, order: i };
-          next.push(updated);
-          await localDb.saveCamera(updated);
-        }
+      for (const id of orderedIds) {
+        const cam = map.get(id);
+        if (cam) next.push(cam);
       }
-      setCameras(next);
+      // Cameras missing from the list (e.g. a filtered view) keep their relative order at the end.
+      for (const cam of cameras) {
+        if (!orderedIds.includes(cam.id)) next.push(cam);
+      }
+      const reordered = next.map((cam, i) => ({ ...cam, order: i }));
+      setCameras(reordered);
+      await Promise.all(reordered.map((cam) => localDb.saveCamera(cam)));
     },
     [cameras]
   );
@@ -579,21 +814,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const saveProfile = useCallback(
     async (profile: UserProfile) => {
       await localDb.saveProfile(profile);
-      await loadAllFromDb();
+      await refreshProfiles();
     },
-    [loadAllFromDb]
+    [refreshProfiles]
   );
 
   const deleteProfile = useCallback(
     async (profileId: string) => {
       if (profileId === 'profile_default') return;
       await localDb.deleteProfile(profileId);
-      if (settings.activeProfileId === profileId) {
+      if (settingsRef.current.activeProfileId === profileId) {
         await updateSettings({ activeProfileId: 'profile_default' });
       }
-      await loadAllFromDb();
+      await refreshProfiles();
     },
-    [settings.activeProfileId, updateSettings, loadAllFromDb]
+    [updateSettings, refreshProfiles]
   );
 
   const toggleSamplePack = useCallback(
@@ -607,13 +842,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           localDb.replaceSourceVod(SAMPLE_SOURCE_ID, SAMPLE_VOD),
           localDb.replaceSourceSeries(SAMPLE_SOURCE_ID, SAMPLE_SERIES),
           localDb.replaceSourceEpg(SAMPLE_SOURCE_ID, sampleEpg),
+          ...SAMPLE_CAMERAS.map((c) => localDb.saveCamera(c)),
         ]);
       } else {
         await localDb.deleteSourceAndCatalog(SAMPLE_SOURCE_ID);
+        await Promise.all(
+          cameras.filter((c) => c.isSample).map((c) => localDb.deleteCamera(c.id))
+        );
       }
       await loadAllFromDb();
     },
-    [updateSettings, loadAllFromDb]
+    [updateSettings, loadAllFromDb, cameras]
   );
 
   const resetAllAppData = useCallback(async () => {
@@ -626,17 +865,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const unlockVault = useCallback(async (passphrase: string) => {
     try {
       const secrets = await localDb.getVaultSecrets();
-      if (secrets.length > 0) {
-        await credentialVault.decryptSecret(secrets[0], passphrase);
-        for (let i = 1; i < secrets.length; i++) {
-          await credentialVault.decryptSecret(secrets[i]);
-        }
-      } else {
-        await credentialVault.deriveKey(passphrase);
-      }
-      setVaultUnlocked(true);
-      return true;
+      const ok = await credentialVault.unlock(passphrase, secrets);
+      setVaultUnlocked(ok);
+      return ok;
     } catch {
+      setVaultUnlocked(false);
       return false;
     }
   }, []);
@@ -646,7 +879,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setVaultUnlocked(false);
   }, []);
 
-  const value: AppContextValue = {
+  const value = useMemo<AppContextValue>(() => ({
     ready,
     section,
     setSection,
@@ -662,7 +895,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     settings,
     activePlayback,
     playMedia,
+    resolveHistoryTarget,
     closePlayer,
+    cacheSeriesSeasons,
     selectedVod,
     setSelectedVod,
     selectedSeries,
@@ -696,7 +931,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     vaultUnlocked,
     unlockVault,
     lockVault,
-  };
+  }), [
+    ready, section, sources, filteredChannels, filteredVod, filteredSeries, filteredEpg, cameras, favorites,
+    history, profiles, settings, activePlayback, playMedia, resolveHistoryTarget, closePlayer, cacheSeriesSeasons, selectedVod,
+    selectedSeries, searchOpen, universalLinkOpen, parentalUnlocked, verifyParentalPin, lockParental,
+    setParentalPin, updateSettings, toggleFavorite, isFavorite, recordPlaybackProgress, clearWatchHistory,
+    saveSource, deleteSource, toggleSourceEnabled, setDefaultSource, syncSource, testSource, saveCamera,
+    deleteCamera, reorderCameras, saveProfile, deleteProfile, toggleSamplePack, resetAllAppData,
+    vaultUnlocked, unlockVault, lockVault,
+  ]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };

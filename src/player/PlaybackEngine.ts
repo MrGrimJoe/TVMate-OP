@@ -1,8 +1,16 @@
-import * as dashjs from 'dashjs';
-import Hls from 'hls.js';
+import type * as DashJs from 'dashjs';
+import type Hls from 'hls.js';
+import type { HlsConfig } from 'hls.js';
 import { classifyMediaUrl } from '../media/urlClassifier';
 import { redactUrl } from '../security/cryptoVault';
-import type { AspectRatioMode, MediaFormat, PlaybackTarget } from '../types/media';
+import type { AspectRatioMode, DrmConfig, MediaFormat, PlaybackTarget } from '../types/media';
+import {
+  DRM_LABELS,
+  explainDrmFailure,
+  hexToBase64Url,
+  KEY_SYSTEM_IDS,
+  selectDrmConfig,
+} from './drm';
 import { findActiveCueText, parseSubtitleContent, type SubtitleCue } from './subtitleParser';
 
 export type EnginePlaybackStatus =
@@ -37,6 +45,8 @@ export interface EngineStats {
   bitrateKbps?: number;
   droppedFrames?: number;
   formatLabel?: string;
+  /** Key system in use for protected (DRM) playback, e.g. "Widevine". */
+  drmSystem?: string;
 }
 
 export interface PlaybackSnapshot {
@@ -69,7 +79,7 @@ type SnapshotListener = (snapshot: PlaybackSnapshot) => void;
 export class PlaybackEngine {
   private videoEl: HTMLVideoElement | null = null;
   private hls: Hls | null = null;
-  private dashPlayer: dashjs.MediaPlayerClass | null = null;
+  private dashPlayer: DashJs.MediaPlayerClass | null = null;
   private rtcPeer: RTCPeerConnection | null = null;
   private listeners = new Set<SnapshotListener>();
   private currentTarget: PlaybackTarget | null = null;
@@ -78,6 +88,10 @@ export class PlaybackEngine {
   private autoReconnectEnabled = true;
   private preferLowLatency = false;
   private destroyed = false;
+  /** Incremented on every load/stop so slow async work from a previous stream can bail out. */
+  private loadToken = 0;
+  private activeDrmLabel: string | undefined;
+  private hlsMediaRecoveries = 0;
 
   private snapshot: PlaybackSnapshot = {
     status: 'idle',
@@ -142,7 +156,6 @@ export class PlaybackEngine {
     video.muted = this.snapshot.muted;
     video.playbackRate = this.snapshot.playbackRate;
 
-    const onPlay = () => this.emit({ status: 'playing', errorMessage: undefined, reconnectAttempt: 0 });
     const onPause = () => {
       if (this.snapshot.status !== 'ended' && this.snapshot.status !== 'failed') {
         this.emit({ status: 'paused' });
@@ -213,7 +226,6 @@ export class PlaybackEngine {
       this.handlePlaybackFailure(reason);
     };
 
-    video.addEventListener('play', onPlay);
     video.addEventListener('pause', onPause);
     video.addEventListener('waiting', onWaiting);
     video.addEventListener('playing', onPlaying);
@@ -223,7 +235,6 @@ export class PlaybackEngine {
     video.addEventListener('error', onError);
 
     this.cleanups.push(() => {
-      video.removeEventListener('play', onPlay);
       video.removeEventListener('pause', onPause);
       video.removeEventListener('waiting', onWaiting);
       video.removeEventListener('playing', onPlaying);
@@ -269,13 +280,25 @@ export class PlaybackEngine {
       this.videoEl.srcObject = null;
       this.videoEl.removeAttribute('src');
       this.videoEl.load();
+      if (typeof this.videoEl.setMediaKeys === 'function') {
+        // Release the content decryption module so the next stream starts clean.
+        this.videoEl.setMediaKeys(null).catch(() => {});
+      }
     }
   }
 
-  async load(target: PlaybackTarget): Promise<void> {
+  async load(target: PlaybackTarget, opts?: { isReconnect?: boolean }): Promise<void> {
     if (this.destroyed) return;
+    const token = ++this.loadToken;
     this.teardownAdapters();
     this.currentTarget = target;
+    this.activeDrmLabel = undefined;
+    this.hlsMediaRecoveries = 0;
+
+    if (target.preflightError) {
+      this.emit({ status: 'failed', errorMessage: target.preflightError, stats: { engineName: 'None' } });
+      return;
+    }
 
     const classification = classifyMediaUrl(target.streamUrl);
     if (!classification.isValid) {
@@ -342,12 +365,54 @@ export class PlaybackEngine {
       })),
       activeSubtitleText: '',
       errorMessage: undefined,
-      reconnectAttempt: 0,
+      reconnectAttempt: opts?.isReconnect ? this.snapshot.reconnectAttempt : 0,
       isAudioOnly,
       stats: { engineName: 'None', formatLabel: format.toUpperCase() },
     });
 
     this.updateMediaSession(target);
+
+    // --- Protected (DRM) content --------------------------------------------------------
+    const lowerUrl = target.streamUrl.toLowerCase();
+    const isDashStream = format === 'dash' || /\.mpd(\?|$)/.test(lowerUrl);
+    const isHlsStream = format === 'hls' || lowerUrl.includes('.m3u8');
+    let drm: DrmConfig | undefined;
+
+    if (target.drm && target.drm.length > 0) {
+      if (!isDashStream && !isHlsStream) {
+        this.emit({
+          status: 'unsupported',
+          errorMessage:
+            'DRM-protected playback needs an MPEG-DASH (.mpd) or HLS (.m3u8) manifest. Progressive files, WebRTC and MJPEG cannot be decrypted here.',
+        });
+        return;
+      }
+
+      const selection = await selectDrmConfig(target.drm);
+      if (token !== this.loadToken || this.destroyed) return;
+
+      if (!selection.config) {
+        this.emit({ status: 'unsupported', errorMessage: selection.error });
+        return;
+      }
+      drm = selection.config;
+
+      if (drm.system === 'clearkey' && !isDashStream) {
+        this.emit({
+          status: 'unsupported',
+          errorMessage: 'ClearKey is supported for MPEG-DASH streams only.',
+        });
+        return;
+      }
+      if (drm.system === 'fairplay' && !isHlsStream) {
+        this.emit({
+          status: 'unsupported',
+          errorMessage: 'FairPlay is supported for HLS streams only.',
+        });
+        return;
+      }
+      this.activeDrmLabel = DRM_LABELS[drm.system];
+    }
 
     if (format === 'mjpeg') {
       this.emit({
@@ -367,13 +432,13 @@ export class PlaybackEngine {
       return;
     }
 
-    if (format === 'dash') {
-      this.loadDash(target.streamUrl, video, target.resumePositionSeconds);
+    if (isDashStream) {
+      await this.loadDash(target.streamUrl, video, token, target.resumePositionSeconds, drm);
       return;
     }
 
-    if (format === 'hls' || target.streamUrl.toLowerCase().includes('.m3u8')) {
-      this.loadHls(target.streamUrl, video, target.resumePositionSeconds);
+    if (isHlsStream) {
+      await this.loadHls(target.streamUrl, video, token, target.resumePositionSeconds, drm);
       return;
     }
 
@@ -404,21 +469,60 @@ export class PlaybackEngine {
     }
   }
 
-  private loadHls(url: string, video: HTMLVideoElement, resumeAt?: number): void {
-    if (Hls.isSupported()) {
-      const hls = new Hls({
+  private async loadHls(
+    url: string,
+    video: HTMLVideoElement,
+    token: number,
+    resumeAt?: number,
+    drm?: DrmConfig
+  ): Promise<void> {
+    let HlsCtor: typeof Hls;
+    try {
+      HlsCtor = (await import('hls.js')).default;
+    } catch {
+      if (token === this.loadToken) {
+        this.handlePlaybackFailure('The HLS player could not be loaded. Check your connection and try again.');
+      }
+      return;
+    }
+    if (token !== this.loadToken || this.destroyed) return;
+
+    if (HlsCtor.isSupported()) {
+      const config: Partial<HlsConfig> = {
         enableWorker: true,
         lowLatencyMode: this.preferLowLatency,
         backBufferLength: 60,
         startPosition: resumeAt && resumeAt > 3 ? resumeAt : -1,
-      });
+      };
+
+      if (drm) {
+        const keySystem = KEY_SYSTEM_IDS[drm.system];
+        const headers = drm.licenseHeaders ?? {};
+        config.emeEnabled = true;
+        config.drmSystems = {
+          [keySystem]: {
+            licenseUrl: drm.licenseServerUrl ?? '',
+            ...(drm.certificateUrl ? { serverCertificateUrl: drm.certificateUrl } : {}),
+          },
+        } as unknown as HlsConfig['drmSystems'];
+        config.licenseXhrSetup = (xhr, licenseUrl) => {
+          if (xhr.readyState === 0) xhr.open('POST', licenseUrl, true);
+          for (const [name, value] of Object.entries(headers)) {
+            xhr.setRequestHeader(name, value);
+          }
+        };
+      }
+
+      const hls = new HlsCtor(config);
       this.hls = hls;
-      this.emit({ stats: { engineName: 'HLS.js', formatLabel: 'HLS' } });
+      this.emit({
+        stats: { engineName: 'HLS.js', formatLabel: 'HLS', drmSystem: this.activeDrmLabel },
+      });
 
       hls.loadSource(url);
       hls.attachMedia(video);
 
-      hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+      hls.on(HlsCtor.Events.MANIFEST_PARSED, (_evt, data) => {
         const qualities: QualityOption[] = [
           { id: 'auto', label: 'Auto' },
           ...data.levels.map((lvl, idx) => ({
@@ -459,7 +563,14 @@ export class PlaybackEngine {
         });
       });
 
-      hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
+      // A finished playlist (#EXT-X-ENDLIST) is on-demand content: allow seeking and resume.
+      hls.on(HlsCtor.Events.LEVEL_LOADED, (_evt, data) => {
+        if (!data.details.live && this.snapshot.isLive) {
+          this.emit({ isLive: false, seekable: true });
+        }
+      });
+
+      hls.on(HlsCtor.Events.LEVEL_SWITCHED, (_evt, data) => {
         const lvl = hls.levels[data.level];
         if (lvl) {
           this.emit({
@@ -472,12 +583,21 @@ export class PlaybackEngine {
         }
       });
 
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
+      hls.on(HlsCtor.Events.ERROR, (_evt, data) => {
         if (!data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        if (data.type === HlsCtor.ErrorTypes.KEY_SYSTEM_ERROR) {
+          const detail = `${data.details}${data.error?.message ? `: ${data.error.message}` : ''}`;
+          this.handlePlaybackFailure(explainDrmFailure(`DRM error (${detail}).`), { retriable: false });
+        } else if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
           this.handlePlaybackFailure('HLS network error while fetching stream segments.');
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls.recoverMediaError();
+        } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR) {
+          // Try to recover a few times; a stream that keeps failing decode will never recover.
+          if (this.hlsMediaRecoveries < 3) {
+            this.hlsMediaRecoveries++;
+            hls.recoverMediaError();
+          } else {
+            this.handlePlaybackFailure('The stream keeps failing to decode (unsupported codec or corrupt data).');
+          }
         } else {
           this.handlePlaybackFailure(`Fatal HLS error: ${data.details}`);
         }
@@ -485,10 +605,30 @@ export class PlaybackEngine {
       return;
     }
 
-    // Native HLS fallback (Safari / iOS)
+    // Native HLS fallback (Safari / iOS without MSE)
+    if (drm) {
+      this.emit({
+        status: 'unsupported',
+        errorMessage:
+          'Protected HLS needs Media Source Extensions, which this browser does not provide for HLS playback.',
+      });
+      return;
+    }
+
     if (video.canPlayType('application/vnd.apple.mpegurl')) {
       this.emit({ stats: { engineName: 'Native HLS', formatLabel: 'HLS' } });
       video.src = url;
+      if (resumeAt && resumeAt > 3) {
+        video.addEventListener(
+          'loadedmetadata',
+          () => {
+            if (this.videoEl && resumeAt < this.videoEl.duration - 5) {
+              this.videoEl.currentTime = resumeAt;
+            }
+          },
+          { once: true }
+        );
+      }
       video.play().catch(() => {
         this.emit({ status: 'paused' });
       });
@@ -501,15 +641,52 @@ export class PlaybackEngine {
     });
   }
 
-  private loadDash(url: string, video: HTMLVideoElement, resumeAt?: number): void {
+  private buildDashProtectionData(drm: DrmConfig): Record<string, Record<string, unknown>> {
+    const keySystem = KEY_SYSTEM_IDS[drm.system];
+    const data: Record<string, unknown> = { priority: 0 };
+
+    if (drm.licenseServerUrl) data.serverURL = drm.licenseServerUrl;
+    if (drm.licenseHeaders) data.httpRequestHeaders = drm.licenseHeaders;
+    if (drm.certificateUrl) data.certUrls = [drm.certificateUrl];
+
+    if (drm.system === 'clearkey' && drm.clearKeys) {
+      const keys: Record<string, string> = {};
+      for (const [kid, key] of Object.entries(drm.clearKeys)) {
+        keys[hexToBase64Url(kid)] = hexToBase64Url(key);
+      }
+      data.clearkeys = keys;
+    }
+
+    return { [keySystem]: data };
+  }
+
+  private async loadDash(
+    url: string,
+    video: HTMLVideoElement,
+    token: number,
+    resumeAt?: number,
+    drm?: DrmConfig
+  ): Promise<void> {
     try {
+      const dashjs = await import('dashjs');
+      if (token !== this.loadToken || this.destroyed) return;
+
       const player = dashjs.MediaPlayer().create();
       this.dashPlayer = player;
-      this.emit({ stats: { engineName: 'dash.js', formatLabel: 'MPEG-DASH' } });
-      player.initialize(video, url, true);
-      if (resumeAt && resumeAt > 3) {
-        player.seek(resumeAt);
+      this.emit({
+        stats: { engineName: 'dash.js', formatLabel: 'MPEG-DASH', drmSystem: this.activeDrmLabel },
+      });
+
+      if (drm) {
+        player.setProtectionData(
+          this.buildDashProtectionData(drm) as unknown as Parameters<typeof player.setProtectionData>[0]
+        );
       }
+
+      player.initialize();
+      player.attachView(video);
+      player.setAutoPlay(true);
+      player.attachSource(url, resumeAt && resumeAt > 3 ? resumeAt : undefined);
 
       player.on(dashjs.MediaPlayer.events.STREAM_INITIALIZED, () => {
         const reps = player.getRepresentationsByType('video') || [];
@@ -530,11 +707,32 @@ export class PlaybackEngine {
         }));
 
         this.emit({ qualities, audioTracks });
+        if (!player.isDynamic() && this.snapshot.isLive) {
+          this.emit({ isLive: false, seekable: true });
+        }
       });
 
+      if (drm) {
+        player.on(dashjs.MediaPlayer.events.KEY_ERROR, (e) => {
+          const err = (e as { error?: { message?: string; code?: number } }).error;
+          this.handlePlaybackFailure(explainDrmFailure(err?.message || 'The license request failed.'), {
+            retriable: false,
+          });
+        });
+        player.on(dashjs.MediaPlayer.events.LICENSE_REQUEST_COMPLETE, (e) => {
+          const err = (e as { error?: { message?: string } }).error;
+          if (err) {
+            this.handlePlaybackFailure(explainDrmFailure(err.message || 'The license request failed.'), {
+              retriable: false,
+            });
+          }
+        });
+      }
+
       player.on(dashjs.MediaPlayer.events.ERROR, (e) => {
-        const msg = typeof e === 'object' && e && 'error' in e ? String((e as { error?: { message?: string } }).error?.message || 'MPEG-DASH playback error') : 'MPEG-DASH playback error';
-        this.handlePlaybackFailure(msg);
+        const err = (e as { error?: { message?: string; code?: number } }).error;
+        const msg = err?.message || 'MPEG-DASH playback error';
+        this.handlePlaybackFailure(drm ? explainDrmFailure(msg) : msg);
       });
     } catch (err) {
       this.handlePlaybackFailure(err instanceof Error ? err.message : 'Failed to initialize MPEG-DASH engine.');
@@ -593,9 +791,13 @@ export class PlaybackEngine {
     }
   }
 
-  private handlePlaybackFailure(reason: string): void {
+  private handlePlaybackFailure(reason: string, opts?: { retriable?: boolean }): void {
+    if (this.destroyed || !this.currentTarget) return;
+    // A burst of error events must not stack reconnect timers.
+    if (this.snapshot.status === 'reconnecting' && this.reconnectTimer !== null) return;
     const attempt = this.snapshot.reconnectAttempt + 1;
     if (
+      opts?.retriable !== false &&
       this.autoReconnectEnabled &&
       this.currentTarget?.isLive &&
       attempt <= 3 &&
@@ -609,7 +811,7 @@ export class PlaybackEngine {
       });
       this.reconnectTimer = window.setTimeout(() => {
         if (this.currentTarget && !this.destroyed) {
-          void this.load(this.currentTarget);
+          void this.load(this.currentTarget, { isReconnect: true });
         }
       }, delayMs);
     } else {
@@ -781,6 +983,7 @@ export class PlaybackEngine {
   }
 
   stop(): void {
+    this.loadToken++;
     this.teardownAdapters();
     this.currentTarget = null;
     this.emit({ status: 'idle', currentTime: 0, duration: 0, errorMessage: undefined });
@@ -788,6 +991,7 @@ export class PlaybackEngine {
 
   destroy(): void {
     this.destroyed = true;
+    this.loadToken++;
     this.teardownAdapters();
     this.detachVideoListeners();
     this.listeners.clear();

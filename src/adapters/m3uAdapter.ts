@@ -1,5 +1,6 @@
+import { parseKodiLicense } from '../player/drm';
 import { sanitizeText, sanitizeUrl } from '../security/cryptoVault';
-import type { Channel, MediaFormat, VodItem } from '../types/media';
+import type { Channel, DrmConfig, MediaFormat, VodItem } from '../types/media';
 
 export interface M3uParseResult {
   channels: Channel[];
@@ -20,6 +21,17 @@ function parseAttributes(rawHeader: string): Record<string, string> {
     attrs[match[1].toLowerCase()] = sanitizeText(match[2], 512);
   }
   return attrs;
+}
+
+/** Index of the first comma that is not inside a quoted attribute value, or -1. */
+function findTitleComma(line: string): number {
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (ch === ',' && !inQuotes) return i;
+  }
+  return -1;
 }
 
 function inferFormatHint(url: string): MediaFormat {
@@ -79,6 +91,11 @@ export function parseM3uPlaylist(
     groupOverride?: string;
   } | null = null;
 
+  // #KODIPROP lines can appear before or after #EXTINF, so they are collected separately.
+  let pendingKodi: Record<string, string> = {};
+  let drmWarnings = 0;
+  let drmEntries = 0;
+
   let channelCounter = 1;
   let invalidUrlCount = 0;
 
@@ -99,9 +116,12 @@ export function parseM3uPlaylist(
     }
 
     if (line.startsWith('#EXTINF:')) {
-      const commaIdx = line.lastIndexOf(',');
-      const metaPart = commaIdx !== -1 ? line.slice(8, commaIdx) : line.slice(8);
-      const titlePart = commaIdx !== -1 ? line.slice(commaIdx + 1) : '';
+      const body = line.slice(8);
+      // Duration comes first ("-1 tvg-id=..."), then attributes, then ",Title". Commas inside
+      // quoted attributes (group-title="News, Sports") are not the title separator.
+      const commaIdx = findTitleComma(body);
+      const metaPart = commaIdx !== -1 ? body.slice(0, commaIdx) : body;
+      const titlePart = commaIdx !== -1 ? body.slice(commaIdx + 1) : '';
       const attrs = parseAttributes(metaPart);
       const name = sanitizeText(titlePart || attrs['tvg-name'] || `Channel ${channelCounter}`, 160);
       pendingMeta = { name, attrs };
@@ -111,6 +131,15 @@ export function parseM3uPlaylist(
     if (line.startsWith('#EXTGRP:')) {
       if (pendingMeta) {
         pendingMeta.groupOverride = sanitizeText(line.slice(8), 100);
+      }
+      continue;
+    }
+
+    if (line.startsWith('#KODIPROP:')) {
+      const prop = line.slice(10);
+      const eq = prop.indexOf('=');
+      if (eq > 0) {
+        pendingKodi[prop.slice(0, eq).trim().toLowerCase()] = prop.slice(eq + 1).trim();
       }
       continue;
     }
@@ -128,6 +157,21 @@ export function parseM3uPlaylist(
       continue;
     }
 
+    // Resolve DRM from #KODIPROP license properties (Widevine / PlayReady / ClearKey / FairPlay).
+    let drm: DrmConfig[] | undefined;
+    const kodiType = pendingKodi['inputstream.adaptive.license_type'];
+    if (kodiType) {
+      const parsedDrm = parseKodiLicense(kodiType, pendingKodi['inputstream.adaptive.license_key']);
+      if (parsedDrm.config) {
+        drm = [parsedDrm.config];
+        drmEntries++;
+      } else if (parsedDrm.warning) {
+        drmWarnings++;
+        if (drmWarnings <= 3) warnings.push(parsedDrm.warning);
+      }
+    }
+    pendingKodi = {};
+
     const attrs = pendingMeta?.attrs || {};
     const group =
       sanitizeText(
@@ -139,11 +183,11 @@ export function parseM3uPlaylist(
     const logo = logoCheck?.valid ? logoCheck.url : undefined;
     const epgId = attrs['tvg-id'] || attrs['tvg-name'] || undefined;
 
-    const isVodEntry =
-      VOD_EXTENSION_RE.test(urlCheck.url) ||
-      /\b(vod|movies?|films?|cinema)\b/i.test(group);
+    // Only entries that look like single files are treated as VOD; a "Movies" group of live
+    // streams (common in IPTV lists) must stay in Live TV.
+    const isVodEntry = VOD_EXTENSION_RE.test(urlCheck.url);
 
-    if (isVodEntry && VOD_EXTENSION_RE.test(urlCheck.url)) {
+    if (isVodEntry) {
       vod.push({
         id: `${sourceId}_vod_${vod.length + 1}`,
         sourceId,
@@ -153,6 +197,7 @@ export function parseM3uPlaylist(
         poster: logo,
         category: group,
         addedAt: Date.now(),
+        ...(drm ? { drm } : {}),
       });
     } else {
       const catchupAttr = attrs['catchup']?.toLowerCase();
@@ -172,11 +217,21 @@ export function parseM3uPlaylist(
         supportsCatchup,
         catchupDays: Number.isFinite(catchupDays) && catchupDays > 0 ? catchupDays : undefined,
         catchupTemplate: attrs['catchup-source'] || undefined,
+        ...(drm ? { drm } : {}),
       });
       channelCounter++;
     }
 
     pendingMeta = null;
+  }
+
+  if (drmWarnings > 3) {
+    warnings.push(`${drmWarnings - 3} more entries had DRM settings that could not be used.`);
+  }
+  if (drmEntries > 0) {
+    warnings.push(
+      `${drmEntries} protected stream${drmEntries === 1 ? '' : 's'} found. They play only when this browser supports the required DRM system.`
+    );
   }
 
   if (invalidUrlCount > 0) {

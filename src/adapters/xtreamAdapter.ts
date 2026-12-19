@@ -15,6 +15,25 @@ export interface XtreamConfig {
   preferHls?: boolean;
 }
 
+/**
+ * Stream URLs are stored with these placeholders instead of the real username/password, so provider
+ * credentials never end up in the catalog, history or exports. They are filled in at play time.
+ */
+export const XT_USER_TOKEN = '{{xt_user}}';
+export const XT_PASS_TOKEN = '{{xt_pass}}';
+
+export function hasXtreamCredentialTokens(url: string): boolean {
+  return url.includes(XT_USER_TOKEN) || url.includes(XT_PASS_TOKEN);
+}
+
+export function fillXtreamCredentials(url: string, username: string, password: string): string {
+  return url
+    .split(XT_USER_TOKEN)
+    .join(encodeURIComponent(username))
+    .split(XT_PASS_TOKEN)
+    .join(encodeURIComponent(password));
+}
+
 export interface XtreamSyncResult {
   channels: Channel[];
   vod: VodItem[];
@@ -79,7 +98,7 @@ function normalizeBaseUrl(raw: string): string {
 
 async function fetchJsonWithDiagnostics<T>(url: string, label: string): Promise<T> {
   try {
-    const res = await fetch(url, { method: 'GET' });
+    const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(45_000) });
     if (!res.ok) {
       throw new Error(`${label} failed with HTTP ${res.status}.`);
     }
@@ -91,6 +110,9 @@ async function fetchJsonWithDiagnostics<T>(url: string, label: string): Promise<
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Network error';
+    if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new Error(`${label} timed out. The provider is slow or unreachable.`);
+    }
     if (message.includes('Failed to fetch') || message.includes('NetworkError')) {
       throw new Error(
         `Unable to reach ${label}. The provider server may block browser CORS requests or reject mixed HTTP/HTTPS connections.`
@@ -224,9 +246,7 @@ export async function syncXtreamSource(
         sourceId,
         number: item.num || idx + 1,
         name: sanitizeText(item.name, 160) || `Channel ${idx + 1}`,
-        streamUrl: `${base}/live/${encodeURIComponent(config.username)}/${encodeURIComponent(
-          config.password
-        )}/${item.stream_id}.${liveExt}`,
+        streamUrl: `${base}/live/${XT_USER_TOKEN}/${XT_PASS_TOKEN}/${item.stream_id}.${liveExt}`,
         formatHint: liveExt === 'm3u8' ? 'hls' : 'unknown',
         logo: iconCheck?.valid ? iconCheck.url : undefined,
         group: liveCatMap.get(String(item.category_id)) || 'General',
@@ -234,9 +254,7 @@ export async function syncXtreamSource(
         supportsCatchup,
         catchupDays,
         catchupTemplate: supportsCatchup
-          ? `${base}/timeshift/${encodeURIComponent(config.username)}/${encodeURIComponent(
-              config.password
-            )}/{duration}/{start}/${item.stream_id}.ts`
+          ? `${base}/timeshift/${XT_USER_TOKEN}/${XT_PASS_TOKEN}/{duration}/{start}/${item.stream_id}.ts`
           : undefined,
       };
     }
@@ -249,9 +267,7 @@ export async function syncXtreamSource(
       id: `${sourceId}_xt_vod_${item.stream_id}`,
       sourceId,
       title: sanitizeText(item.name, 180) || 'Untitled Movie',
-      streamUrl: `${base}/movie/${encodeURIComponent(config.username)}/${encodeURIComponent(
-        config.password
-      )}/${item.stream_id}.${ext}`,
+      streamUrl: `${base}/movie/${XT_USER_TOKEN}/${XT_PASS_TOKEN}/${item.stream_id}.${ext}`,
       formatHint: mapExtToFormat(ext),
       poster: posterCheck?.valid ? posterCheck.url : undefined,
       category: vodCatMap.get(String(item.category_id)) || 'Movies',
@@ -285,6 +301,21 @@ export async function syncXtreamSource(
     epg: [],
     serverInfo: authCheck.serverInfo,
   };
+}
+
+/** Downloads the provider's XMLTV guide (xmltv.php). Credentials go in the request only, never into stored data. */
+export async function fetchXtreamXmltv(config: XtreamConfig): Promise<string> {
+  const base = normalizeBaseUrl(config.portalUrl);
+  const url = `${base}/xmltv.php?username=${encodeURIComponent(config.username)}&password=${encodeURIComponent(
+    config.password
+  )}`;
+  const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(90_000) });
+  if (!res.ok) throw new Error(`Provider guide returned HTTP ${res.status}.`);
+  const declared = Number(res.headers.get('content-length') || 0);
+  if (declared > 80 * 1024 * 1024) {
+    throw new Error('The provider guide is larger than 80 MB, which is too big to process in the browser.');
+  }
+  return res.text();
 }
 
 export async function fetchXtreamSeriesSeasons(
@@ -330,9 +361,7 @@ export async function fetchXtreamSeriesSeasons(
           title: sanitizeText(ep.title, 180) || `Episode ${ep.episode_num}`,
           description: sanitizeText(ep.info?.plot || '', 500) || undefined,
           thumbnail: thumbCheck?.valid ? thumbCheck.url : undefined,
-          streamUrl: `${base}/series/${encodeURIComponent(
-            config.username
-          )}/${encodeURIComponent(config.password)}/${ep.id}.${ext}`,
+          streamUrl: `${base}/series/${XT_USER_TOKEN}/${XT_PASS_TOKEN}/${ep.id}.${ext}`,
           formatHint: mapExtToFormat(ext),
           runtimeMinutes: ep.info?.duration_secs
             ? Math.round(ep.info.duration_secs / 60)

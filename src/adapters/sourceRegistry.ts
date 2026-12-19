@@ -4,20 +4,50 @@ import type { MediaSource } from '../types/media';
 import { parseM3uPlaylist } from './m3uAdapter';
 import { syncStalkerSource, testStalkerConnection } from './stalkerAdapter';
 import { parseXmltv } from './xmltvAdapter';
-import { syncXtreamSource, testXtreamConnection } from './xtreamAdapter';
+import {
+  fetchXtreamXmltv,
+  fillXtreamCredentials,
+  hasXtreamCredentialTokens,
+  syncXtreamSource,
+  testXtreamConnection,
+} from './xtreamAdapter';
 
 export interface SourceSyncOutcome {
   source: MediaSource;
   warnings: string[];
 }
 
-async function resolveSourceSecret(source: MediaSource): Promise<string> {
+const FETCH_TIMEOUT_MS = 45_000;
+const MAX_TEXT_BYTES = 80 * 1024 * 1024;
+
+async function fetchText(url: string, label: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+      throw new Error(`${label} timed out.`);
+    }
+    throw new Error(`${label} could not be downloaded (network error or the server blocks browser CORS requests).`);
+  }
+  if (!res.ok) throw new Error(`${label} download failed (HTTP ${res.status}).`);
+  if (Number(res.headers.get('content-length') || 0) > MAX_TEXT_BYTES) {
+    throw new Error(`${label} is larger than 80 MB, which is too big to process in the browser.`);
+  }
+  return res.text();
+}
+
+export async function resolveSourceSecret(source: MediaSource): Promise<string> {
   if (!source.secretRefId) return '';
   const cached = credentialVault.getSessionSecret(source.secretRefId);
   if (cached !== undefined) return cached;
 
   const encrypted = await localDb.getVaultSecret(source.secretRefId);
-  if (!encrypted) return '';
+  if (!encrypted) {
+    throw new Error(
+      `The password for "${source.name}" was only kept for the previous session. Edit the source and enter it again, or enable the encrypted vault in Settings to keep it between visits.`
+    );
+  }
 
   if (!credentialVault.isUnlocked()) {
     throw new Error(
@@ -25,6 +55,21 @@ async function resolveSourceSecret(source: MediaSource): Promise<string> {
     );
   }
   return credentialVault.decryptSecret(encrypted);
+}
+
+/**
+ * Fills provider credentials into a stored stream URL right before playback.
+ * URLs without placeholders are returned unchanged.
+ */
+export async function resolveStreamUrl(url: string, sourceId: string, sources: MediaSource[]): Promise<string> {
+  if (!hasXtreamCredentialTokens(url)) return url;
+  const source = sources.find((s) => s.id === sourceId);
+  if (!source || source.type !== 'xtream' || !source.username) {
+    throw new Error('The source for this stream was removed, so it can no longer be played.');
+  }
+  const password = await resolveSourceSecret(source);
+  if (!password) throw new Error(`No saved password for "${source.name}". Edit the source and enter it again.`);
+  return fillXtreamCredentials(url, source.username, password);
 }
 
 export async function testSourceConnection(
@@ -63,7 +108,9 @@ export async function testSourceConnection(
       return { ok: true, message: 'Local imported file source is active.' };
     }
     try {
-      const res = await fetch(source.url, { method: 'GET' });
+      const res = await fetch(source.url, { method: 'GET', signal: AbortSignal.timeout(20_000) });
+      // Only the status matters here; do not pull a multi-megabyte playlist just to test it.
+      void res.body?.cancel().catch(() => {});
       if (!res.ok) {
         return { ok: false, message: `Server returned HTTP ${res.status}.` };
       }
@@ -93,11 +140,7 @@ export async function refreshSourceData(
   if (source.type === 'm3u') {
     let text = options?.rawPlaylistText || '';
     if (!text && source.url) {
-      const res = await fetch(source.url);
-      if (!res.ok) {
-        throw new Error(`Playlist download failed (HTTP ${res.status}).`);
-      }
-      text = await res.text();
+      text = await fetchText(source.url, 'Playlist');
     }
     if (!text) {
       throw new Error('No playlist URL or imported M3U file content available to refresh.');
@@ -116,15 +159,14 @@ export async function refreshSourceData(
     const epgUrl = source.xmltvUrl || parsed.detectedEpgUrls[0];
     if (epgUrl) {
       try {
-        const epgRes = await fetch(epgUrl);
-        if (epgRes.ok) {
-          const xml = await epgRes.text();
-          const epgParsed = parseXmltv(xml, source.id);
-          await localDb.replaceSourceEpg(source.id, epgParsed.programs);
-          epgCount = epgParsed.programs.length;
-        }
-      } catch {
-        warnings.push('Associated XMLTV EPG could not be fetched (CORS or network issue).');
+        const xml = await fetchText(epgUrl, 'XMLTV guide', 90_000);
+        const epgParsed = parseXmltv(xml, source.id);
+        await localDb.replaceSourceEpg(source.id, epgParsed.programs);
+        epgCount = epgParsed.programs.length;
+      } catch (err) {
+        warnings.push(
+          `Associated XMLTV guide was skipped: ${err instanceof Error ? err.message : 'unknown error'}`
+        );
       }
     }
 
@@ -146,9 +188,7 @@ export async function refreshSourceData(
   if (source.type === 'xmltv') {
     let xml = options?.rawXmltvText || '';
     if (!xml && source.url) {
-      const res = await fetch(source.url);
-      if (!res.ok) throw new Error(`XMLTV download failed (HTTP ${res.status}).`);
-      xml = await res.text();
+      xml = await fetchText(source.url, 'XMLTV guide', 90_000);
     }
     if (!xml) throw new Error('No XMLTV URL or file content available.');
 
@@ -184,6 +224,21 @@ export async function refreshSourceData(
       localDb.replaceSourceSeries(source.id, synced.series),
     ]);
 
+    // Provider guide (xmltv.php). A failure here must not fail the whole sync.
+    let xtreamEpgCount = 0;
+    try {
+      const xml = await fetchXtreamXmltv({
+        portalUrl: source.url,
+        username: source.username,
+        password,
+      });
+      const epgParsed = parseXmltv(xml, source.id);
+      await localDb.replaceSourceEpg(source.id, epgParsed.programs);
+      xtreamEpgCount = epgParsed.programs.length;
+    } catch (err) {
+      warnings.push(`Provider guide was skipped: ${err instanceof Error ? err.message : 'unknown error'}`);
+    }
+
     const updated: MediaSource = {
       ...source,
       lastSyncedAt: Date.now(),
@@ -192,7 +247,7 @@ export async function refreshSourceData(
         live: synced.channels.length,
         vod: synced.vod.length,
         series: synced.series.length,
-        epg: synced.epg.length,
+        epg: xtreamEpgCount,
       },
     };
     await localDb.saveSource(updated);

@@ -106,9 +106,9 @@ const CameraTile: React.FC<CameraTileProps> = ({
     camera.connectionType === 'rtsp_gateway' && !camera.gatewayUrl;
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-[#12151b]">
+    <div className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
       {/* Tile Video / Preview */}
-      <div className="relative aspect-video w-full bg-[#090b0e]">
+      <div className="relative aspect-video w-full bg-canvas">
         {active ? (
           camera.connectionType === 'mjpeg' ? (
             <img
@@ -126,7 +126,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
                 className="h-full w-full object-cover"
               />
               {(snap?.status === 'loading' || snap?.status === 'buffering') && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-[#f3f5f8]">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs text-label">
                   Connecting to {camera.connectionType.toUpperCase()} feed...
                 </div>
               )}
@@ -135,12 +135,12 @@ const CameraTile: React.FC<CameraTileProps> = ({
                 snap?.status === 'unsupported') && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-4 text-center">
                   <AlertTriangle className="h-5 w-5 text-amber-400" />
-                  <p className="mt-2 text-xs font-medium text-[#f3f5f8]">
+                  <p className="mt-2 text-xs font-medium text-label">
                     {snap.status === 'gateway_required'
                       ? 'RTSP Gateway Required'
                       : 'Stream Unavailable'}
                   </p>
-                  <p className="mt-1 max-w-xs text-[11px] text-[#9aa3b2]">
+                  <p className="mt-1 max-w-xs text-[11px] text-label-2">
                     {snap.errorMessage}
                   </p>
                 </div>
@@ -159,13 +159,13 @@ const CameraTile: React.FC<CameraTileProps> = ({
               {isRtspWithoutGateway ? (
                 <>
                   <AlertTriangle className="h-5 w-5 text-amber-400" />
-                  <p className="mt-1.5 text-xs font-medium text-[#f3f5f8]">
+                  <p className="mt-1.5 text-xs font-medium text-label">
                     RTSP requires HLS / WebRTC gateway
                   </p>
                   <button
                     type="button"
                     onClick={onEdit}
-                    className="mt-2 rounded-md border border-white/15 bg-[#181c24] px-3 py-1.5 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+                    className="mt-2 rounded-md border border-white/15 bg-elevated px-3 py-1.5 text-xs font-medium text-label hover:bg-hover"
                   >
                     Configure Gateway URL
                   </button>
@@ -174,7 +174,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
                 <button
                   type="button"
                   onClick={onToggleConnect}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb]"
+                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   <span>Connect Stream</span>
@@ -185,10 +185,10 @@ const CameraTile: React.FC<CameraTileProps> = ({
         )}
 
         {/* Top Corner Status Strip */}
-        <div className="absolute left-2.5 top-2.5 flex items-center gap-2 rounded bg-black/75 px-2 py-1 text-[11px] text-[#f3f5f8]">
+        <div className="absolute left-2.5 top-2.5 flex items-center gap-2 rounded bg-black/75 px-2 py-1 text-[11px] text-label">
           <span className="font-medium">{camera.connectionType.replace('_', ' ').toUpperCase()}</span>
           <span aria-hidden="true">·</span>
-          <span className={active && snap?.status === 'playing' ? 'text-emerald-400' : 'text-[#9aa3b2]'}>
+          <span className={active && snap?.status === 'playing' ? 'text-emerald-400' : 'text-label-2'}>
             {active
               ? snap?.status === 'playing'
                 ? 'Live'
@@ -203,7 +203,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
             type="button"
             onClick={onEnlarge}
             title="Focus in single view"
-            className="flex h-7 w-7 items-center justify-center rounded bg-black/75 text-[#f3f5f8] hover:bg-[#3b82f6]"
+            className="flex h-7 w-7 items-center justify-center rounded bg-black/75 text-label hover:bg-accent"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -213,8 +213,8 @@ const CameraTile: React.FC<CameraTileProps> = ({
       {/* Tile Footer Controls */}
       <div className="flex items-center justify-between gap-2 px-3 py-2.5">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-[#f3f5f8]">{camera.name}</p>
-          <p className="truncate font-[var(--font-mono)] text-[11px] text-[#657083]">
+          <p className="truncate text-sm font-medium text-label">{camera.name}</p>
+          <p className="truncate font-[var(--font-mono)] text-[11px] text-label-3">
             {redactUrl(camera.address)}
           </p>
         </div>
@@ -225,7 +225,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
               type="button"
               onClick={() => onMove(-1)}
               aria-label={`Move ${camera.name} earlier`}
-              className="flex h-7 w-7 items-center justify-center rounded text-[#9aa3b2] hover:bg-white/5 hover:text-white"
+              className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-white/5 hover:text-white"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
             </button>
@@ -235,7 +235,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
               type="button"
               onClick={() => onMove(1)}
               aria-label={`Move ${camera.name} later`}
-              className="flex h-7 w-7 items-center justify-center rounded text-[#9aa3b2] hover:bg-white/5 hover:text-white"
+              className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-white/5 hover:text-white"
             >
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -244,7 +244,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
             type="button"
             onClick={onToggleFavorite}
             aria-label="Toggle favorite"
-            className="flex h-7 w-7 items-center justify-center rounded text-[#9aa3b2] hover:bg-white/5 hover:text-amber-400"
+            className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-white/5 hover:text-amber-400"
           >
             <Heart className={`h-3.5 w-3.5 ${camera.favorite ? 'fill-amber-400 text-amber-400' : ''}`} />
           </button>
@@ -255,7 +255,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
             className={`flex h-7 w-7 items-center justify-center rounded ${
               active
                 ? 'bg-red-500/20 text-red-300 hover:bg-red-500/30'
-                : 'bg-[#181c24] text-[#f3f5f8] hover:bg-[#3b82f6]'
+                : 'bg-elevated text-label hover:bg-accent'
             }`}
           >
             {active ? <Square className="h-3 w-3 fill-current" /> : <Power className="h-3.5 w-3.5" />}
@@ -264,7 +264,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
             type="button"
             onClick={onFullscreenPlayer}
             title="Open in full VLC player"
-            className="flex h-7 w-7 items-center justify-center rounded text-[#9aa3b2] hover:bg-white/5 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-white/5 hover:text-white"
           >
             <Play className="h-3.5 w-3.5" />
           </button>
@@ -272,7 +272,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
             type="button"
             onClick={onEdit}
             aria-label={`Edit ${camera.name}`}
-            className="flex h-7 w-7 items-center justify-center rounded text-[#9aa3b2] hover:bg-white/5 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-white/5 hover:text-white"
           >
             <Edit3 className="h-3.5 w-3.5" />
           </button>
@@ -280,7 +280,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
             type="button"
             onClick={onDelete}
             aria-label={`Delete ${camera.name}`}
-            className="flex h-7 w-7 items-center justify-center rounded text-[#9aa3b2] hover:bg-red-500/15 hover:text-red-400"
+            className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-red-500/15 hover:text-red-400"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -425,8 +425,8 @@ export const CamerasView: React.FC = () => {
       {/* Header & Layout Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#f3f5f8]">Cameras</h1>
-          <p className="mt-0.5 text-xs text-[#9aa3b2] tabular-nums">
+          <h1 className="text-xl font-bold tracking-tight text-label">Cameras</h1>
+          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
             {cameras.length} configured · {activeCameraIds.size} active stream
             {activeCameraIds.size === 1 ? '' : 's'}
           </p>
@@ -434,7 +434,7 @@ export const CamerasView: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Grid Layout Selector */}
-          <div className="flex items-center rounded-lg border border-white/10 bg-[#12151b] p-0.5">
+          <div className="flex items-center rounded-lg border border-white/10 bg-surface p-0.5">
             {([1, 2, 4, 9, 16] as GridLayout[]).map((count) => (
               <button
                 key={count}
@@ -445,8 +445,8 @@ export const CamerasView: React.FC = () => {
                 }}
                 className={`rounded-md px-2.5 py-1.5 font-[var(--font-mono)] text-xs font-medium tabular-nums transition-colors ${
                   !focusedCameraId && layout === count
-                    ? 'bg-[#3b82f6] text-white'
-                    : 'text-[#9aa3b2] hover:text-white'
+                    ? 'bg-accent text-white'
+                    : 'text-label-2 hover:text-white'
                 } ${count === 16 ? 'hidden md:inline-block' : ''}`}
               >
                 {count}x
@@ -458,7 +458,7 @@ export const CamerasView: React.FC = () => {
             <button
               type="button"
               onClick={() => setFocusedCameraId(null)}
-              className="rounded-lg border border-white/10 bg-[#181c24] px-3 py-2 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+              className="rounded-lg border border-white/10 bg-elevated px-3 py-2 text-xs font-medium text-label hover:bg-hover"
             >
               Exit Focus
             </button>
@@ -469,7 +469,7 @@ export const CamerasView: React.FC = () => {
               <button
                 type="button"
                 onClick={activeCameraIds.size > 0 ? disconnectAll : connectVisible}
-                className="rounded-lg border border-white/10 bg-[#12151b] px-3 py-2 text-xs font-medium text-[#f3f5f8] hover:bg-[#181c24]"
+                className="rounded-lg border border-white/10 bg-surface px-3 py-2 text-xs font-medium text-label hover:bg-elevated"
               >
                 {activeCameraIds.size > 0 ? 'Disconnect All' : 'Connect Visible'}
               </button>
@@ -479,7 +479,7 @@ export const CamerasView: React.FC = () => {
           <button
             type="button"
             onClick={() => openEditor()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#3b82f6] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#2563eb]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Add Camera</span>
@@ -488,18 +488,18 @@ export const CamerasView: React.FC = () => {
       </div>
 
       {/* Resource & Protocol Notice */}
-      <div className="flex items-start gap-2.5 rounded-lg border border-white/[0.07] bg-[#12151b] px-4 py-3 text-xs text-[#9aa3b2]">
-        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-[#3b82f6]" />
+      <div className="flex items-start gap-2.5 rounded-lg border border-white/[0.07] bg-surface px-4 py-3 text-xs text-label-2">
+        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
         <span>
           Camera streams connect on demand to protect device CPU and bandwidth. HLS, WebRTC (WHEP), and MJPEG play directly in the browser; RTSP/RTP feeds require an authorized HLS/WebRTC gateway endpoint.
         </span>
       </div>
 
       {cameras.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.07] bg-[#12151b] p-12 text-center">
-          <Camera className="mx-auto h-8 w-8 text-[#657083]" />
-          <p className="mt-3 text-sm font-medium text-[#f3f5f8]">No cameras configured</p>
-          <p className="mt-1 text-xs text-[#9aa3b2]">
+        <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
+          <Camera className="mx-auto h-8 w-8 text-label-3" />
+          <p className="mt-3 text-sm font-medium text-label">No cameras configured</p>
+          <p className="mt-1 text-xs text-label-2">
             Add independent HLS, WebRTC, MJPEG, or gateway-bridged RTSP camera connections.
           </p>
         </div>
@@ -556,22 +556,23 @@ export const CamerasView: React.FC = () => {
       {/* Add / Edit Camera Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog" aria-modal="true" aria-label="Camera settings"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
           onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleSaveCamera}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-xl border border-white/10 bg-[#12151b] p-5 space-y-4"
+            className="w-full max-w-lg rounded-xl border border-white/10 bg-surface p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#f3f5f8]">
+              <h2 className="text-base font-semibold text-label">
                 {editingCamera ? 'Edit Camera Source' : 'Add Camera Source'}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#9aa3b2] hover:bg-white/5"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-label-2 hover:bg-white/5"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -579,7 +580,7 @@ export const CamerasView: React.FC = () => {
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Camera Name
                 </label>
                 <input
@@ -587,18 +588,18 @@ export const CamerasView: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Front Gate Cam"
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8] focus:border-[#3b82f6] focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Connection Type
                 </label>
                 <select
                   value={connType}
                   onChange={(e) => setConnType(e.target.value as CameraConnectionType)}
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
                 >
                   <option value="hls">HLS (.m3u8)</option>
                   <option value="webrtc">WebRTC (WHEP)</option>
@@ -608,7 +609,7 @@ export const CamerasView: React.FC = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Camera Address
                 </label>
                 <input
@@ -616,13 +617,13 @@ export const CamerasView: React.FC = () => {
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="https://... or rtsp://..."
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8] focus:border-[#3b82f6] focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
                 />
               </div>
 
               {connType === 'rtsp_gateway' && (
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                  <label className="mb-1 block text-xs font-medium text-label-2">
                     Authorized Gateway Bridge URL (HLS / WebRTC)
                   </label>
                   <input
@@ -630,28 +631,28 @@ export const CamerasView: React.FC = () => {
                     value={gatewayUrl}
                     onChange={(e) => setGatewayUrl(e.target.value)}
                     placeholder="https://gateway.local/cam1/index.m3u8 or .../whep"
-                    className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8] focus:border-[#3b82f6] focus:outline-none"
+                    className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
                   />
-                  <p className="mt-1 text-[11px] text-[#657083]">
+                  <p className="mt-1 text-[11px] text-label-3">
                     Browsers cannot decode raw RTSP directly. Supply your MediaMTX / go2rtc HLS or WebRTC bridge endpoint.
                   </p>
                 </div>
               )}
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Username (Optional)
                 </label>
                 <input
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Password / Key (Optional)
                 </label>
                 <input
@@ -659,12 +660,12 @@ export const CamerasView: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={editingCamera?.hasEncryptedSecret ? 'Stored in vault' : ''}
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Description (Optional)
                 </label>
                 <input
@@ -672,7 +673,7 @@ export const CamerasView: React.FC = () => {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Location or camera notes"
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
                 />
               </div>
             </div>
@@ -683,13 +684,13 @@ export const CamerasView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-[#9aa3b2] hover:text-white"
+                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-label-2 hover:text-white"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb]"
+                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
               >
                 Save Camera
               </button>

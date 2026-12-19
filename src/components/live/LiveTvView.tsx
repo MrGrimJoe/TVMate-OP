@@ -223,17 +223,17 @@ export const LiveTvView: React.FC = () => {
   const activeEpg = getCurrentAndNext(activeChannel?.epgId);
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem-4rem)] flex-col lg:h-[calc(100vh-3.5rem)] lg:flex-row overflow-hidden">
+    <div className="flex h-[calc(100dvh-3.5rem-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col lg:h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] lg:flex-row overflow-hidden">
       {/* Column 1: Channel Groups (MYTVOnline+ left pane) */}
-      <div className="flex shrink-0 flex-col border-b border-white/[0.07] bg-[#0e1015] lg:w-60 lg:border-b-0 lg:border-r">
+      <div className="flex shrink-0 flex-col border-b border-white/[0.07] bg-inset lg:w-60 lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2.5">
-          <span className="text-xs font-semibold tracking-wide text-[#9aa3b2]">
+          <span className="text-xs font-semibold tracking-wide text-label-2">
             Channel Groups
           </span>
           <button
             type="button"
             onClick={() => setShowHiddenGroups((v) => !v)}
-            className="text-[11px] font-medium text-[#657083] hover:text-[#f3f5f8]"
+            className="text-[11px] font-medium text-label-3 hover:text-label"
             title="Show or hide hidden categories"
           >
             {showHiddenGroups ? 'Hide Hidden' : `Hidden (${hiddenSet.size})`}
@@ -246,12 +246,12 @@ export const LiveTvView: React.FC = () => {
             onClick={() => setSelectedGroup('__ALL__')}
             className={`flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
               selectedGroup === '__ALL__'
-                ? 'bg-[#1a202c] text-[#f3f5f8]'
-                : 'text-[#9aa3b2] hover:bg-white/[0.04]'
+                ? 'bg-hover text-label'
+                : 'text-label-2 hover:bg-white/[0.04]'
             }`}
           >
             <span>All Channels</span>
-            <span className="ml-2 text-[#657083] tabular-nums">{channels.length}</span>
+            <span className="ml-2 text-label-3 tabular-nums">{channels.length}</span>
           </button>
 
           <button
@@ -259,15 +259,15 @@ export const LiveTvView: React.FC = () => {
             onClick={() => setSelectedGroup('__FAV__')}
             className={`flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
               selectedGroup === '__FAV__'
-                ? 'bg-[#1a202c] text-[#f3f5f8]'
-                : 'text-[#9aa3b2] hover:bg-white/[0.04]'
+                ? 'bg-hover text-label'
+                : 'text-label-2 hover:bg-white/[0.04]'
             }`}
           >
             <span className="inline-flex items-center gap-1.5">
               <Heart className="h-3.5 w-3.5 text-amber-400" />
               Favorites
             </span>
-            <span className="ml-2 text-[#657083] tabular-nums">{favoriteChannelIds.size}</span>
+            <span className="ml-2 text-label-3 tabular-nums">{favoriteChannelIds.size}</span>
           </button>
 
           <button
@@ -275,15 +275,15 @@ export const LiveTvView: React.FC = () => {
             onClick={() => setSelectedGroup('__RECENT__')}
             className={`flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
               selectedGroup === '__RECENT__'
-                ? 'bg-[#1a202c] text-[#f3f5f8]'
-                : 'text-[#9aa3b2] hover:bg-white/[0.04]'
+                ? 'bg-hover text-label'
+                : 'text-label-2 hover:bg-white/[0.04]'
             }`}
           >
             <span className="inline-flex items-center gap-1.5">
-              <History className="h-3.5 w-3.5 text-[#3b82f6]" />
+              <History className="h-3.5 w-3.5 text-accent-text" />
               Recent
             </span>
-            <span className="ml-2 text-[#657083] tabular-nums">{recentChannelIds.size}</span>
+            <span className="ml-2 text-label-3 tabular-nums">{recentChannelIds.size}</span>
           </button>
 
           <div className="my-1 hidden border-t border-white/[0.06] lg:block" />
@@ -299,18 +299,18 @@ export const LiveTvView: React.FC = () => {
                   onClick={() => setSelectedGroup(grp)}
                   className={`flex flex-1 items-center justify-between rounded-md px-3 py-2 text-left text-xs font-medium whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-[#1a202c] text-[#f3f5f8]'
-                      : 'text-[#9aa3b2] hover:bg-white/[0.04]'
+                      ? 'bg-hover text-label'
+                      : 'text-label-2 hover:bg-white/[0.04]'
                   } ${isHidden ? 'opacity-50' : ''}`}
                 >
                   <span className="truncate max-w-[140px]">{grp}</span>
-                  {lockedGroupSet.has(grp) && <Lock className="h-3 w-3 shrink-0 text-[#657083]" />}
+                  {lockedGroupSet.has(grp) && <Lock className="h-3 w-3 shrink-0 text-label-3" />}
                 </button>
                 <button
                   type="button"
                   onClick={() => toggleGroupHidden(grp)}
                   aria-label={isHidden ? `Unhide ${grp}` : `Hide ${grp}`}
-                  className="hidden h-7 w-7 items-center justify-center rounded text-[#657083] hover:bg-white/5 hover:text-[#f3f5f8] lg:group-hover:flex"
+                  className="hidden h-7 w-7 items-center justify-center rounded text-label-3 hover:bg-white/5 hover:text-label lg:group-hover:flex"
                 >
                   {isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
                 </button>
@@ -321,10 +321,10 @@ export const LiveTvView: React.FC = () => {
       </div>
 
       {/* Column 2: Virtualized Channel List */}
-      <div className="flex flex-1 flex-col min-w-0 border-b border-white/[0.07] bg-[#0b0d10] md:border-b-0 md:border-r lg:max-w-md">
+      <div className="flex flex-1 flex-col min-w-0 border-b border-white/[0.07] bg-canvas md:border-b-0 md:border-r lg:max-w-md">
         <div className="flex items-center gap-2 border-b border-white/[0.07] px-3 py-2.5">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#657083]" />
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-label-3" />
             <input
               type="text"
               value={searchQuery}
@@ -333,7 +333,7 @@ export const LiveTvView: React.FC = () => {
                 setVisibleLimit(120);
               }}
               placeholder="Filter channels by name or number..."
-              className="h-8 w-full rounded-md border border-white/10 bg-[#12151b] pl-8 pr-3 text-xs text-[#f3f5f8] placeholder-[#657083] focus:border-[#3b82f6] focus:outline-none"
+              className="h-8 w-full rounded-md border border-white/10 bg-surface pl-8 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
             />
           </div>
           {settings.parentalPinHash && (
@@ -347,10 +347,10 @@ export const LiveTvView: React.FC = () => {
                   setPinPromptOpen(true);
                 }
               }}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-white/10 bg-[#12151b] px-2.5 text-xs text-[#9aa3b2] hover:text-white"
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-white/10 bg-surface px-2.5 text-xs text-label-2 hover:text-white"
               title="Parental lock status"
             >
-              {parentalUnlocked ? <Unlock className="h-3.5 w-3.5 text-[#3b82f6]" /> : <Lock className="h-3.5 w-3.5" />}
+              {parentalUnlocked ? <Unlock className="h-3.5 w-3.5 text-accent-text" /> : <Lock className="h-3.5 w-3.5" />}
             </button>
           )}
         </div>
@@ -365,7 +365,7 @@ export const LiveTvView: React.FC = () => {
           }}
         >
           {filteredChannels.length === 0 ? (
-            <div className="p-8 text-center text-xs text-[#9aa3b2]">
+            <div className="p-8 text-center text-xs text-label-2">
               No channels match this group or filter.
             </div>
           ) : (
@@ -382,7 +382,7 @@ export const LiveTvView: React.FC = () => {
                 <div
                   key={ch.id}
                   className={`flex items-center gap-3 px-3 py-2.5 transition-colors ${
-                    selected ? 'bg-[#171c26]' : 'hover:bg-white/[0.03]'
+                    selected ? 'bg-elevated' : 'hover:bg-white/[0.03]'
                   }`}
                 >
                   <button
@@ -392,34 +392,34 @@ export const LiveTvView: React.FC = () => {
                     onDoubleClick={() => handleOpenFullscreen(ch)}
                     className="flex flex-1 items-center gap-3 min-w-0 text-left"
                   >
-                    <span className="w-8 shrink-0 text-right font-[var(--font-mono)] text-xs text-[#657083] tabular-nums">
+                    <span className="w-8 shrink-0 text-right font-[var(--font-mono)] text-xs text-label-3 tabular-nums">
                       {ch.number}
                     </span>
                     <MediaArtwork
                       src={ch.logo}
                       alt={ch.name}
                       kind="logo"
-                      className="h-9 w-9 shrink-0 rounded border border-white/[0.07] object-contain bg-[#12151b]"
+                      className="h-9 w-9 shrink-0 rounded border border-white/[0.07] object-contain bg-surface"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-[#f3f5f8]">
+                        <span className="truncate text-sm font-medium text-label">
                           {ch.name}
                         </span>
                         {ch.supportsCatchup && (
                           <CalendarClock
-                            className="h-3.5 w-3.5 shrink-0 text-[#3b82f6]"
+                            className="h-3.5 w-3.5 shrink-0 text-accent-text"
                             aria-label="Catch-up supported"
                           />
                         )}
                         {isLocked && <Lock className="h-3 w-3 shrink-0 text-amber-400" />}
                       </div>
-                      <p className="truncate text-xs text-[#9aa3b2]">
+                      <p className="truncate text-xs text-label-2">
                         {current ? current.title : ch.group}
                       </p>
                       {current && (
                         <div className="mt-1 h-0.5 w-full overflow-hidden rounded-full bg-white/10">
-                          <div className="h-full bg-[#3b82f6]" style={{ width: `${progressPct}%` }} />
+                          <div className="h-full bg-accent" style={{ width: `${progressPct}%` }} />
                         </div>
                       )}
                     </div>
@@ -439,7 +439,7 @@ export const LiveTvView: React.FC = () => {
                         })
                       }
                       aria-label={fav ? `Remove ${ch.name} from favorites` : `Favorite ${ch.name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded text-[#657083] hover:bg-white/5 hover:text-amber-400"
+                      className="flex h-8 w-8 items-center justify-center rounded text-label-3 hover:bg-white/5 hover:text-amber-400"
                     >
                       <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-amber-400 text-amber-400' : ''}`} />
                     </button>
@@ -447,7 +447,7 @@ export const LiveTvView: React.FC = () => {
                       type="button"
                       onClick={() => toggleChannelLock(ch.id)}
                       aria-label={isLocked ? `Unlock ${ch.name}` : `Lock ${ch.name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded text-[#657083] hover:bg-white/5 hover:text-[#f3f5f8]"
+                      className="flex h-8 w-8 items-center justify-center rounded text-label-3 hover:bg-white/5 hover:text-label"
                     >
                       <Lock className={`h-3.5 w-3.5 ${isLocked ? 'text-amber-400' : ''}`} />
                     </button>
@@ -455,7 +455,7 @@ export const LiveTvView: React.FC = () => {
                       type="button"
                       onClick={() => handleOpenFullscreen(ch)}
                       aria-label={`Play ${ch.name} fullscreen`}
-                      className="flex h-8 w-8 items-center justify-center rounded bg-[#181c24] text-[#f3f5f8] hover:bg-[#3b82f6]"
+                      className="flex h-8 w-8 items-center justify-center rounded bg-elevated text-label hover:bg-accent"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                     </button>
@@ -468,7 +468,7 @@ export const LiveTvView: React.FC = () => {
       </div>
 
       {/* Column 3: Compact Preview + EPG Schedule */}
-      <div className="hidden md:flex flex-1 flex-col bg-[#0e1015] overflow-y-auto">
+      <div className="hidden md:flex flex-1 flex-col bg-inset overflow-y-auto">
         {activeChannel ? (
           <div className="p-4 lg:p-5 space-y-5">
             {/* Compact Live Preview */}
@@ -488,7 +488,7 @@ export const LiveTvView: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => void previewEngineRef.current?.retry()}
-                        className="mt-2 rounded bg-[#181c24] px-3 py-1.5 text-xs text-white hover:bg-[#1f242f]"
+                        className="mt-2 rounded bg-elevated px-3 py-1.5 text-xs text-white hover:bg-hover"
                       >
                         Retry
                       </button>
@@ -496,7 +496,7 @@ export const LiveTvView: React.FC = () => {
                   )}
                 </>
               ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-3 bg-[#12151b] p-4 text-center">
+                <div className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-4 text-center">
                   <MediaArtwork
                     src={activeChannel.logo}
                     alt={activeChannel.name}
@@ -504,8 +504,8 @@ export const LiveTvView: React.FC = () => {
                     className="h-14 w-14 rounded-lg object-contain"
                   />
                   <div>
-                    <p className="text-sm font-semibold text-[#f3f5f8]">{activeChannel.name}</p>
-                    <p className="mt-0.5 text-xs text-[#9aa3b2]">
+                    <p className="text-sm font-semibold text-label">{activeChannel.name}</p>
+                    <p className="mt-0.5 text-xs text-label-2">
                       Select a channel to start live preview or press Play for fullscreen
                     </p>
                   </div>
@@ -513,14 +513,14 @@ export const LiveTvView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => startPreview(activeChannel)}
-                      className="rounded-md border border-white/15 bg-[#181c24] px-3.5 py-1.5 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+                      className="rounded-md border border-white/15 bg-elevated px-3.5 py-1.5 text-xs font-medium text-label hover:bg-hover"
                     >
                       Start Preview
                     </button>
                     <button
                       type="button"
                       onClick={() => handleOpenFullscreen(activeChannel)}
-                      className="rounded-md bg-[#3b82f6] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#2563eb]"
+                      className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-pressed"
                     >
                       Play Fullscreen
                     </button>
@@ -541,7 +541,7 @@ export const LiveTvView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleOpenFullscreen(activeChannel)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#3b82f6] px-3 text-xs font-medium text-white hover:bg-[#2563eb]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white hover:bg-accent-pressed"
                   >
                     <Maximize2 className="h-3.5 w-3.5" />
                     <span>Fullscreen</span>
@@ -553,18 +553,18 @@ export const LiveTvView: React.FC = () => {
             {/* Channel Header & Now/Next */}
             <div className="space-y-2 border-b border-white/[0.07] pb-4">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-[#f3f5f8]">
-                  <span className="mr-2 font-[var(--font-mono)] text-sm text-[#657083] tabular-nums">
+                <h2 className="text-lg font-semibold text-label">
+                  <span className="mr-2 font-[var(--font-mono)] text-sm text-label-3 tabular-nums">
                     #{activeChannel.number}
                   </span>
                   {activeChannel.name}
                 </h2>
-                <span className="text-xs text-[#9aa3b2]">{activeChannel.group}</span>
+                <span className="text-xs text-label-2">{activeChannel.group}</span>
               </div>
 
               {activeEpg.current ? (
-                <div className="rounded-lg border border-white/[0.07] bg-[#12151b] p-3.5">
-                  <div className="flex items-center justify-between text-xs text-[#9aa3b2]">
+                <div className="rounded-lg border border-white/[0.07] bg-surface p-3.5">
+                  <div className="flex items-center justify-between text-xs text-label-2">
                     <span className="inline-flex items-center gap-1.5 font-medium text-red-400">
                       <Radio className="h-3.5 w-3.5" />
                       On Now
@@ -573,17 +573,17 @@ export const LiveTvView: React.FC = () => {
                       {formatClock(activeEpg.current.start)} – {formatClock(activeEpg.current.end)}
                     </span>
                   </div>
-                  <p className="mt-1 text-sm font-semibold text-[#f3f5f8]">
+                  <p className="mt-1 text-sm font-semibold text-label">
                     {activeEpg.current.title}
                   </p>
                   {activeEpg.current.description && (
-                    <p className="mt-1 text-xs leading-relaxed text-[#9aa3b2]">
+                    <p className="mt-1 text-xs leading-relaxed text-label-2">
                       {activeEpg.current.description}
                     </p>
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-[#657083]">
+                <p className="text-xs text-label-3">
                   No EPG program guide mapped for this channel. Attach an XMLTV source in Source Manager to view live schedules.
                 </p>
               )}
@@ -592,20 +592,20 @@ export const LiveTvView: React.FC = () => {
             {/* Upcoming Program Schedule */}
             {activeEpg.upcoming.length > 0 && (
               <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold tracking-wide text-[#9aa3b2]">
+                <h3 className="text-xs font-semibold tracking-wide text-label-2">
                   Upcoming Schedule
                 </h3>
-                <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-[#12151b]">
+                <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-surface">
                   {activeEpg.upcoming.slice(0, 8).map((prog) => (
                     <div key={prog.id} className="p-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-[#f3f5f8]">{prog.title}</span>
-                        <span className="shrink-0 font-[var(--font-mono)] text-[11px] text-[#657083] tabular-nums">
+                        <span className="text-xs font-medium text-label">{prog.title}</span>
+                        <span className="shrink-0 font-[var(--font-mono)] text-[11px] text-label-3 tabular-nums">
                           {formatClock(prog.start)} – {formatClock(prog.end)}
                         </span>
                       </div>
                       {prog.description && (
-                        <p className="mt-1 line-clamp-2 text-xs text-[#9aa3b2]">{prog.description}</p>
+                        <p className="mt-1 line-clamp-2 text-xs text-label-2">{prog.description}</p>
                       )}
                     </div>
                   ))}
@@ -614,7 +614,7 @@ export const LiveTvView: React.FC = () => {
             )}
           </div>
         ) : (
-          <div className="flex h-full items-center justify-center p-8 text-xs text-[#657083]">
+          <div className="flex h-full items-center justify-center p-8 text-xs text-label-3">
             Select a channel from the list to inspect EPG and start playback.
           </div>
         )}
@@ -622,10 +622,10 @@ export const LiveTvView: React.FC = () => {
 
       {/* Parental PIN Prompt Modal */}
       {pinPromptOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-xs rounded-xl border border-white/10 bg-[#12151b] p-5">
-            <h3 className="text-base font-semibold text-[#f3f5f8]">Parental Control PIN</h3>
-            <p className="mt-1 text-xs text-[#9aa3b2]">
+        <div role="dialog" aria-modal="true" aria-label="Parental PIN" className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-xs rounded-xl border border-white/10 bg-surface p-5">
+            <h3 className="text-base font-semibold text-label">Parental Control PIN</h3>
+            <p className="mt-1 text-xs text-label-2">
               Enter your PIN to unlock protected channels.
             </p>
             <input
@@ -635,14 +635,14 @@ export const LiveTvView: React.FC = () => {
               onChange={(e) => setPinInput(e.target.value)}
               placeholder="Enter PIN"
               autoFocus
-              className="mt-3 h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-white focus:border-[#3b82f6] focus:outline-none"
+              className="mt-3 h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent-text focus:outline-none"
             />
             {pinError && <p className="mt-2 text-xs text-red-400">{pinError}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setPinPromptOpen(false)}
-                className="rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-[#9aa3b2] hover:text-white"
+                className="rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-label-2 hover:text-white"
               >
                 Cancel
               </button>
@@ -660,7 +660,7 @@ export const LiveTvView: React.FC = () => {
                     setPendingLockedAction(null);
                   }
                 }}
-                className="rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb]"
+                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
               >
                 Unlock
               </button>

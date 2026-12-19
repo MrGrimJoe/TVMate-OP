@@ -39,7 +39,7 @@ class LocalDatabase {
   private open(): Promise<IDBDatabase> {
     if (this.dbPromise) return this.dbPromise;
 
-    this.dbPromise = new Promise((resolve, reject) => {
+    this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       if (typeof indexedDB === 'undefined') {
         reject(new Error('IndexedDB is unavailable in this environment.'));
         return;
@@ -72,8 +72,21 @@ class LocalDatabase {
         createStore('vault_secrets', 'id', false);
       };
 
-      req.onsuccess = () => resolve(req.result);
+      req.onsuccess = () => {
+        const db = req.result;
+        // Let a newer tab upgrade the schema instead of blocking it forever.
+        db.onversionchange = () => {
+          db.close();
+          this.dbPromise = null;
+        };
+        resolve(db);
+      };
       req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB.'));
+      req.onblocked = () => reject(new Error('IndexedDB is blocked by another open TVmate OP tab.'));
+    }).catch((err) => {
+      // Do not cache a failed open; the next call should try again.
+      this.dbPromise = null;
+      throw err;
     });
 
     return this.dbPromise;
@@ -98,6 +111,7 @@ class LocalDatabase {
       store.put(item);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted (storage full or blocked).'));
     });
   }
 
@@ -108,6 +122,7 @@ class LocalDatabase {
       tx.objectStore(storeName).delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted (storage full or blocked).'));
     });
   }
 
@@ -135,6 +150,7 @@ class LocalDatabase {
 
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted (storage full or blocked).'));
     });
   }
 
@@ -179,6 +195,9 @@ class LocalDatabase {
   }
   replaceSourceSeries(sourceId: string, items: SeriesItem[]): Promise<void> {
     return this.replaceBySourceId('series', sourceId, items);
+  }
+  saveSeriesItem(item: SeriesItem): Promise<void> {
+    return this.putOne('series', item);
   }
 
   getEpg(): Promise<EpgProgram[]> {
@@ -227,6 +246,7 @@ class LocalDatabase {
       tx.objectStore('history').clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted (storage full or blocked).'));
     });
   }
 
@@ -300,6 +320,7 @@ class LocalDatabase {
       }
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted (storage full or blocked).'));
     });
   }
 }

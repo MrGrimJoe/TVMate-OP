@@ -13,14 +13,14 @@ interface RailProps {
 const ContentRail: React.FC<RailProps> = ({ title, actionLabel, onAction, children }) => (
   <section className="space-y-3">
     <div className="flex items-center justify-between px-4 lg:px-6">
-      <h2 className="text-base font-semibold tracking-tight text-[#f3f5f8] lg:text-lg">
+      <h2 className="text-base font-semibold tracking-tight text-label lg:text-lg">
         {title}
       </h2>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="inline-flex items-center gap-1 text-xs font-medium text-[#9aa3b2] transition-colors hover:text-[#f3f5f8] whitespace-nowrap"
+          className="inline-flex items-center gap-1 text-xs font-medium text-label-2 transition-colors hover:text-label whitespace-nowrap"
         >
           <span>{actionLabel}</span>
           <ChevronRight className="h-3.5 w-3.5" />
@@ -44,6 +44,7 @@ export const HomeView: React.FC = () => {
     favorites,
     history,
     playMedia,
+    resolveHistoryTarget,
     setSection,
     setSelectedVod,
     setSelectedSeries,
@@ -97,13 +98,13 @@ export const HomeView: React.FC = () => {
   if (!hasAnyContent) {
     return (
       <div className="mx-auto max-w-2xl px-6 py-20 text-center">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-white/10 bg-[#12151b]">
-          <Tv className="h-7 w-7 text-[#3b82f6]" />
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-white/10 bg-surface">
+          <Tv className="h-7 w-7 text-accent-text" />
         </div>
-        <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#f3f5f8]">
+        <h1 className="mt-5 text-2xl font-bold tracking-tight text-label">
           No active media sources configured
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-[#9aa3b2]">
+        <p className="mt-2 text-sm leading-relaxed text-label-2">
           TVmate OP does not supply proprietary streams. Add an Xtream Codes portal, M3U
           playlist, Stalker portal, camera feed, or direct media URL to populate your library.
         </p>
@@ -111,7 +112,7 @@ export const HomeView: React.FC = () => {
           <button
             type="button"
             onClick={() => setSection('sources')}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#2563eb]"
+            className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-pressed"
           >
             <FolderPlus className="h-4 w-4" />
             Add Content Source
@@ -119,7 +120,7 @@ export const HomeView: React.FC = () => {
           <button
             type="button"
             onClick={() => setUniversalLinkOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#12151b] px-4 py-2.5 text-sm font-medium text-[#f3f5f8] hover:bg-[#181c24]"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-4 py-2.5 text-sm font-medium text-label hover:bg-elevated"
           >
             Open Direct Link
           </button>
@@ -132,7 +133,7 @@ export const HomeView: React.FC = () => {
     <div className="space-y-8 pb-8">
       {/* Featured Content Banner — MYTVOnline+ Cinema Anchor */}
       {(featuredVod || featuredChannel) && (
-        <section className="relative overflow-hidden border-b border-white/[0.07] bg-[#0e1116]">
+        <section className="relative overflow-hidden border-b border-white/[0.07] bg-inset">
           <div className="relative h-[280px] sm:h-[340px] lg:h-[390px] w-full">
             <MediaArtwork
               src={featuredVod?.backdrop || featuredVod?.poster || featuredChannel?.logo}
@@ -140,15 +141,15 @@ export const HomeView: React.FC = () => {
               kind="backdrop"
               className="h-full w-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d10] via-[#0b0d10]/65 to-transparent" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#0b0d10]/95 via-[#0b0d10]/55 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/65 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-r from-canvas/95 via-canvas/55 to-transparent" />
 
             <div className="absolute inset-0 flex items-end p-5 lg:p-8">
               <div className="max-w-2xl space-y-2.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#9aa3b2]">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-label-2">
                   {featuredVod?.isSample && (
                     <>
-                      <span className="font-medium text-[#3b82f6]">Sample Open Media</span>
+                      <span className="font-medium text-accent-text">Sample Open Media</span>
                       <span aria-hidden="true">·</span>
                     </>
                   )}
@@ -167,12 +168,12 @@ export const HomeView: React.FC = () => {
                   )}
                 </div>
 
-                <h1 className="text-2xl font-bold tracking-tight text-[#f3f5f8] sm:text-3xl lg:text-4xl">
+                <h1 className="text-2xl font-bold tracking-tight text-label sm:text-3xl lg:text-4xl">
                   {featuredVod ? featuredVod.title : featuredChannel?.name}
                 </h1>
 
                 {featuredVod?.description && (
-                  <p className="line-clamp-2 max-w-xl text-sm leading-relaxed text-[#9aa3b2]">
+                  <p className="line-clamp-2 max-w-xl text-sm leading-relaxed text-label-2">
                     {featuredVod.description}
                   </p>
                 )}
@@ -213,7 +214,7 @@ export const HomeView: React.FC = () => {
                         });
                       }
                     }}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium text-white transition-colors hover:bg-[#2563eb]"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white transition-colors hover:bg-accent-pressed"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>Play Now</span>
@@ -224,7 +225,7 @@ export const HomeView: React.FC = () => {
                       type="button"
                       data-nav-focusable="true"
                       onClick={() => setSelectedVod(featuredVod)}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-[#12151b]/90 px-4 text-sm font-medium text-[#f3f5f8] transition-colors hover:bg-[#181c24]"
+                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-surface/90 px-4 text-sm font-medium text-label transition-colors hover:bg-elevated"
                     >
                       <Info className="h-4 w-4" />
                       <span>Details</span>
@@ -250,26 +251,14 @@ export const HomeView: React.FC = () => {
                 key={entry.id}
                 type="button"
                 data-nav-focusable="true"
-                onClick={() =>
-                  playMedia({
-                    id: entry.itemId,
-                    kind: entry.kind,
-                    sourceId: entry.sourceId,
-                    title: entry.title,
-                    subtitle: entry.subtitle,
-                    streamUrl: entry.streamUrl,
-                    formatHint: entry.formatHint,
-                    poster: entry.image,
-                    isLive: false,
-                    resumePositionSeconds: entry.positionSeconds,
-                    seriesId: entry.seriesId,
-                    seasonNumber: entry.seasonNumber,
-                    episodeNumber: entry.episodeNumber,
-                  })
-                }
-                className="group w-56 shrink-0 text-left"
+                disabled={!resolveHistoryTarget(entry)}
+                onClick={() => {
+                  const target = resolveHistoryTarget(entry);
+                  if (target) playMedia(target);
+                }}
+                className="group w-56 shrink-0 text-left disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <div className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.08] bg-[#12151b]">
+                <div className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                   <MediaArtwork
                     src={entry.image}
                     alt={entry.title}
@@ -278,13 +267,13 @@ export const HomeView: React.FC = () => {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                   <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/15">
-                    <div className="h-full bg-[#3b82f6]" style={{ width: `${pct}%` }} />
+                    <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
                   </div>
                 </div>
-                <p className="mt-2 truncate text-sm font-medium text-[#f3f5f8] group-hover:text-white">
+                <p className="mt-2 truncate text-sm font-medium text-label group-hover:text-white">
                   {entry.title}
                 </p>
-                <p className="truncate text-xs text-[#9aa3b2] tabular-nums">
+                <p className="truncate text-xs text-label-2 tabular-nums">
                   {entry.subtitle || `${Math.floor(entry.positionSeconds / 60)}m watched`}
                 </p>
               </button>
@@ -324,25 +313,25 @@ export const HomeView: React.FC = () => {
                     isSample: ch.isSample,
                   })
                 }
-                className="group w-60 shrink-0 rounded-lg border border-white/[0.07] bg-[#12151b] p-3 text-left transition-colors hover:border-white/15 hover:bg-[#181c24]"
+                className="group w-60 shrink-0 rounded-lg border border-white/[0.07] bg-surface p-3 text-left transition-colors hover:border-white/15 hover:bg-elevated"
               >
                 <div className="flex items-center gap-3">
                   <MediaArtwork
                     src={ch.logo}
                     alt={ch.name}
                     kind="logo"
-                    className="h-11 w-11 shrink-0 rounded-md border border-white/[0.06] object-contain bg-[#0b0d10]"
+                    className="h-11 w-11 shrink-0 rounded-md border border-white/[0.06] object-contain bg-canvas"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 text-[11px] text-[#657083] tabular-nums">
+                    <div className="flex items-center gap-1.5 text-[11px] text-label-3 tabular-nums">
                       <span>CH {ch.number}</span>
                       <span aria-hidden="true">·</span>
                       <span className="truncate">{ch.group}</span>
                     </div>
-                    <p className="truncate text-sm font-medium text-[#f3f5f8]">{ch.name}</p>
+                    <p className="truncate text-sm font-medium text-label">{ch.name}</p>
                   </div>
                 </div>
-                <div className="mt-2.5 flex items-center gap-1.5 border-t border-white/[0.06] pt-2 text-xs text-[#9aa3b2]">
+                <div className="mt-2.5 flex items-center gap-1.5 border-t border-white/[0.06] pt-2 text-xs text-label-2">
                   <Radio className="h-3 w-3 shrink-0 text-red-400" />
                   <span className="truncate">{currentProg || 'Live broadcast'}</span>
                 </div>
@@ -367,7 +356,7 @@ export const HomeView: React.FC = () => {
               onClick={() => setSelectedVod(item)}
               className="group w-36 shrink-0 text-left sm:w-40"
             >
-              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-[#12151b]">
+              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                 <MediaArtwork
                   src={item.poster}
                   alt={item.title}
@@ -375,8 +364,8 @@ export const HomeView: React.FC = () => {
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                 />
               </div>
-              <p className="mt-2 truncate text-sm font-medium text-[#f3f5f8]">{item.title}</p>
-              <p className="truncate text-xs text-[#9aa3b2] tabular-nums">
+              <p className="mt-2 truncate text-sm font-medium text-label">{item.title}</p>
+              <p className="truncate text-xs text-label-2 tabular-nums">
                 {item.year || item.category}
                 {item.runtimeMinutes ? ` · ${item.runtimeMinutes}m` : ''}
               </p>
@@ -400,7 +389,7 @@ export const HomeView: React.FC = () => {
               onClick={() => setSelectedSeries(item)}
               className="group w-36 shrink-0 text-left sm:w-40"
             >
-              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-[#12151b]">
+              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                 <MediaArtwork
                   src={item.poster}
                   alt={item.title}
@@ -408,8 +397,8 @@ export const HomeView: React.FC = () => {
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                 />
               </div>
-              <p className="mt-2 truncate text-sm font-medium text-[#f3f5f8]">{item.title}</p>
-              <p className="truncate text-xs text-[#9aa3b2]">
+              <p className="mt-2 truncate text-sm font-medium text-label">{item.title}</p>
+              <p className="truncate text-xs text-label-2">
                 {item.seasons.length > 0
                   ? `${item.seasons.length} Season${item.seasons.length > 1 ? 's' : ''}`
                   : item.category}
@@ -460,7 +449,7 @@ export const HomeView: React.FC = () => {
                   setSection('cameras');
                 }
               }}
-              className="group w-48 shrink-0 rounded-lg border border-white/[0.07] bg-[#12151b] p-3 text-left transition-colors hover:border-white/15 hover:bg-[#181c24]"
+              className="group w-48 shrink-0 rounded-lg border border-white/[0.07] bg-surface p-3 text-left transition-colors hover:border-white/15 hover:bg-elevated"
             >
               <div className="flex items-center gap-3">
                 <MediaArtwork
@@ -470,8 +459,8 @@ export const HomeView: React.FC = () => {
                   className="h-10 w-10 shrink-0 rounded-md object-cover"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-[#f3f5f8]">{fav.title}</p>
-                  <p className="truncate text-xs capitalize text-[#9aa3b2]">{fav.kind}</p>
+                  <p className="truncate text-sm font-medium text-label">{fav.title}</p>
+                  <p className="truncate text-xs capitalize text-label-2">{fav.kind}</p>
                 </div>
               </div>
             </button>
@@ -494,7 +483,7 @@ export const HomeView: React.FC = () => {
               onClick={() => setSection('cameras')}
               className="group w-56 shrink-0 text-left"
             >
-              <div className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.08] bg-[#12151b]">
+              <div className="relative aspect-video overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                 <MediaArtwork
                   src={cam.previewImage}
                   alt={cam.name}
@@ -502,13 +491,13 @@ export const HomeView: React.FC = () => {
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                <div className="absolute bottom-2 left-2.5 flex items-center gap-1.5 text-[11px] font-medium text-[#f3f5f8]">
-                  <Camera className="h-3.5 w-3.5 text-[#3b82f6]" />
+                <div className="absolute bottom-2 left-2.5 flex items-center gap-1.5 text-[11px] font-medium text-label">
+                  <Camera className="h-3.5 w-3.5 text-accent-text" />
                   <span>{cam.connectionType.toUpperCase()}</span>
                 </div>
               </div>
-              <p className="mt-2 truncate text-sm font-medium text-[#f3f5f8]">{cam.name}</p>
-              <p className="truncate text-xs text-[#9aa3b2]">
+              <p className="mt-2 truncate text-sm font-medium text-label">{cam.name}</p>
+              <p className="truncate text-xs text-label-2">
                 {cam.description || 'Click to open multi-camera console'}
               </p>
             </button>
@@ -519,14 +508,14 @@ export const HomeView: React.FC = () => {
       {/* Subtle sample-pack note if demo source is active */}
       {sources.some((s) => s.isSamplePack && s.enabled) && (
         <div className="px-4 lg:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.07] bg-[#12151b] px-4 py-3 text-xs text-[#9aa3b2]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.07] bg-surface px-4 py-3 text-xs text-label-2">
             <span>
-              Showing built-in <strong className="font-medium text-[#f3f5f8]">Open Media Demo Pack</strong> (public HLS, DASH, and Creative Commons streams) alongside your added sources.
+              Showing built-in <strong className="font-medium text-label">Open Media Demo Pack</strong> (public HLS, DASH, and Creative Commons streams) alongside your added sources.
             </span>
             <button
               type="button"
               onClick={() => setSection('sources')}
-              className="font-medium text-[#3b82f6] hover:underline whitespace-nowrap"
+              className="font-medium text-accent-text hover:underline whitespace-nowrap"
             >
               Manage Sources
             </button>

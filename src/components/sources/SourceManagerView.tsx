@@ -203,8 +203,8 @@ export const SourceManagerView: React.FC = () => {
     <div className="mx-auto max-w-5xl space-y-6 p-4 lg:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#f3f5f8]">Source Manager</h1>
-          <p className="mt-0.5 text-xs text-[#9aa3b2]">
+          <h1 className="text-xl font-bold tracking-tight text-label">Source Manager</h1>
+          <p className="mt-0.5 text-xs text-label-2">
             Manage independent IPTV portals, M3U playlists, XMLTV guides, and direct stream adapters.
           </p>
         </div>
@@ -213,16 +213,16 @@ export const SourceManagerView: React.FC = () => {
           <button
             type="button"
             onClick={() => setUniversalLinkOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#12151b] px-3.5 py-2 text-xs font-medium text-[#f3f5f8] hover:bg-[#181c24]"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-3.5 py-2 text-xs font-medium text-label hover:bg-elevated"
           >
-            <Link2 className="h-3.5 w-3.5 text-[#3b82f6]" />
+            <Link2 className="h-3.5 w-3.5 text-accent-text" />
             <span>Open / Classify URL</span>
           </button>
 
           <button
             type="button"
             onClick={() => openEditor()}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb]"
+            className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
           >
             <FolderPlus className="h-4 w-4" />
             <span>Add Source</span>
@@ -231,12 +231,12 @@ export const SourceManagerView: React.FC = () => {
       </div>
 
       {actionFeedback && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#12151b] px-4 py-2.5 text-xs text-[#f3f5f8]">
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-surface px-4 py-2.5 text-xs text-label">
           <span>{actionFeedback}</span>
           <button
             type="button"
             onClick={() => setActionFeedback(null)}
-            className="text-[#9aa3b2] hover:text-white"
+            className="text-label-2 hover:text-white"
             aria-label="Dismiss message"
           >
             <X className="h-3.5 w-3.5" />
@@ -253,34 +253,34 @@ export const SourceManagerView: React.FC = () => {
               key={src.id}
               className={`rounded-xl border p-4 transition-colors ${
                 src.enabled
-                  ? 'border-white/[0.08] bg-[#12151b]'
-                  : 'border-white/[0.04] bg-[#0e1015] opacity-70'
+                  ? 'border-white/[0.08] bg-surface'
+                  : 'border-white/[0.04] bg-inset opacity-70'
               }`}
             >
               <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-base font-semibold text-[#f3f5f8]">{src.name}</span>
-                    <span className="text-[#657083]">·</span>
-                    <span className="font-[var(--font-mono)] uppercase text-[#9aa3b2]">
+                    <span className="text-base font-semibold text-label">{src.name}</span>
+                    <span className="text-label-3">·</span>
+                    <span className="font-[var(--font-mono)] uppercase text-label-2">
                       {src.type}
                     </span>
                     {src.isDefault && (
                       <>
-                        <span className="text-[#657083]">·</span>
-                        <span className="font-medium text-[#3b82f6]">Default</span>
+                        <span className="text-label-3">·</span>
+                        <span className="font-medium text-accent-text">Default</span>
                       </>
                     )}
                     {src.isSamplePack && (
                       <>
-                        <span className="text-[#657083]">·</span>
-                        <span className="text-[#9aa3b2]">Built-in Demo Pack</span>
+                        <span className="text-label-3">·</span>
+                        <span className="text-label-2">Built-in Demo Pack</span>
                       </>
                     )}
                   </div>
 
                   {src.url && (
-                    <p className="truncate font-[var(--font-mono)] text-[11px] text-[#657083]">
+                    <p className="truncate font-[var(--font-mono)] text-[11px] text-label-3">
                       {redactUrl(src.url)}
                     </p>
                   )}
@@ -292,7 +292,7 @@ export const SourceManagerView: React.FC = () => {
                           ? 'text-emerald-400'
                           : src.status.state === 'error'
                           ? 'text-red-400'
-                          : 'text-[#9aa3b2]'
+                          : 'text-label-2'
                       }`}
                     >
                       {src.status.state === 'connected' ? (
@@ -306,7 +306,7 @@ export const SourceManagerView: React.FC = () => {
                     </span>
 
                     {src.itemCounts && (
-                      <span className="font-[var(--font-mono)] text-[11px] text-[#9aa3b2] tabular-nums">
+                      <span className="font-[var(--font-mono)] text-[11px] text-label-2 tabular-nums">
                         {src.itemCounts.live} Live · {src.itemCounts.vod} Movies ·{' '}
                         {src.itemCounts.series} Series · {src.itemCounts.epg} EPG
                       </span>
@@ -320,7 +320,7 @@ export const SourceManagerView: React.FC = () => {
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleTest(src.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-[#181c24] px-2.5 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-elevated px-2.5 text-xs font-medium text-label hover:bg-hover disabled:opacity-50"
                   >
                     {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
                     <span>Test</span>
@@ -330,7 +330,7 @@ export const SourceManagerView: React.FC = () => {
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleSync(src.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-[#181c24] px-2.5 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-elevated px-2.5 text-xs font-medium text-label hover:bg-hover disabled:opacity-50"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`} />
                     <span>Refresh</span>
@@ -342,8 +342,8 @@ export const SourceManagerView: React.FC = () => {
                     title={src.enabled ? 'Disable source' : 'Enable source'}
                     className={`flex h-8 w-8 items-center justify-center rounded-md border border-white/10 ${
                       src.enabled
-                        ? 'bg-[#181c24] text-emerald-400 hover:bg-[#1f242f]'
-                        : 'bg-[#0b0d10] text-[#657083] hover:text-white'
+                        ? 'bg-elevated text-emerald-400 hover:bg-hover'
+                        : 'bg-canvas text-label-3 hover:text-white'
                     }`}
                   >
                     <Power className="h-3.5 w-3.5" />
@@ -353,7 +353,7 @@ export const SourceManagerView: React.FC = () => {
                     type="button"
                     onClick={() => void setDefaultSource(src.id)}
                     title="Set as default source"
-                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-[#181c24] text-[#9aa3b2] hover:text-amber-400"
+                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:text-amber-400"
                   >
                     <Star className={`h-3.5 w-3.5 ${src.isDefault ? 'fill-amber-400 text-amber-400' : ''}`} />
                   </button>
@@ -363,7 +363,7 @@ export const SourceManagerView: React.FC = () => {
                       type="button"
                       onClick={() => openEditor(src)}
                       aria-label={`Edit ${src.name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-[#181c24] text-[#9aa3b2] hover:text-white"
+                      className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:text-white"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
@@ -379,7 +379,7 @@ export const SourceManagerView: React.FC = () => {
                       }
                     }}
                     aria-label={`Remove ${src.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-[#181c24] text-[#9aa3b2] hover:bg-red-500/15 hover:text-red-400"
+                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:bg-red-500/15 hover:text-red-400"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -391,15 +391,15 @@ export const SourceManagerView: React.FC = () => {
       </div>
 
       {/* Specialized Token Adapter Extension Point Card */}
-      <div className="rounded-xl border border-white/[0.07] bg-[#12151b] p-4">
+      <div className="rounded-xl border border-white/[0.07] bg-surface p-4">
         <div className="flex items-start gap-3">
-          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-[#3b82f6]" />
+          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-accent-text" />
           <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-[#f3f5f8]">
+            <h2 className="text-sm font-semibold text-label">
               Token Adapter Extension Layer
             </h2>
-            <p className="text-xs leading-relaxed text-[#9aa3b2]">
-              TVmate OP includes a typed <code className="font-[var(--font-mono)] text-[#f3f5f8]">TokenAdapter</code> registry for future specialized authentication and source-resolution tokens.
+            <p className="text-xs leading-relaxed text-label-2">
+              TVmate OP includes a typed <code className="font-[var(--font-mono)] text-label">TokenAdapter</code> registry for future specialized authentication and source-resolution tokens.
               {registeredTokenAdapters.length === 0
                 ? ' No custom token adapters are currently loaded; unknown tokens remain untouched.'
                 : ` ${registeredTokenAdapters.length} adapter(s) registered.`}
@@ -411,22 +411,23 @@ export const SourceManagerView: React.FC = () => {
       {/* Add / Edit Source Modal */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog" aria-modal="true" aria-label="Source settings"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
           onClick={() => setModalOpen(false)}
         >
           <form
             onSubmit={handleSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-[#12151b] p-5 space-y-4"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-white/10 bg-surface p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-[#f3f5f8]">
+              <h2 className="text-base font-semibold text-label">
                 {editingSource ? 'Edit Content Source' : 'Add Content Source'}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#9aa3b2] hover:bg-white/5"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-label-2 hover:bg-white/5"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -434,7 +435,7 @@ export const SourceManagerView: React.FC = () => {
 
             {!editingSource && (
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1.5 block text-xs font-medium text-label-2">
                   Adapter Type
                 </label>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -452,8 +453,8 @@ export const SourceManagerView: React.FC = () => {
                       onClick={() => setSourceType(opt.id)}
                       className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors ${
                         sourceType === opt.id
-                          ? 'border-[#3b82f6] bg-[#3b82f6]/15 text-white'
-                          : 'border-white/10 bg-[#0b0d10] text-[#9aa3b2] hover:text-white'
+                          ? 'border-accent-text bg-accent-text/15 text-white'
+                          : 'border-white/10 bg-canvas text-label-2 hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -465,7 +466,7 @@ export const SourceManagerView: React.FC = () => {
 
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Source Name
                 </label>
                 <input
@@ -473,12 +474,12 @@ export const SourceManagerView: React.FC = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Living Room IPTV"
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8] focus:border-[#3b82f6] focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   {sourceType === 'xtream'
                     ? 'Portal URL'
                     : sourceType === 'stalker'
@@ -498,7 +499,7 @@ export const SourceManagerView: React.FC = () => {
                       ? 'https://portal.example/c/'
                       : 'https://example.com/playlist.m3u'
                   }
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8] focus:border-[#3b82f6] focus:outline-none"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
                 />
               </div>
 
@@ -514,9 +515,9 @@ export const SourceManagerView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-[#181c24] px-3 py-2 text-xs font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-elevated px-3 py-2 text-xs font-medium text-label hover:bg-hover"
                   >
-                    <FileUp className="h-4 w-4 text-[#3b82f6]" />
+                    <FileUp className="h-4 w-4 text-accent-text" />
                     <span>
                       {rawFileName
                         ? `Loaded: ${rawFileName}`
@@ -528,7 +529,7 @@ export const SourceManagerView: React.FC = () => {
 
               {sourceType === 'm3u' && (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                  <label className="mb-1 block text-xs font-medium text-label-2">
                     Optional XMLTV EPG URL
                   </label>
                   <input
@@ -536,7 +537,7 @@ export const SourceManagerView: React.FC = () => {
                     value={xmltvUrl}
                     onChange={(e) => setXmltvUrl(e.target.value)}
                     placeholder="https://example.com/epg.xml"
-                    className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+                    className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
                   />
                 </div>
               )}
@@ -544,18 +545,18 @@ export const SourceManagerView: React.FC = () => {
               {sourceType === 'xtream' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                    <label className="mb-1 block text-xs font-medium text-label-2">
                       Username
                     </label>
                     <input
                       type="text"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+                      className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                    <label className="mb-1 block text-xs font-medium text-label-2">
                       Password
                     </label>
                     <input
@@ -563,7 +564,7 @@ export const SourceManagerView: React.FC = () => {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder={editingSource?.hasEncryptedSecret ? 'Saved in vault' : ''}
-                      className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+                      className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
                     />
                   </div>
                 </div>
@@ -571,7 +572,7 @@ export const SourceManagerView: React.FC = () => {
 
               {sourceType === 'stalker' && (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                  <label className="mb-1 block text-xs font-medium text-label-2">
                     STB MAC Address
                   </label>
                   <input
@@ -579,14 +580,14 @@ export const SourceManagerView: React.FC = () => {
                     value={macAddress}
                     onChange={(e) => setMacAddress(e.target.value)}
                     placeholder="00:1A:79:XX:XX:XX"
-                    className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 font-[var(--font-mono)] text-sm text-[#f3f5f8]"
+                    className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 font-[var(--font-mono)] text-sm text-label"
                   />
                 </div>
               )}
 
               {/* Profile Assignment */}
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1.5 block text-xs font-medium text-label-2">
                   Assign to Profiles
                 </label>
                 <div className="flex flex-wrap gap-2">
@@ -603,8 +604,8 @@ export const SourceManagerView: React.FC = () => {
                         }
                         className={`rounded-md border px-2.5 py-1 text-xs ${
                           checked
-                            ? 'border-[#3b82f6] bg-[#3b82f6]/15 text-white'
-                            : 'border-white/10 bg-[#0b0d10] text-[#9aa3b2]'
+                            ? 'border-accent-text bg-accent-text/15 text-white'
+                            : 'border-white/10 bg-canvas text-label-2'
                         }`}
                       >
                         {p.name}
@@ -614,12 +615,12 @@ export const SourceManagerView: React.FC = () => {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-[#9aa3b2]">
+              <label className="flex items-center gap-2 text-xs text-label-2">
                 <input
                   type="checkbox"
                   checked={isDefault}
                   onChange={(e) => setIsDefault(e.target.checked)}
-                  className="accent-[#3b82f6]"
+                  className="accent-accent-text"
                 />
                 Set as default source
               </label>
@@ -631,14 +632,14 @@ export const SourceManagerView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-[#9aa3b2] hover:text-white"
+                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-label-2 hover:text-white"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb] disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed disabled:opacity-50"
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Save &amp; Sync</span>

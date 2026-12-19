@@ -82,6 +82,11 @@ export function redactUrl(rawUrl: string): string {
       parsed.username = parsed.username ? '***' : '';
       parsed.password = parsed.password ? '***' : '';
     }
+    // Xtream-style stream URLs carry "<user>/<password>" in the path: /live|movie|series/<user>/<pass>/<id>
+    parsed.pathname = parsed.pathname.replace(
+      /\/(live|movie|series|timeshift)\/[^/]+\/[^/]+\//i,
+      '/$1/***/***/'
+    );
     const sensitiveParams = ['password', 'pass', 'pwd', 'token', 'auth', 'key', 'sig', 'signature', 'secret'];
     for (const key of Array.from(parsed.searchParams.keys())) {
       if (sensitiveParams.some((p) => key.toLowerCase().includes(p))) {
@@ -103,13 +108,42 @@ export function sanitizeText(input: unknown, maxLength = 500): string {
     .slice(0, maxLength);
 }
 
-export async function hashPin(pin: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(`tvmate-op-pin-v1:${pin}`);
+async function legacyPinHash(pin: string): Promise<string> {
+  const data = new TextEncoder().encode(`tvmate-op-pin-v1:${pin}`);
   const digest = await crypto.subtle.digest('SHA-256', data);
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+}
+
+async function pbkdf2Pin(pin: string, salt: Uint8Array): Promise<Uint8Array> {
+  const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: salt.buffer as ArrayBuffer, iterations: 150000, hash: 'SHA-256' },
+    baseKey,
+    256
+  );
+  return new Uint8Array(bits);
+}
+
+/** Hashes a parental PIN with a random per-install salt (PBKDF2). Format: v2$<salt>$<hash>. */
+export async function hashPin(pin: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2Pin(pin, salt);
+  return `v2$${toBase64(salt)}$${toBase64(hash)}`;
+}
+
+/** Verifies a PIN against a stored hash. Understands the older unsalted format too. */
+export async function verifyPinHash(pin: string, stored: string): Promise<boolean> {
+  if (stored.startsWith('v2$')) {
+    const [, saltB64, hashB64] = stored.split('$');
+    if (!saltB64 || !hashB64) return false;
+    const candidate = toBase64(await pbkdf2Pin(pin, fromBase64(saltB64)));
+    return candidate === hashB64;
+  }
+  return (await legacyPinHash(pin)) === stored;
 }
 
 export interface EncryptedVaultRecord {
@@ -195,9 +229,57 @@ export class CredentialVault {
       ['encrypt', 'decrypt']
     );
 
-    this.unlockedKey = aesKey;
-    this.activeSalt = saltBytes;
+    // The key is NOT activated here: a wrong passphrase must never leave the vault "unlocked".
     return { key: aesKey, saltB64: toBase64(saltBytes) };
+  }
+
+  private async decryptWith(key: CryptoKey, record: EncryptedVaultRecord): Promise<string> {
+    const iv = fromBase64(record.ivB64);
+    const cipher = fromBase64(record.cipherB64);
+    const plainBuf = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
+      key,
+      cipher.buffer as ArrayBuffer
+    );
+    return new TextDecoder().decode(plainBuf);
+  }
+
+  /**
+   * Unlocks the vault. With stored secrets the passphrase is verified by decrypting the first one;
+   * the key becomes active only if that succeeds. With no secrets yet, the passphrase sets up a new vault.
+   */
+  async unlock(passphrase: string, records: EncryptedVaultRecord[]): Promise<boolean> {
+    if (!passphrase) return false;
+    try {
+      if (records.length === 0) {
+        const fresh = await this.deriveKey(passphrase);
+        this.unlockedKey = fresh.key;
+        this.activeSalt = fromBase64(fresh.saltB64);
+        return true;
+      }
+
+      const first = records[0];
+      const derived = await this.deriveKey(passphrase, first.saltB64);
+      const firstPlain = await this.decryptWith(derived.key, first); // throws on wrong passphrase
+
+      this.unlockedKey = derived.key;
+      this.activeSalt = fromBase64(first.saltB64);
+      this.sessionSecrets.set(first.id, firstPlain);
+
+      for (const rec of records.slice(1)) {
+        try {
+          const key = rec.saltB64 === first.saltB64 ? derived.key : (await this.deriveKey(passphrase, rec.saltB64)).key;
+          this.sessionSecrets.set(rec.id, await this.decryptWith(key, rec));
+        } catch {
+          // One damaged record must not lock the user out of the rest.
+        }
+      }
+      return true;
+    } catch {
+      this.unlockedKey = null;
+      this.activeSalt = null;
+      return false;
+    }
   }
 
   async encryptSecret(id: string, plaintext: string, passphrase?: string): Promise<EncryptedVaultRecord> {
@@ -211,6 +293,8 @@ export class CredentialVault {
       const derived = await this.deriveKey(passphrase);
       key = derived.key;
       saltBytes = fromBase64(derived.saltB64);
+      this.unlockedKey = key;
+      this.activeSalt = saltBytes;
     }
 
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -238,14 +322,7 @@ export class CredentialVault {
       key = derived.key;
     }
 
-    const iv = fromBase64(record.ivB64);
-    const cipher = fromBase64(record.cipherB64);
-    const plainBuf = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: iv.buffer as ArrayBuffer },
-      key,
-      cipher.buffer as ArrayBuffer
-    );
-    const plaintext = new TextDecoder().decode(plainBuf);
+    const plaintext = await this.decryptWith(key, record);
     this.sessionSecrets.set(record.id, plaintext);
     return plaintext;
   }

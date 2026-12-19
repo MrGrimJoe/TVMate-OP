@@ -20,6 +20,7 @@ import {
   RotateCcw,
   RotateCw,
   Settings2,
+  ShieldCheck,
   Upload,
   Volume2,
   VolumeX,
@@ -69,15 +70,12 @@ export const PlayerOverlay: React.FC = () => {
   >(null);
   const [subLoadMsg, setSubLoadMsg] = useState('');
 
-  // Create PlaybackEngine lifecycle
+  const snapRef = useRef<PlaybackSnapshot | null>(null);
+  snapRef.current = snap;
+
+  // One engine for the lifetime of the overlay.
   useEffect(() => {
     const engine = new PlaybackEngine();
-    engine.configure({
-      autoReconnect: settings.autoReconnect,
-      preferLowLatency: settings.preferLowLatencyHls,
-      aspectRatio: settings.defaultAspectRatio,
-      playbackRate: settings.defaultPlaybackSpeed,
-    });
     engineRef.current = engine;
     const unsub = engine.subscribe(setSnap);
     return () => {
@@ -85,35 +83,60 @@ export const PlayerOverlay: React.FC = () => {
       engine.destroy();
       engineRef.current = null;
     };
-  }, [
-    settings.autoReconnect,
-    settings.preferLowLatencyHls,
-    settings.defaultAspectRatio,
-    settings.defaultPlaybackSpeed,
-  ]);
+  }, []);
 
-  // Attach video element & load target
+  // Apply settings without tearing the engine (and the current stream) down.
   useEffect(() => {
-    if (!activePlayback || !engineRef.current) return;
-    if (videoRef.current) {
-      engineRef.current.attachVideoElement(videoRef.current);
+    engineRef.current?.configure({
+      autoReconnect: settings.autoReconnect,
+      preferLowLatency: settings.preferLowLatencyHls,
+    });
+  }, [settings.autoReconnect, settings.preferLowLatencyHls]);
+
+  // Load the target, and release every network/decoder resource when playback is closed.
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (!activePlayback) {
+      engine.stop();
+      return;
     }
-    void engineRef.current.load(activePlayback);
+    engine.configure({
+      aspectRatio: settings.defaultAspectRatio,
+      playbackRate: settings.defaultPlaybackSpeed,
+    });
+    if (videoRef.current) engine.attachVideoElement(videoRef.current);
+    void engine.load(activePlayback);
     setActiveDrawer(null);
     setSubLoadMsg('');
+    // Settings are read once per stream on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePlayback]);
 
-  // Persist watch progress periodically for non-live items
+  // Persist watch progress every 5s. Reads the latest snapshot from a ref so the timer is not reset
+  // by the several playback updates per second. Also saves when the tab is hidden or closed.
   useEffect(() => {
-    if (!activePlayback || activePlayback.isLive || !snap) return;
-    if (snap.status !== 'playing') return;
-    const id = window.setInterval(() => {
-      if (snap.currentTime > 3) {
-        void recordPlaybackProgress(activePlayback, snap.currentTime, snap.duration);
+    if (!activePlayback) return;
+    const save = () => {
+      const s = snapRef.current;
+      if (s && !s.isLive && s.currentTime > 3 && s.duration > 0) {
+        void recordPlaybackProgress(activePlayback, s.currentTime, s.duration);
       }
+    };
+    const id = window.setInterval(() => {
+      if (snapRef.current?.status === 'playing') save();
     }, 5000);
-    return () => window.clearInterval(id);
-  }, [activePlayback, snap, recordPlaybackProgress]);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', save);
+    };
+  }, [activePlayback, recordPlaybackProgress]);
 
   // Auto-hide HUD during uninterrupted playback
   const bumpHud = () => {
@@ -266,7 +289,7 @@ export const PlayerOverlay: React.FC = () => {
           if (activeDrawer) {
             setActiveDrawer(null);
           } else if (!document.fullscreenElement) {
-            if (snap && !activePlayback.isLive && snap.currentTime > 3) {
+            if (snap && !snap.isLive && snap.currentTime > 3) {
               void recordPlaybackProgress(activePlayback, snap.currentTime, snap.duration);
             }
             closePlayer();
@@ -322,7 +345,7 @@ export const PlayerOverlay: React.FC = () => {
       ref={containerRef}
       onMouseMove={bumpHud}
       onTouchStart={bumpHud}
-      className="fixed inset-0 z-50 flex flex-col bg-black text-[#f3f5f8] select-none"
+      className="safe-overlay fixed inset-0 z-50 flex flex-col bg-black text-label select-none"
     >
       {/* Hidden external subtitle file picker */}
       <input
@@ -359,12 +382,12 @@ export const PlayerOverlay: React.FC = () => {
 
         {/* Audio-only deliberate visual state */}
         {snap?.isAudioOnly && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0b0d10] p-6 text-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-white/10 bg-[#12151b]">
-              <Volume2 className="h-9 w-9 text-[#3b82f6]" />
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-canvas p-6 text-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-white/10 bg-surface">
+              <Volume2 className="h-9 w-9 text-accent-text" />
             </div>
-            <p className="mt-4 text-lg font-semibold text-[#f3f5f8]">{activePlayback.title}</p>
-            <p className="mt-1 text-xs text-[#9aa3b2]">
+            <p className="mt-4 text-lg font-semibold text-label">{activePlayback.title}</p>
+            <p className="mt-1 text-xs text-label-2">
               Audio Stream · {snap.stats.formatLabel || 'Audio'}
             </p>
           </div>
@@ -382,8 +405,8 @@ export const PlayerOverlay: React.FC = () => {
         {/* Deliberate Playback State Overlays (Never an empty black rectangle) */}
         {(snap?.status === 'loading' || snap?.status === 'buffering' || snap?.status === 'reconnecting') && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-6 text-center">
-            <Loader2 className="h-9 w-9 animate-spin text-[#3b82f6]" />
-            <p className="mt-3 text-sm font-medium text-[#f3f5f8]">
+            <Loader2 className="h-9 w-9 animate-spin text-accent-text" />
+            <p className="mt-3 text-sm font-medium text-label">
               {snap.status === 'reconnecting'
                 ? snap.errorMessage || 'Reconnecting to stream...'
                 : snap.status === 'buffering'
@@ -396,28 +419,32 @@ export const PlayerOverlay: React.FC = () => {
         {(snap?.status === 'failed' ||
           snap?.status === 'unsupported' ||
           snap?.status === 'gateway_required') && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#0b0d10]/95 p-6 text-center">
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-canvas/95 p-6 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10">
               <AlertTriangle className="h-6 w-6 text-amber-400" />
             </div>
-            <h3 className="mt-4 text-lg font-semibold text-[#f3f5f8]">
+            <h3 className="mt-4 text-lg font-semibold text-label">
               {snap.status === 'gateway_required'
                 ? 'Playback Gateway Required'
                 : snap.status === 'unsupported'
-                ? 'Unsupported Media Format'
+                ? activePlayback.drm?.length
+                  ? 'Protected Content Not Supported'
+                  : 'Unsupported Media Format'
+                : snap.stats.drmSystem
+                ? 'Protected Stream Could Not Be Played'
                 : 'Stream Playback Failed'}
             </h3>
-            <p className="mt-2 max-w-md text-sm leading-relaxed text-[#9aa3b2]">
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-label-2">
               {snap.errorMessage}
             </p>
-            <p className="mt-2 font-[var(--font-mono)] text-xs text-[#657083]">
+            <p className="mt-2 font-[var(--font-mono)] text-xs text-label-3">
               {redactUrl(activePlayback.streamUrl)}
             </p>
             <div className="mt-5 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => void engineRef.current?.retry()}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb]"
+                className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Retry Connection</span>
@@ -425,7 +452,7 @@ export const PlayerOverlay: React.FC = () => {
               <button
                 type="button"
                 onClick={closePlayer}
-                className="rounded-lg border border-white/15 bg-[#12151b] px-4 py-2 text-xs font-medium text-[#f3f5f8] hover:bg-[#181c24]"
+                className="rounded-lg border border-white/15 bg-surface px-4 py-2 text-xs font-medium text-label hover:bg-elevated"
               >
                 Exit Player
               </button>
@@ -435,7 +462,7 @@ export const PlayerOverlay: React.FC = () => {
 
         {snap?.status === 'ended' && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 p-6 text-center">
-            <p className="text-lg font-semibold text-[#f3f5f8]">Playback Ended</p>
+            <p className="text-lg font-semibold text-label">Playback Ended</p>
             <div className="mt-4 flex items-center gap-3">
               <button
                 type="button"
@@ -443,7 +470,7 @@ export const PlayerOverlay: React.FC = () => {
                   engineRef.current?.seekTo(0);
                   engineRef.current?.togglePlayPause();
                 }}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#181c24] px-4 py-2 text-xs font-medium text-white hover:bg-[#1f242f]"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-elevated px-4 py-2 text-xs font-medium text-white hover:bg-hover"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Replay</span>
@@ -452,7 +479,7 @@ export const PlayerOverlay: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => playMedia(adjacentTargets.next!)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb]"
+                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
                 >
                   <span>Next Episode</span>
                   <ChevronRight className="h-4 w-4" />
@@ -473,7 +500,7 @@ export const PlayerOverlay: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              if (snap && !activePlayback.isLive && snap.currentTime > 3) {
+              if (snap && !snap.isLive && snap.currentTime > 3) {
                 void recordPlaybackProgress(activePlayback, snap.currentTime, snap.duration);
               }
               closePlayer();
@@ -487,7 +514,7 @@ export const PlayerOverlay: React.FC = () => {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {activePlayback.channelNumber !== undefined && (
-                <span className="font-[var(--font-mono)] text-xs text-[#9aa3b2] tabular-nums">
+                <span className="font-[var(--font-mono)] text-xs text-label-2 tabular-nums">
                   CH {activePlayback.channelNumber}
                 </span>
               )}
@@ -495,7 +522,7 @@ export const PlayerOverlay: React.FC = () => {
                 {activePlayback.title}
               </h2>
             </div>
-            <div className="flex items-center gap-2 text-xs text-[#9aa3b2]">
+            <div className="flex items-center gap-2 text-xs text-label-2">
               {activePlayback.isLive && (
                 <span className="inline-flex items-center gap-1 font-medium text-red-400">
                   <Radio className="h-3 w-3" />
@@ -515,6 +542,15 @@ export const PlayerOverlay: React.FC = () => {
                 <>
                   <span aria-hidden="true">·</span>
                   <span>{snap.stats.engineName}</span>
+                </>
+              )}
+              {snap?.stats.drmSystem && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 text-emerald-300">
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                    {snap.stats.drmSystem}
+                  </span>
                 </>
               )}
             </div>
@@ -565,12 +601,12 @@ export const PlayerOverlay: React.FC = () => {
       {/* Contextual VLC Control Drawers */}
       {activeDrawer && (
         <div
-          className="absolute bottom-24 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-[#12151b]/95 p-4 shadow-2xl backdrop-blur-md lg:right-6"
+          className="absolute bottom-24 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6"
           onClick={(e) => e.stopPropagation()}
         >
           {activeDrawer === 'quality' && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#9aa3b2]">Video Quality</p>
+              <p className="text-xs font-semibold text-label-2">Video Quality</p>
               {snap && snap.qualities.length > 0 ? (
                 <div className="max-h-56 space-y-1 overflow-y-auto">
                   {snap.qualities.map((q) => (
@@ -583,8 +619,8 @@ export const PlayerOverlay: React.FC = () => {
                       }}
                       className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-xs ${
                         snap.currentQualityId === q.id
-                          ? 'bg-[#3b82f6] text-white'
-                          : 'text-[#f3f5f8] hover:bg-white/5'
+                          ? 'bg-accent text-white'
+                          : 'text-label hover:bg-white/5'
                       }`}
                     >
                       <span>{q.label}</span>
@@ -597,7 +633,7 @@ export const PlayerOverlay: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#657083]">
+                <p className="text-xs text-label-3">
                   Single-rendition stream (no alternate ABR levels exposed by source).
                 </p>
               )}
@@ -607,7 +643,7 @@ export const PlayerOverlay: React.FC = () => {
           {activeDrawer === 'tracks' && (
             <div className="space-y-4">
               <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#9aa3b2]">Audio Tracks</p>
+                <p className="mb-1.5 text-xs font-semibold text-label-2">Audio Tracks</p>
                 {snap && snap.audioTracks.length > 0 ? (
                   <div className="space-y-1">
                     {snap.audioTracks.map((t) => (
@@ -617,8 +653,8 @@ export const PlayerOverlay: React.FC = () => {
                         onClick={() => engineRef.current?.setAudioTrack(t.id)}
                         className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs ${
                           snap.currentAudioTrackId === t.id
-                            ? 'bg-[#3b82f6] text-white'
-                            : 'text-[#f3f5f8] hover:bg-white/5'
+                            ? 'bg-accent text-white'
+                            : 'text-label hover:bg-white/5'
                         }`}
                       >
                         <span>{t.label}</span>
@@ -627,17 +663,17 @@ export const PlayerOverlay: React.FC = () => {
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-[#657083]">Default audio track active.</p>
+                  <p className="text-xs text-label-3">Default audio track active.</p>
                 )}
               </div>
 
               <div className="border-t border-white/[0.08] pt-3">
                 <div className="mb-1.5 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#9aa3b2]">Subtitles</p>
+                  <p className="text-xs font-semibold text-label-2">Subtitles</p>
                   <button
                     type="button"
                     onClick={() => subFileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#3b82f6] hover:underline"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-text hover:underline"
                   >
                     <Upload className="h-3 w-3" />
                     Load .SRT / .VTT
@@ -650,8 +686,8 @@ export const PlayerOverlay: React.FC = () => {
                     onClick={() => engineRef.current?.setSubtitleTrack('off')}
                     className={`flex w-full rounded-md px-3 py-1.5 text-xs ${
                       snap?.currentSubtitleTrackId === 'off'
-                        ? 'bg-[#3b82f6] text-white'
-                        : 'text-[#f3f5f8] hover:bg-white/5'
+                        ? 'bg-accent text-white'
+                        : 'text-label hover:bg-white/5'
                     }`}
                   >
                     Off
@@ -663,27 +699,27 @@ export const PlayerOverlay: React.FC = () => {
                       onClick={() => engineRef.current?.setSubtitleTrack(sub.id)}
                       className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs ${
                         snap.currentSubtitleTrackId === sub.id
-                          ? 'bg-[#3b82f6] text-white'
-                          : 'text-[#f3f5f8] hover:bg-white/5'
+                          ? 'bg-accent text-white'
+                          : 'text-label hover:bg-white/5'
                       }`}
                     >
                       <span className="truncate">{sub.label}</span>
-                      {sub.isExternal && <span className="text-[10px] opacity-75">External</span>}
+                      {sub.isExternal && <span className="text-[11px] opacity-75">External</span>}
                     </button>
                   ))}
                 </div>
 
-                {subLoadMsg && <p className="mt-1.5 text-[11px] text-[#9aa3b2]">{subLoadMsg}</p>}
+                {subLoadMsg && <p className="mt-1.5 text-[11px] text-label-2">{subLoadMsg}</p>}
 
                 {/* Subtitle Sync Controls */}
                 {snap && snap.currentSubtitleTrackId !== 'off' && (
-                  <div className="mt-3 flex items-center justify-between rounded-md border border-white/10 bg-[#0b0d10] px-2.5 py-1.5 text-xs">
-                    <span className="text-[#9aa3b2]">Sync Offset</span>
+                  <div className="mt-3 flex items-center justify-between rounded-md border border-white/10 bg-canvas px-2.5 py-1.5 text-xs">
+                    <span className="text-label-2">Sync Offset</span>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => engineRef.current?.adjustSubtitleSync(-0.5)}
-                        className="rounded bg-[#181c24] px-2 py-0.5 text-white hover:bg-[#1f242f]"
+                        className="rounded bg-elevated px-2 py-0.5 text-white hover:bg-hover"
                       >
                         -0.5s
                       </button>
@@ -693,7 +729,7 @@ export const PlayerOverlay: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => engineRef.current?.adjustSubtitleSync(0.5)}
-                        className="rounded bg-[#181c24] px-2 py-0.5 text-white hover:bg-[#1f242f]"
+                        className="rounded bg-elevated px-2 py-0.5 text-white hover:bg-hover"
                       >
                         +0.5s
                       </button>
@@ -706,9 +742,9 @@ export const PlayerOverlay: React.FC = () => {
 
           {activeDrawer === 'speed' && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#9aa3b2]">Playback Speed</p>
+              <p className="text-xs font-semibold text-label-2">Playback Speed</p>
               {activePlayback.isLive ? (
-                <p className="text-xs text-[#657083]">
+                <p className="text-xs text-label-3">
                   Speed adjustment is disabled during live broadcast playback.
                 </p>
               ) : (
@@ -723,8 +759,8 @@ export const PlayerOverlay: React.FC = () => {
                       }}
                       className={`rounded-md py-2 font-[var(--font-mono)] text-xs tabular-nums ${
                         snap?.playbackRate === rate
-                          ? 'bg-[#3b82f6] text-white'
-                          : 'bg-[#181c24] text-[#f3f5f8] hover:bg-[#1f242f]'
+                          ? 'bg-accent text-white'
+                          : 'bg-elevated text-label hover:bg-hover'
                       }`}
                     >
                       {rate}x
@@ -737,7 +773,7 @@ export const PlayerOverlay: React.FC = () => {
 
           {activeDrawer === 'aspect' && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#9aa3b2]">Aspect Ratio & Crop</p>
+              <p className="text-xs font-semibold text-label-2">Aspect Ratio & Crop</p>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['fit', 'fill', 'cover', '16:9', '4:3', '21:9'] as AspectRatioMode[]).map(
                   (mode) => (
@@ -750,8 +786,8 @@ export const PlayerOverlay: React.FC = () => {
                       }}
                       className={`rounded-md py-2 text-xs uppercase ${
                         snap?.aspectRatio === mode
-                          ? 'bg-[#3b82f6] text-white'
-                          : 'bg-[#181c24] text-[#f3f5f8] hover:bg-[#1f242f]'
+                          ? 'bg-accent text-white'
+                          : 'bg-elevated text-label hover:bg-hover'
                       }`}
                     >
                       {mode}
@@ -764,31 +800,35 @@ export const PlayerOverlay: React.FC = () => {
 
           {activeDrawer === 'stats' && (
             <div className="space-y-2 text-xs">
-              <p className="font-semibold text-[#9aa3b2]">Playback Diagnostics</p>
+              <p className="font-semibold text-label-2">Playback Diagnostics</p>
               <div className="space-y-1.5 font-[var(--font-mono)] text-[11px]">
                 <div className="flex justify-between">
-                  <span className="text-[#657083]">Engine</span>
+                  <span className="text-label-3">Engine</span>
                   <span>{snap?.stats.engineName || 'None'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#657083]">Format</span>
+                  <span className="text-label-3">Format</span>
                   <span>{snap?.stats.formatLabel || 'Auto'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#657083]">Resolution</span>
+                  <span className="text-label-3">Protection</span>
+                  <span>{snap?.stats.drmSystem || 'None'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-label-3">Resolution</span>
                   <span className="tabular-nums">{snap?.stats.resolution || '—'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#657083]">Bitrate</span>
+                  <span className="text-label-3">Bitrate</span>
                   <span className="tabular-nums">
                     {snap?.stats.bitrateKbps ? `${snap.stats.bitrateKbps} kbps` : '—'}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#657083]">Dropped Frames</span>
+                  <span className="text-label-3">Dropped Frames</span>
                   <span className="tabular-nums">{snap?.stats.droppedFrames ?? 0}</span>
                 </div>
-                <div className="pt-1 text-[#657083] break-all">
+                <div className="pt-1 text-label-3 break-all">
                   {redactUrl(activePlayback.streamUrl)}
                 </div>
               </div>
@@ -797,19 +837,19 @@ export const PlayerOverlay: React.FC = () => {
 
           {activeDrawer === 'shortcuts' && (
             <div className="space-y-2 text-xs">
-              <p className="font-semibold text-[#9aa3b2]">Keyboard Shortcuts</p>
+              <p className="font-semibold text-label-2">Keyboard Shortcuts</p>
               <div className="grid grid-cols-2 gap-y-1.5 text-[11px]">
-                <span className="text-[#9aa3b2]">Play / Pause</span>
+                <span className="text-label-2">Play / Pause</span>
                 <span className="text-right font-[var(--font-mono)]">Space / K</span>
-                <span className="text-[#9aa3b2]">Seek -10s / +10s</span>
+                <span className="text-label-2">Seek -10s / +10s</span>
                 <span className="text-right font-[var(--font-mono)]">← / →</span>
-                <span className="text-[#9aa3b2]">Volume Up / Down</span>
+                <span className="text-label-2">Volume Up / Down</span>
                 <span className="text-right font-[var(--font-mono)]">↑ / ↓</span>
-                <span className="text-[#9aa3b2]">Mute</span>
+                <span className="text-label-2">Mute</span>
                 <span className="text-right font-[var(--font-mono)]">M</span>
-                <span className="text-[#9aa3b2]">Fullscreen</span>
+                <span className="text-label-2">Fullscreen</span>
                 <span className="text-right font-[var(--font-mono)]">F</span>
-                <span className="text-[#9aa3b2]">Picture-in-Picture</span>
+                <span className="text-label-2">Picture-in-Picture</span>
                 <span className="text-right font-[var(--font-mono)]">P</span>
               </div>
             </div>
@@ -827,7 +867,7 @@ export const PlayerOverlay: React.FC = () => {
         <div className="mb-3 flex items-center gap-3">
           {snap?.seekable ? (
             <>
-              <span className="w-12 text-right font-[var(--font-mono)] text-xs text-[#f3f5f8] tabular-nums">
+              <span className="w-12 text-right font-[var(--font-mono)] text-xs text-label tabular-nums">
                 {formatTime(snap.currentTime)}
               </span>
               <input
@@ -838,14 +878,14 @@ export const PlayerOverlay: React.FC = () => {
                 value={Math.min(snap.currentTime, snap.duration || 100)}
                 onChange={(e) => engineRef.current?.seekTo(Number(e.target.value))}
                 aria-label="Seek timeline"
-                className="h-1.5 flex-1 cursor-pointer accent-[#3b82f6]"
+                className="h-1.5 flex-1 cursor-pointer accent-accent-text"
               />
-              <span className="w-12 font-[var(--font-mono)] text-xs text-[#9aa3b2] tabular-nums">
+              <span className="w-12 font-[var(--font-mono)] text-xs text-label-2 tabular-nums">
                 {formatTime(snap.duration)}
               </span>
             </>
           ) : (
-            <div className="flex w-full items-center justify-between text-xs text-[#9aa3b2]">
+            <div className="flex w-full items-center justify-between text-xs text-label-2">
               <span className="inline-flex items-center gap-1.5">
                 <Radio className="h-3.5 w-3.5 text-red-400" />
                 Live stream — live edge active (no provider timeshift)
@@ -888,7 +928,7 @@ export const PlayerOverlay: React.FC = () => {
               type="button"
               onClick={() => engineRef.current?.togglePlayPause()}
               aria-label={snap?.status === 'playing' ? 'Pause' : 'Play'}
-              className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#3b82f6] text-white hover:bg-[#2563eb]"
+              className="flex h-11 w-11 items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-pressed"
             >
               {snap?.status === 'playing' ? (
                 <Pause className="h-5 w-5 fill-current" />
@@ -941,7 +981,7 @@ export const PlayerOverlay: React.FC = () => {
                 value={snap?.muted ? 0 : snap?.volume ?? 1}
                 onChange={(e) => engineRef.current?.setVolume(Number(e.target.value))}
                 aria-label="Volume"
-                className="hidden sm:block h-1 w-20 cursor-pointer accent-[#3b82f6]"
+                className="hidden sm:block h-1 w-20 cursor-pointer accent-accent-text"
               />
             </div>
           </div>
@@ -953,7 +993,7 @@ export const PlayerOverlay: React.FC = () => {
               onClick={() => setActiveDrawer(activeDrawer === 'tracks' ? null : 'tracks')}
               title="Audio & Subtitles"
               className={`flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ${
-                activeDrawer === 'tracks' ? 'bg-[#3b82f6] text-white' : 'text-white hover:bg-white/10'
+                activeDrawer === 'tracks' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
               }`}
             >
               <Captions className="h-4 w-4" />
@@ -965,7 +1005,7 @@ export const PlayerOverlay: React.FC = () => {
               onClick={() => setActiveDrawer(activeDrawer === 'quality' ? null : 'quality')}
               title="Video Quality"
               className={`flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ${
-                activeDrawer === 'quality' ? 'bg-[#3b82f6] text-white' : 'text-white hover:bg-white/10'
+                activeDrawer === 'quality' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
               }`}
             >
               <Settings2 className="h-4 w-4" />
@@ -978,7 +1018,7 @@ export const PlayerOverlay: React.FC = () => {
                 onClick={() => setActiveDrawer(activeDrawer === 'speed' ? null : 'speed')}
                 title="Playback Speed"
                 className={`flex h-10 items-center gap-1 rounded-lg px-2.5 font-[var(--font-mono)] text-xs tabular-nums ${
-                  activeDrawer === 'speed' ? 'bg-[#3b82f6] text-white' : 'text-white hover:bg-white/10'
+                  activeDrawer === 'speed' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
                 }`}
               >
                 <Gauge className="h-4 w-4" />
@@ -991,7 +1031,7 @@ export const PlayerOverlay: React.FC = () => {
               onClick={() => setActiveDrawer(activeDrawer === 'aspect' ? null : 'aspect')}
               title="Aspect Ratio"
               className={`flex h-10 w-10 items-center justify-center rounded-lg ${
-                activeDrawer === 'aspect' ? 'bg-[#3b82f6] text-white' : 'text-white hover:bg-white/10'
+                activeDrawer === 'aspect' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
               }`}
             >
               <Ratio className="h-4 w-4" />

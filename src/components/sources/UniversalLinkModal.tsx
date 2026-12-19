@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
 import { classifyMediaUrl, getFormatLabel } from '../../media/urlClassifier';
+import { DrmFields, drmFormToConfig, EMPTY_DRM_FORM, type DrmFormState } from './DrmFields';
 import type { MediaFormat } from '../../types/media';
 
 const MANUAL_FORMAT_OPTIONS: Array<{ value: MediaFormat; label: string }> = [
@@ -27,6 +28,7 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
   const [manualFormat, setManualFormat] = useState<MediaFormat | 'auto'>('auto');
   const [gatewayUrl, setGatewayUrl] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [drmForm, setDrmForm] = useState<DrmFormState>(EMPTY_DRM_FORM);
 
   const classification = useMemo(() => {
     if (!input.trim()) return null;
@@ -58,6 +60,7 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
           streamUrl: res.resolution.resolvedUrl,
           formatHint: res.resolution.formatHint || 'unknown',
           isLive: Boolean(res.resolution.metadata?.isLive),
+          drm: res.resolution.playbackConfig?.drm,
         });
         return;
       }
@@ -89,6 +92,16 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
       return;
     }
 
+    const drmResult = drmFormToConfig(drmForm);
+    if (drmResult.errors.length > 0) {
+      setStatusMsg(drmResult.errors[0]);
+      return;
+    }
+    if (drmResult.drm && effectiveFormat !== 'hls' && effectiveFormat !== 'dash') {
+      setStatusMsg('DRM works with HLS (.m3u8) or MPEG-DASH (.mpd) streams. Pick one of those formats or choose "None".');
+      return;
+    }
+
     onClose();
     playMedia({
       id: `direct_${Date.now()}`,
@@ -99,6 +112,7 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
       streamUrl: classification.sanitizedUrl,
       formatHint: effectiveFormat,
       gatewayUrl: gatewayUrl.trim() || undefined,
+      drm: drmResult.drm,
       isLive: effectiveFormat === 'hls' || effectiveFormat === 'webrtc' || effectiveFormat === 'mjpeg' || effectiveFormat === 'rtsp',
     });
   };
@@ -109,20 +123,24 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl rounded-xl border border-white/10 bg-[#12151b] p-5 space-y-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Open media link"
+        className="max-h-[90dvh] w-full max-w-xl space-y-4 overflow-y-auto rounded-xl border border-white/10 bg-surface p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Link2 className="h-4 w-4 text-[#3b82f6]" />
-            <h2 className="text-base font-semibold text-[#f3f5f8]">
+            <Link2 className="h-4 w-4 text-accent-text" />
+            <h2 className="text-base font-semibold text-label">
               Open Media Link / Classify URL
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[#9aa3b2] hover:bg-white/5"
+            aria-label="Close"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-label-2 hover:bg-white/5"
           >
             <X className="h-4 w-4" />
           </button>
@@ -130,7 +148,7 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
 
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+            <label className="mb-1 block text-xs font-medium text-label-2">
               Stream URL, Playlist Link, Camera Feed, or Future Token
             </label>
             <input
@@ -142,12 +160,12 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
               }}
               placeholder="https://.../stream.m3u8, .mpd, .mp4, .mp3, playlist.m3u, or rtsp://..."
               autoFocus
-              className="h-11 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 font-[var(--font-mono)] text-xs text-[#f3f5f8] placeholder-[#657083] focus:border-[#3b82f6] focus:outline-none"
+              className="h-11 w-full rounded-lg border border-white/10 bg-canvas px-3 font-[var(--font-mono)] text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+            <label className="mb-1 block text-xs font-medium text-label-2">
               Custom Title (Optional)
             </label>
             <input
@@ -155,13 +173,13 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Display name in player"
-              className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-sm text-[#f3f5f8]"
+              className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
             />
           </div>
 
           {/* Real-time Classification Card */}
           {classification && (
-            <div className="rounded-lg border border-white/[0.08] bg-[#0e1015] p-3.5 space-y-2 text-xs">
+            <div className="rounded-lg border border-white/[0.08] bg-inset p-3.5 space-y-2 text-xs">
               {!classification.isValid ? (
                 <div className="flex items-start gap-2 text-red-400">
                   <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -170,7 +188,7 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
               ) : (
                 <>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-[#f3f5f8]">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-label">
                       {classification.requiresGateway ? (
                         <AlertTriangle className="h-4 w-4 text-amber-400" />
                       ) : (
@@ -178,15 +196,15 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
                       )}
                       {getFormatLabel(effectiveFormat)}
                     </span>
-                    <span className="text-[#9aa3b2]">
-                      Source Type: <strong className="text-[#f3f5f8] uppercase">{classification.likelySourceType}</strong>
+                    <span className="text-label-2">
+                      Source Type: <strong className="text-label uppercase">{classification.likelySourceType}</strong>
                     </span>
                   </div>
 
-                  <p className="leading-relaxed text-[#9aa3b2]">{classification.explanation}</p>
+                  <p className="leading-relaxed text-label-2">{classification.explanation}</p>
 
                   {classification.compatibilityNotes.length > 0 && (
-                    <ul className="space-y-1 border-t border-white/[0.06] pt-2 text-[11px] text-[#9aa3b2]">
+                    <ul className="space-y-1 border-t border-white/[0.06] pt-2 text-[11px] text-label-2">
                       {classification.compatibilityNotes.map((n, i) => (
                         <li key={i}>· {n}</li>
                       ))}
@@ -200,13 +218,13 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
           {/* Manual Format Selector (Especially for unknown or ambiguous URLs) */}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+              <label className="mb-1 block text-xs font-medium text-label-2">
                 Format / Adapter Override
               </label>
               <select
                 value={manualFormat}
                 onChange={(e) => setManualFormat(e.target.value as MediaFormat | 'auto')}
-                className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-xs text-[#f3f5f8]"
+                className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-xs text-label"
               >
                 <option value="auto">
                   Auto-detect ({classification ? getFormatLabel(classification.expectedFormat) : 'None'})
@@ -221,7 +239,7 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
 
             {effectiveFormat === 'rtsp' && (
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#9aa3b2]">
+                <label className="mb-1 block text-xs font-medium text-label-2">
                   Optional Gateway URL (HLS/WebRTC)
                 </label>
                 <input
@@ -229,20 +247,28 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
                   value={gatewayUrl}
                   onChange={(e) => setGatewayUrl(e.target.value)}
                   placeholder="https://gateway.local/stream.m3u8"
-                  className="h-10 w-full rounded-lg border border-white/10 bg-[#0b0d10] px-3 text-xs text-[#f3f5f8]"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-xs text-label"
                 />
               </div>
             )}
           </div>
         </div>
 
-        {statusMsg && <p className="text-xs text-amber-300">{statusMsg}</p>}
+        {(effectiveFormat === 'hls' || effectiveFormat === 'dash') && (
+          <DrmFields value={drmForm} onChange={setDrmForm} />
+        )}
+
+        {statusMsg && (
+          <p className="text-xs text-amber-300" role="alert">
+            {statusMsg}
+          </p>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-[#9aa3b2] hover:text-white"
+            className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-label-2 hover:text-white"
           >
             Cancel
           </button>
@@ -250,7 +276,7 @@ export const UniversalLinkModal: React.FC<{ onClose: () => void }> = ({ onClose 
             type="button"
             disabled={!input.trim() || (classification ? !classification.isValid && !tokenMatch : false)}
             onClick={() => void handleOpenOrPlay()}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#3b82f6] px-4 py-2 text-xs font-medium text-white hover:bg-[#2563eb] disabled:opacity-40"
+            className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed disabled:opacity-40"
           >
             {effectiveFormat === 'm3u_playlist' || effectiveFormat === 'xmltv' ? (
               <>

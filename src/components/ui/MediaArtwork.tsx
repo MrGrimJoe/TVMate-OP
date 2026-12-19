@@ -42,7 +42,7 @@ export const MediaArtwork: React.FC<MediaArtworkProps> = ({
   if (kind === 'logo') {
     return (
       <div
-        className={`flex items-center justify-center bg-[#181c24] text-[11px] font-semibold tracking-wider text-[#9aa3b2] ${className}`}
+        className={`flex items-center justify-center bg-elevated text-[11px] font-semibold tracking-wider text-label-2 ${className}`}
         aria-label={alt}
       >
         {getInitials(alt)}
@@ -52,15 +52,15 @@ export const MediaArtwork: React.FC<MediaArtworkProps> = ({
 
   return (
     <div
-      className={`flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#161a22] via-[#12151b] to-[#0b0d10] p-3 text-center ${className}`}
+      className={`flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-elevated via-surface to-canvas p-3 text-center ${className}`}
       aria-label={alt}
     >
       {kind === 'backdrop' ? (
-        <Tv className="h-7 w-7 text-[#657083]" />
+        <Tv className="h-7 w-7 text-label-3" />
       ) : (
-        <Film className="h-6 w-6 text-[#657083]" />
+        <Film className="h-6 w-6 text-label-3" />
       )}
-      <span className="line-clamp-2 text-xs font-medium text-[#9aa3b2]">{alt}</span>
+      <span className="line-clamp-2 text-xs font-medium text-label-2">{alt}</span>
     </div>
   );
 };

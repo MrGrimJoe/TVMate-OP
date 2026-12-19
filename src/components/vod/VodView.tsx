@@ -54,21 +54,21 @@ export const VodView: React.FC = () => {
       {/* Header & Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#f3f5f8]">Movies / VOD</h1>
-          <p className="mt-0.5 text-xs text-[#9aa3b2] tabular-nums">
+          <h1 className="text-xl font-bold tracking-tight text-label">Movies / VOD</h1>
+          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
             {filtered.length} titles available across enabled sources
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 sm:w-64 sm:flex-none">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#657083]" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-label-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search movies, genres, year..."
-              className="h-9 w-full rounded-lg border border-white/10 bg-[#12151b] pl-9 pr-3 text-xs text-[#f3f5f8] placeholder-[#657083] focus:border-[#3b82f6] focus:outline-none"
+              className="h-9 w-full rounded-lg border border-white/10 bg-surface pl-9 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
             />
           </div>
 
@@ -76,7 +76,7 @@ export const VodView: React.FC = () => {
             aria-label="Sort movies"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'recent' | 'title' | 'year')}
-            className="h-9 rounded-lg border border-white/10 bg-[#12151b] px-3 text-xs font-medium text-[#f3f5f8]"
+            className="h-9 rounded-lg border border-white/10 bg-surface px-3 text-xs font-medium text-label"
           >
             <option value="recent">Recently Added</option>
             <option value="title">Title A–Z</option>
@@ -94,8 +94,8 @@ export const VodView: React.FC = () => {
             onClick={() => setSelectedCategory(cat)}
             className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               selectedCategory === cat
-                ? 'bg-[#3b82f6] text-white'
-                : 'bg-[#12151b] text-[#9aa3b2] hover:bg-[#181c24] hover:text-[#f3f5f8]'
+                ? 'bg-accent text-white'
+                : 'bg-surface text-label-2 hover:bg-elevated hover:text-label'
             }`}
           >
             {cat}
@@ -105,10 +105,10 @@ export const VodView: React.FC = () => {
 
       {/* Poster Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.07] bg-[#12151b] p-12 text-center">
-          <Film className="mx-auto h-8 w-8 text-[#657083]" />
-          <p className="mt-3 text-sm font-medium text-[#f3f5f8]">No movies found</p>
-          <p className="mt-1 text-xs text-[#9aa3b2]">
+        <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
+          <Film className="mx-auto h-8 w-8 text-label-3" />
+          <p className="mt-3 text-sm font-medium text-label">No movies found</p>
+          <p className="mt-1 text-xs text-label-2">
             Adjust your filter or add an Xtream Codes / M3U VOD source in Source Manager.
           </p>
         </div>
@@ -124,7 +124,7 @@ export const VodView: React.FC = () => {
                 onClick={() => setSelectedVod(item)}
                 className="group text-left"
               >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-[#12151b]">
+                <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                   <MediaArtwork
                     src={item.poster}
                     alt={item.title}
@@ -133,12 +133,12 @@ export const VodView: React.FC = () => {
                   />
                   {pct > 2 && (
                     <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/60">
-                      <div className="h-full bg-[#3b82f6]" style={{ width: `${pct}%` }} />
+                      <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
                     </div>
                   )}
                 </div>
-                <p className="mt-2 truncate text-sm font-medium text-[#f3f5f8]">{item.title}</p>
-                <p className="truncate text-xs text-[#9aa3b2] tabular-nums">
+                <p className="mt-2 truncate text-sm font-medium text-label">{item.title}</p>
+                <p className="truncate text-xs text-label-2 tabular-nums">
                   {[item.year, item.runtimeMinutes ? `${item.runtimeMinutes}m` : undefined, item.rating]
                     .filter(Boolean)
                     .join(' · ') || item.category}
@@ -192,11 +192,12 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
 
   return (
     <div
+      role="dialog" aria-modal="true" aria-label="Movie details"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-white/10 bg-[#12151b]"
+        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-white/10 bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -209,19 +210,19 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
         </button>
 
         {/* Backdrop banner */}
-        <div className="relative h-56 sm:h-72 w-full bg-[#0b0d10]">
+        <div className="relative h-56 sm:h-72 w-full bg-canvas">
           <MediaArtwork
             src={item.backdrop || item.poster}
             alt={item.title}
             kind="backdrop"
             className="h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#12151b] via-[#12151b]/55 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/55 to-transparent" />
         </div>
 
         <div className="relative -mt-20 px-5 pb-6 sm:px-7">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
-            <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-[#0b0d10] shadow-xl sm:w-40">
+            <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-canvas shadow-xl sm:w-40">
               <MediaArtwork
                 src={item.poster}
                 alt={item.title}
@@ -231,10 +232,10 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
             </div>
 
             <div className="flex-1 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#9aa3b2]">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-label-2">
                 {item.isSample && (
                   <>
-                    <span className="font-medium text-[#3b82f6]">Sample Open Media</span>
+                    <span className="font-medium text-accent-text">Sample Open Media</span>
                     <span aria-hidden="true">·</span>
                   </>
                 )}
@@ -262,11 +263,11 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                 )}
               </div>
 
-              <h2 className="text-2xl font-bold tracking-tight text-[#f3f5f8] sm:text-3xl">
+              <h2 className="text-2xl font-bold tracking-tight text-label sm:text-3xl">
                 {item.title}
               </h2>
 
-              {item.genre && <p className="text-xs text-[#9aa3b2]">{item.genre}</p>}
+              {item.genre && <p className="text-xs text-label-2">{item.genre}</p>}
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 {canResume ? (
@@ -274,7 +275,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                     <button
                       type="button"
                       onClick={() => launchPlay(true)}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium text-white hover:bg-[#2563eb]"
+                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
                     >
                       <Play className="h-4 w-4 fill-current" />
                       <span className="tabular-nums">
@@ -285,7 +286,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                     <button
                       type="button"
                       onClick={() => launchPlay(false)}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-[#181c24] px-4 text-sm font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-elevated px-4 text-sm font-medium text-label hover:bg-hover"
                     >
                       <RotateCcw className="h-4 w-4" />
                       <span>Start Over</span>
@@ -295,7 +296,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                   <button
                     type="button"
                     onClick={() => launchPlay(false)}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#3b82f6] px-5 text-sm font-medium text-white hover:bg-[#2563eb]"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>Play Movie</span>
@@ -314,7 +315,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                       image: item.poster,
                     })
                   }
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-[#181c24] px-4 text-sm font-medium text-[#f3f5f8] hover:bg-[#1f242f]"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-elevated px-4 text-sm font-medium text-label hover:bg-hover"
                 >
                   <Heart className={`h-4 w-4 ${fav ? 'fill-amber-400 text-amber-400' : ''}`} />
                   <span>{fav ? 'Favorited' : 'Favorite'}</span>
@@ -325,14 +326,14 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
 
           {item.description && (
             <div className="mt-6 border-t border-white/[0.07] pt-4">
-              <h3 className="text-xs font-semibold tracking-wide text-[#9aa3b2]">Synopsis</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#f3f5f8]/90">{item.description}</p>
+              <h3 className="text-xs font-semibold tracking-wide text-label-2">Synopsis</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-label/90">{item.description}</p>
             </div>
           )}
 
           {related.length > 0 && (
             <div className="mt-6 border-t border-white/[0.07] pt-4">
-              <h3 className="mb-3 text-xs font-semibold tracking-wide text-[#9aa3b2]">
+              <h3 className="mb-3 text-xs font-semibold tracking-wide text-label-2">
                 Related in {item.category}
               </h3>
               <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
@@ -343,7 +344,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                     onClick={() => setSelectedVod(rel)}
                     className="group text-left"
                   >
-                    <div className="aspect-[2/3] overflow-hidden rounded-md border border-white/10 bg-[#0b0d10]">
+                    <div className="aspect-[2/3] overflow-hidden rounded-md border border-white/10 bg-canvas">
                       <MediaArtwork
                         src={rel.poster}
                         alt={rel.title}
@@ -351,7 +352,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                         className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform"
                       />
                     </div>
-                    <p className="mt-1.5 truncate text-xs font-medium text-[#f3f5f8]">{rel.title}</p>
+                    <p className="mt-1.5 truncate text-xs font-medium text-label">{rel.title}</p>
                   </button>
                 ))}
               </div>

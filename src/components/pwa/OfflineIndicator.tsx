@@ -27,7 +27,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div
       role="status"
-      className="fixed bottom-20 left-4 z-40 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-[#181c24] px-3 py-2 text-xs font-medium text-amber-300 shadow-lg lg:bottom-4"
+      className="fixed bottom-20 left-4 z-40 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-elevated px-3 py-2 text-xs font-medium text-amber-300 shadow-lg lg:bottom-4"
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0" />
       <span>Offline — Cached library browsing active. Remote streams require network.</span>

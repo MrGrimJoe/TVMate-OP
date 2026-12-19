@@ -30,7 +30,7 @@ const MainRouter: React.FC = () => {
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0b0d10] text-sm text-[#9aa3b2]">
+      <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-label-2">
         Initializing TVmate OP...
       </div>
     );
