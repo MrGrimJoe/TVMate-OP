@@ -1,0 +1,65 @@
+name: Deploy to Cloudflare Pages
+
+# Runs on every push to main and on demand. Credentials are read from GitHub repository
+# secrets and variables; nothing sensitive is committed.
+#
+# Secrets:    CLOUDFLARE_API_TOKEN  (template "Edit Cloudflare Workers" / Pages:Edit)
+#             CLOUDFLARE_ACCOUNT_ID
+# Variables:  CF_PAGES_PROJECT      Cloudflare Pages project name
+#             TVMATE_API_URL        optional, enables provider invitations (https://api.example.com)
+#             ANDROID_PACKAGE_NAME  optional, with the next one emits .well-known/assetlinks.json
+#             ANDROID_SHA256_CERT_FINGERPRINTS  optional, comma separated
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Check required credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT }}
+        run: |
+          missing=""
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && missing="$missing CLOUDFLARE_API_TOKEN(secret)"
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && missing="$missing CLOUDFLARE_ACCOUNT_ID(secret)"
+          [ -z "$CF_PAGES_PROJECT" ] && missing="$missing CF_PAGES_PROJECT(variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in repo Settings > Secrets and variables > Actions:$missing"
+            exit 1
+          fi
+
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run test
+
+      - name: Build
+        env:
+          VITE_TVMATE_API_URL: ${{ vars.TVMATE_API_URL }}
+          ANDROID_PACKAGE_NAME: ${{ vars.ANDROID_PACKAGE_NAME }}
+          ANDROID_SHA256_CERT_FINGERPRINTS: ${{ vars.ANDROID_SHA256_CERT_FINGERPRINTS }}
+        run: bun run build
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=${{ vars.CF_PAGES_PROJECT }} --branch=main --commit-dirty=true

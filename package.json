@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy": "bun run build && bunx wrangler pages deploy dist --project-name=\"$CF_PAGES_PROJECT\" --branch=main"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

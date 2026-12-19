@@ -49,3 +49,7 @@ persisted in history. The app makes no network requests to third parties (no web
 - **Optional provider invitations.** Providers can send an invitation link (`/i/<token>`); the app shows a confirmation sheet and only contacts the backend after the user taps Accept. The player works fully without any of it. Set `VITE_TVMATE_API_URL` to enable it. The backend/site contract is in [`docs/PROVIDER_PLATFORM.md`](docs/PROVIDER_PLATFORM.md), with a reference D1 schema in `docs/backend/schema.sql`.
 - **PWA.** Installable, offline shell, about 0.56 MB precache. Engines (hls.js, dash.js) and images are cached on first use.
 - **Google Play.** Trusted Web Activity packaging and Digital Asset Links are described in [`docs/ANDROID.md`](docs/ANDROID.md).
+
+### Deploying
+
+Pushing to `main` runs `.github/workflows/deploy.yml` (lint, tests, build, Cloudflare Pages deploy). Add these under the repo's Settings > Secrets and variables > Actions: secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable `CF_PAGES_PROJECT`; optional variables `TVMATE_API_URL`, `ANDROID_PACKAGE_NAME`, `ANDROID_SHA256_CERT_FINGERPRINTS`. To deploy from your own machine instead: `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... CF_PAGES_PROJECT=... bun run deploy`.
