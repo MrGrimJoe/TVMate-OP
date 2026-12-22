@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { refreshSourceData, resolveStreamUrl, testSourceConnection } from '../adapters/sourceRegistry';
-import { hasXtreamCredentialTokens } from '../adapters/xtreamAdapter';
+import { refreshSourceData, resolveStreamUrl, streamNeedsResolution, testSourceConnection } from '../adapters/sourceRegistry';
 import {
   buildSampleEpg,
   SAMPLE_CAMERAS,
@@ -11,7 +10,7 @@ import {
   SAMPLE_VOD,
 } from '../data/samplePack';
 import { localDb } from '../db/indexedDb';
-import { credentialVault, hashPin, redactUrl, verifyPinHash } from '../security/cryptoVault';
+import { credentialVault, hashPin, pinHashNeedsUpgrade, redactUrl, verifyPinHash } from '../security/cryptoVault';
 import type {
   AppSection,
   AppSettings,
@@ -332,11 +331,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       if (await verifyPinHash(pin, settings.parentalPinHash)) {
         setParentalUnlocked(true);
+        // Quietly move older hashes to the current iteration count while the correct PIN is at hand.
+        if (pinHashNeedsUpgrade(settings.parentalPinHash)) {
+          void hashPin(pin).then((upgraded) => updateSettings({ parentalPinHash: upgraded })).catch(() => {});
+        }
         return true;
       }
       return false;
     },
-    [settings.parentalPinHash]
+    [settings.parentalPinHash, updateSettings]
   );
 
   const lockParental = useCallback(() => setParentalUnlocked(false), []);
@@ -540,7 +543,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         void recordPlaybackProgress(nextTarget, nextTarget.resumePositionSeconds || 0, 0);
       }
 
-      if (!hasXtreamCredentialTokens(nextTarget.streamUrl)) {
+      if (!streamNeedsResolution(nextTarget.streamUrl)) {
         setActivePlayback(nextTarget);
         return;
       }
@@ -868,6 +871,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const secrets = await localDb.getVaultSecrets();
       const ok = await credentialVault.unlock(passphrase, secrets);
       setVaultUnlocked(ok);
+      if (ok) {
+        // Re-key older vaults at the current iteration count. Failure leaves the existing records untouched.
+        void credentialVault
+          .upgradeRecords(passphrase, secrets)
+          .then(async (upgraded) => {
+            for (const rec of upgraded) await localDb.saveVaultSecret(rec);
+          })
+          .catch(() => {});
+      }
       return ok;
     } catch {
       setVaultUnlocked(false);

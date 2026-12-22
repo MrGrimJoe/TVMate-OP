@@ -1,5 +1,19 @@
+import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { sanitizeText, sanitizeUrl } from '../security/cryptoVault';
 import type { Channel } from '../types/media';
+
+/**
+ * Stalker / Ministra middleware client.
+ *
+ * Flow: handshake -> get_profile -> get_genres -> get_all_channels, then create_link for each play.
+ * Many portals hand out a placeholder command (`ffrt http://localhost/ch/123`) that is only a handle:
+ * the real, short-lived stream address comes from create_link, so it is requested at play time and
+ * never stored.
+ *
+ * Browser limit: portals identify the device with a `Cookie: mac=...` header. Browsers do not let a
+ * page set the Cookie header, so a portal that insists on it only works through a gateway that adds
+ * it (see docs/STALKER.md). The address you enter here is then the gateway's.
+ */
 
 export interface StalkerConfig {
   portalUrl: string;
@@ -13,13 +27,30 @@ export interface StalkerSyncResult {
   profileName?: string;
 }
 
+/** Stored in a channel's streamUrl until play time, when create_link turns it into a real address. */
+export const STALKER_CMD_PREFIX = 'tvmate-stalker://';
+
 const MAC_RE = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
+const STB_HEADERS = { 'X-User-Agent': 'Model: MAG250; Link: WiFi' } as const;
+const TOKEN_TTL_MS = 10 * 60 * 1000;
 
 export function validateMacAddress(mac: string): boolean {
   return MAC_RE.test(mac.trim());
 }
 
-function normalizeStalkerEndpoint(raw: string): string {
+export function isStalkerPlaceholder(url: string): boolean {
+  return url.startsWith(STALKER_CMD_PREFIX);
+}
+
+export function stalkerPlaceholderFor(cmd: string): string {
+  return `${STALKER_CMD_PREFIX}${encodeURIComponent(cmd)}`;
+}
+
+export function cmdFromPlaceholder(url: string): string {
+  return decodeURIComponent(url.slice(STALKER_CMD_PREFIX.length));
+}
+
+export function normalizeStalkerEndpoint(raw: string): string {
   const checked = sanitizeUrl(raw);
   if (!checked.valid) {
     throw new Error(checked.error || 'Invalid Stalker portal URL.');
@@ -35,116 +66,227 @@ function normalizeStalkerEndpoint(raw: string): string {
   return `${base}/portal.php`;
 }
 
+/** Pulls the address out of a portal command such as `ffmpeg http://host/x.ts`. */
+export function urlFromCmd(cmd: string): string | undefined {
+  const m = /(?:^|\s)(https?:\/\/\S+)/i.exec(cmd.trim());
+  return m ? m[1] : undefined;
+}
+
+/** A command that is only a handle on the portal (needs create_link) rather than a playable address. */
+export function cmdNeedsCreateLink(cmd: string): boolean {
+  const url = urlFromCmd(cmd);
+  if (!url) return true;
+  if (/^\s*ffrt/i.test(cmd)) return true;
+  try {
+    const u = new URL(url);
+    return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || /\/ch\/\d+/.test(u.pathname);
+  } catch {
+    return true;
+  }
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function asRecord(v: unknown): Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+interface Session {
+  token: string;
+  at: number;
+}
+const sessions = new Map<string, Session>();
+
+export function clearStalkerSessions(): void {
+  sessions.clear();
+}
+
+async function callRaw(
+  endpoint: string,
+  params: Record<string, string>,
+  mac: string,
+  token: string | undefined,
+  label: string,
+  timeoutMs = 30_000
+): Promise<unknown> {
+  const qs = new URLSearchParams({ ...params, JsHttpRequest: '1-xml' });
+  // Some middleware versions also read the MAC from the query; it is harmless where it is ignored.
+  if (!qs.has('mac')) qs.set('mac', mac);
+  const url = `${endpoint}?${qs.toString()}`;
+  assertNotMixedContent(url, label);
+
+  const headers: Record<string, string> = { ...STB_HEADERS };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'GET', headers, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    const problem = explainFetchError(err, url, label);
+    if (problem.code === 'blocked_or_unreachable') {
+      throw new NetworkProblem(
+        'blocked_or_unreachable',
+        `${label} was blocked. Stalker portals need a Cookie header that browsers cannot send, so they usually require a gateway that adds it. See docs/STALKER.md.`
+      );
+    }
+    throw problem;
+  }
+  if (!res.ok) throw httpStatusProblem(label, res.status);
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    throw new NetworkProblem('not_json', `${label} did not return JSON. The address may not be the portal's API.`);
+  }
+  // Portals wrap the payload as { js: ... }; the payload itself may be an object or a bare array.
+  const wrapped = asRecord(body);
+  return 'js' in wrapped ? wrapped.js : body;
+}
+
+async function call(
+  endpoint: string,
+  params: Record<string, string>,
+  mac: string,
+  token: string | undefined,
+  label: string,
+  timeoutMs?: number
+): Promise<Record<string, unknown>> {
+  return asRecord(await callRaw(endpoint, params, mac, token, label, timeoutMs));
+}
+
+async function openSession(config: StalkerConfig, endpoint: string): Promise<string> {
+  const key = `${endpoint}|${config.macAddress.toLowerCase()}`;
+  const cached = sessions.get(key);
+  if (cached && Date.now() - cached.at < TOKEN_TTL_MS) return cached.token;
+
+  const mac = config.macAddress.trim();
+  const hs = await call(endpoint, { type: 'stb', action: 'handshake', token: '' }, mac, undefined, 'The portal handshake');
+  const token = typeof hs.token === 'string' ? sanitizeText(hs.token, 256) : '';
+  if (!token) {
+    throw new Error('The portal accepted the connection but issued no session token. Check that this MAC address is registered with your provider.');
+  }
+
+  const sn = (await sha256Hex(`sn:${mac}`)).slice(0, 13).toUpperCase();
+  const deviceId = (await sha256Hex(`dev:${mac}`)).toUpperCase();
+  await call(
+    endpoint,
+    {
+      type: 'stb',
+      action: 'get_profile',
+      hd: '1',
+      stb_type: 'MAG250',
+      sn,
+      device_id: deviceId,
+      device_id2: deviceId,
+      auth_second_step: '0',
+      num_banks: '2',
+      ver: 'ImageDescription: 0.2.18-r14-pub-250; PORTAL version: 5.5.0',
+    },
+    mac,
+    token,
+    'The portal profile'
+  );
+
+  sessions.set(key, { token, at: Date.now() });
+  return token;
+}
+
 export async function testStalkerConnection(config: StalkerConfig): Promise<{
   ok: boolean;
   message: string;
   token?: string;
 }> {
   if (!validateMacAddress(config.macAddress)) {
-    return {
-      ok: false,
-      message: 'MAC address must follow AA:BB:CC:DD:EE:FF format.',
-    };
+    return { ok: false, message: 'MAC address must follow AA:BB:CC:DD:EE:FF format.' };
   }
-
-  const endpoint = normalizeStalkerEndpoint(config.portalUrl);
-  const handshakeUrl = `${endpoint}?type=stb&action=handshake&token=&JsHttpRequest=1-xml`;
-
   try {
-    const res = await fetch(handshakeUrl, {
-      method: 'GET',
-      headers: {
-        'X-User-Agent': 'Model: MAG250; Link: WiFi',
-      },
-    });
-    if (!res.ok) {
-      return {
-        ok: false,
-        message: `Portal responded with HTTP ${res.status}.`,
-      };
-    }
-    const payload = (await res.json()) as { js?: { token?: string } };
-    const token = payload?.js?.token;
-    if (!token) {
-      return {
-        ok: false,
-        message:
-          'Portal handshake completed without issuing a session token. Verify MAC registration with provider.',
-      };
-    }
-    return {
-      ok: true,
-      message: 'Handshake verified with Stalker portal.',
-      token: sanitizeText(token, 256),
-    };
-  } catch {
-    return {
-      ok: false,
-      message:
-        'Browser request blocked by portal CORS or network policy. Stalker/Ministra portals require CORS headers or a local authorized gateway.',
-    };
+    const endpoint = normalizeStalkerEndpoint(config.portalUrl);
+    const token = await openSession(config, endpoint);
+    return { ok: true, message: 'Handshake and profile verified with the Stalker portal.', token };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : 'The portal could not be reached.' };
   }
 }
 
-export async function syncStalkerSource(
-  sourceId: string,
-  config: StalkerConfig
-): Promise<StalkerSyncResult> {
-  const handshake = await testStalkerConnection(config);
-  if (!handshake.ok || !handshake.token) {
-    throw new Error(handshake.message);
-  }
-
+export async function syncStalkerSource(sourceId: string, config: StalkerConfig): Promise<StalkerSyncResult> {
+  if (!validateMacAddress(config.macAddress)) throw new Error('MAC address must follow AA:BB:CC:DD:EE:FF format.');
   const endpoint = normalizeStalkerEndpoint(config.portalUrl);
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${handshake.token}`,
-    'X-User-Agent': 'Model: MAG250; Link: WiFi',
-  };
+  const mac = config.macAddress.trim();
+  const token = await openSession(config, endpoint);
 
-  const listUrl = `${endpoint}?type=itv&action=get_all_channels&JsHttpRequest=1-xml`;
-  const res = await fetch(listUrl, { headers });
-  if (!res.ok) {
-    throw new Error(`Failed to fetch Stalker channel list (HTTP ${res.status}).`);
+  const genres = new Map<string, string>();
+  try {
+    const g = await callRaw(endpoint, { type: 'itv', action: 'get_genres' }, mac, token, 'The genre list');
+    const list: unknown[] = Array.isArray(g) ? g : Array.isArray(asRecord(g).data) ? (asRecord(g).data as unknown[]) : [];
+    for (const row of list) {
+      const r = asRecord(row);
+      if (r.id !== undefined && typeof r.title === 'string') genres.set(String(r.id), sanitizeText(r.title, 80));
+    }
+  } catch {
+    // Genres only label groups; channels are still useful without them.
   }
 
-  const json = (await res.json()) as {
-    js?: {
-      data?: Array<{
-        id: string;
-        number?: string | number;
-        name: string;
-        cmd: string;
-        logo?: string;
-        tv_genre_id?: string;
-        xmltv_id?: string;
-      }>;
-    };
-  };
+  const payload = await call(endpoint, { type: 'itv', action: 'get_all_channels' }, mac, token, 'The channel list', 90_000);
+  const rows: unknown[] = Array.isArray(payload.data) ? payload.data : [];
 
-  const rows = json?.js?.data || [];
-  const channels: Channel[] = rows
-    .map((row, idx): Channel | null => {
-      const rawCmd = (row.cmd || '').replace(/^ffmpeg\s+/i, '').trim();
-      const urlCheck = sanitizeUrl(rawCmd);
-      if (!urlCheck.valid) return null;
-      const logoCheck = row.logo ? sanitizeUrl(row.logo) : null;
+  const channels: Channel[] = [];
+  rows.forEach((entry, idx) => {
+    const row = asRecord(entry);
+    const cmd = typeof row.cmd === 'string' ? row.cmd.trim() : '';
+    if (!cmd) return;
 
-      return {
-        id: `${sourceId}_stk_${row.id || idx + 1}`,
-        sourceId,
-        number: Number(row.number) || idx + 1,
-        name: sanitizeText(row.name, 160) || `Channel ${idx + 1}`,
-        streamUrl: urlCheck.url,
-        formatHint: urlCheck.url.includes('.m3u8') ? 'hls' : 'unknown',
-        logo: logoCheck?.valid ? logoCheck.url : undefined,
-        group: row.tv_genre_id ? `Genre ${sanitizeText(row.tv_genre_id, 40)}` : 'Stalker TV',
-        epgId: sanitizeText(row.xmltv_id || '', 120) || undefined,
-      };
-    })
-    .filter((c): c is Channel => c !== null);
+    let streamUrl: string;
+    let formatHint: Channel['formatHint'] = 'unknown';
+    if (cmdNeedsCreateLink(cmd)) {
+      streamUrl = stalkerPlaceholderFor(cmd);
+    } else {
+      const direct = sanitizeUrl(urlFromCmd(cmd) ?? '');
+      if (!direct.valid) return;
+      streamUrl = direct.url;
+      if (direct.url.includes('.m3u8')) formatHint = 'hls';
+    }
 
-  return {
-    channels,
-    token: handshake.token,
-  };
+    const logo = typeof row.logo === 'string' && row.logo ? sanitizeUrl(row.logo) : null;
+    const genreId = row.tv_genre_id !== undefined ? String(row.tv_genre_id) : '';
+    channels.push({
+      id: `${sourceId}_stk_${row.id ?? idx + 1}`,
+      sourceId,
+      number: Number(row.number) || idx + 1,
+      name: sanitizeText(row.name, 160) || `Channel ${idx + 1}`,
+      streamUrl,
+      formatHint,
+      logo: logo?.valid ? logo.url : undefined,
+      group: genres.get(genreId) || (genreId ? `Genre ${sanitizeText(genreId, 40)}` : 'Stalker TV'),
+      epgId: sanitizeText(typeof row.xmltv_id === 'string' ? row.xmltv_id : '', 120) || undefined,
+    });
+  });
+
+  return { channels, token };
+}
+
+/** Asks the portal for the real, short-lived address behind a channel command. */
+export async function resolveStalkerStream(config: StalkerConfig, cmd: string): Promise<string> {
+  const endpoint = normalizeStalkerEndpoint(config.portalUrl);
+  const mac = config.macAddress.trim();
+  const token = await openSession(config, endpoint);
+  const link = await call(
+    endpoint,
+    { type: 'itv', action: 'create_link', cmd, forced_storage: 'undefined', disable_ip_check: '0' },
+    mac,
+    token,
+    'The stream request'
+  );
+  const resolved = typeof link.cmd === 'string' ? urlFromCmd(link.cmd) : undefined;
+  const checked = resolved ? sanitizeUrl(resolved) : null;
+  if (!checked?.valid) {
+    // A stale token is the usual cause; drop it so the next attempt starts a new session.
+    sessions.delete(`${endpoint}|${config.macAddress.toLowerCase()}`);
+    throw new Error('The portal did not return a stream address. The subscription may have expired or the MAC address may be in use on another device.');
+  }
+  return checked.url;
 }

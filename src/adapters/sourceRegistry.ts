@@ -1,8 +1,15 @@
+import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { localDb } from '../db/indexedDb';
 import { credentialVault } from '../security/cryptoVault';
 import type { MediaSource } from '../types/media';
 import { parseM3uPlaylist } from './m3uAdapter';
-import { syncStalkerSource, testStalkerConnection } from './stalkerAdapter';
+import {
+  cmdFromPlaceholder,
+  isStalkerPlaceholder,
+  resolveStalkerStream,
+  syncStalkerSource,
+  testStalkerConnection,
+} from './stalkerAdapter';
 import { parseXmltv } from './xmltvAdapter';
 import {
   fetchXtreamXmltv,
@@ -21,18 +28,16 @@ const FETCH_TIMEOUT_MS = 45_000;
 const MAX_TEXT_BYTES = 80 * 1024 * 1024;
 
 async function fetchText(url: string, label: string, timeoutMs = FETCH_TIMEOUT_MS): Promise<string> {
+  assertNotMixedContent(url, label);
   let res: Response;
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
-    if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-      throw new Error(`${label} timed out.`);
-    }
-    throw new Error(`${label} could not be downloaded (network error or the server blocks browser CORS requests).`);
+    throw explainFetchError(err, url, label);
   }
-  if (!res.ok) throw new Error(`${label} download failed (HTTP ${res.status}).`);
+  if (!res.ok) throw httpStatusProblem(label, res.status);
   if (Number(res.headers.get('content-length') || 0) > MAX_TEXT_BYTES) {
-    throw new Error(`${label} is larger than 80 MB, which is too big to process in the browser.`);
+    throw new NetworkProblem('too_large', `${label} is larger than 80 MB, which is too big to process in the browser.`);
   }
   return res.text();
 }
@@ -61,7 +66,18 @@ export async function resolveSourceSecret(source: MediaSource): Promise<string> 
  * Fills provider credentials into a stored stream URL right before playback.
  * URLs without placeholders are returned unchanged.
  */
+export function streamNeedsResolution(url: string): boolean {
+  return isStalkerPlaceholder(url) || hasXtreamCredentialTokens(url);
+}
+
 export async function resolveStreamUrl(url: string, sourceId: string, sources: MediaSource[]): Promise<string> {
+  if (isStalkerPlaceholder(url)) {
+    const portal = sources.find((s) => s.id === sourceId);
+    if (!portal || portal.type !== 'stalker' || !portal.url || !portal.macAddress) {
+      throw new Error('The source for this stream was removed, so it can no longer be played.');
+    }
+    return resolveStalkerStream({ portalUrl: portal.url, macAddress: portal.macAddress }, cmdFromPlaceholder(url));
+  }
   if (!hasXtreamCredentialTokens(url)) return url;
   const source = sources.find((s) => s.id === sourceId);
   if (!source || source.type !== 'xtream' || !source.username) {
@@ -108,19 +124,16 @@ export async function testSourceConnection(
       return { ok: true, message: 'Local imported file source is active.' };
     }
     try {
+      assertNotMixedContent(source.url, 'This playlist');
       const res = await fetch(source.url, { method: 'GET', signal: AbortSignal.timeout(20_000) });
       // Only the status matters here; do not pull a multi-megabyte playlist just to test it.
       void res.body?.cancel().catch(() => {});
       if (!res.ok) {
-        return { ok: false, message: `Server returned HTTP ${res.status}.` };
+        return { ok: false, message: httpStatusProblem('The server', res.status).message };
       }
       return { ok: true, message: `Endpoint reachable (HTTP ${res.status}).` };
-    } catch {
-      return {
-        ok: false,
-        message:
-          'Unable to fetch URL directly from browser (possible CORS restriction or offline network).',
-      };
+    } catch (err) {
+      return { ok: false, message: explainFetchError(err, source.url, 'This playlist').message };
     }
   }
 

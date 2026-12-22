@@ -84,7 +84,8 @@ async function ensureRegistered(signal?: AbortSignal): Promise<StoredIdentity> {
           identity,
           signal
         );
-        const installId = typeof res?.installId === 'string' ? res.installId : '';
+        const installRes = rec(res);
+        const installId = typeof installRes.installId === 'string' ? installRes.installId : '';
         if (!installId) throw new ProviderApiError('provider_unavailable', 'Install registration failed.');
         identity = await saveInstallId(identity, installId);
       }
@@ -105,7 +106,7 @@ async function rawFetch(
   opts: RequestOptions,
   identity: StoredIdentity | null,
   signal?: AbortSignal
-): Promise<any> {
+): Promise<unknown> {
   const bodyText = opts.body === undefined ? '' : JSON.stringify(opts.body);
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (bodyText) headers['Content-Type'] = 'application/json';
@@ -136,7 +137,7 @@ async function rawFetch(
     throw new ProviderApiError('network');
   }
 
-  let json: any = null;
+  let json: unknown = null;
   try {
     json = await res.json();
   } catch {
@@ -144,7 +145,9 @@ async function rawFetch(
   }
 
   if (!res.ok) {
-    const rawCode = json?.error?.code;
+    const body = rec(json);
+    const errBody = rec(body.error);
+    const rawCode = errBody.code as InvitationErrorCode;
     const code: InvitationErrorCode = KNOWN_ERROR_CODES.has(rawCode)
       ? rawCode
       : res.status === 429
@@ -152,24 +155,29 @@ async function rawFetch(
         : res.status >= 500
           ? 'provider_unavailable'
           : 'invitation_invalid';
-    const retry = Number(res.headers.get('Retry-After') ?? json?.error?.retryAfterSeconds);
+    const retry = Number(res.headers.get('Retry-After') ?? errBody.retryAfterSeconds);
     throw new ProviderApiError(
       code,
       undefined,
       Number.isFinite(retry) ? retry : undefined,
-      typeof json?.error?.reference === 'string' ? sanitizeText(json.error.reference, 64) : undefined
+      typeof errBody.reference === 'string' ? sanitizeText(errBody.reference, 64) : undefined
     );
   }
   return json;
 }
 
-async function request(opts: RequestOptions): Promise<any> {
+async function request(opts: RequestOptions): Promise<unknown> {
   if (!isProviderApiConfigured()) throw new ProviderApiError('not_configured');
   const identity = await ensureRegistered(opts.signal);
   return rawFetch(opts, identity, opts.signal);
 }
 
 // ---------- response validation ----------
+
+/** Narrows untrusted JSON to a record. Anything that is not a plain object becomes an empty one. */
+function rec(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
 
 function httpsUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -181,25 +189,29 @@ function str(value: unknown, max = 300): string {
   return typeof value === 'string' ? sanitizeText(value, max) : '';
 }
 
-export function parseInvitationPreview(raw: any): InvitationPreview {
-  const inv = raw?.invitation;
+export function parseInvitationPreview(raw: unknown): InvitationPreview {
+  const inv = rec(rec(raw).invitation);
   const bad = () => new ProviderApiError('provider_unavailable', 'Unexpected response from server.');
-  if (!inv || typeof inv !== 'object') throw bad();
+  if (Object.keys(inv).length === 0) throw bad();
 
-  const providerName = str(inv.provider?.name, 80);
-  const providerId = str(inv.provider?.id, 80);
+  const provider = rec(inv.provider);
+  const providerName = str(provider.name, 80);
+  const providerId = str(provider.id, 80);
   if (!providerName || !providerId) throw bad();
 
+  const dataSharing = rec(inv.dataSharing);
   const fields: DataSharingField[] = [];
-  const rawFields: unknown[] = Array.isArray(inv.dataSharing?.fields) ? inv.dataSharing.fields : [];
-  for (const f of rawFields as any[]) {
-    if (!KNOWN_FIELDS.has(f?.field)) {
+  const rawFields: unknown[] = Array.isArray(dataSharing.fields) ? dataSharing.fields : [];
+  for (const entry of rawFields) {
+    const f = rec(entry);
+    if (typeof f.field !== 'string' || !KNOWN_FIELDS.has(f.field as DataSharingField['field'])) {
       // A newer backend asked for data this app version cannot supply: refuse rather than guess.
       throw new ProviderApiError('unsupported_request');
     }
+    const field = f.field as DataSharingField['field'];
     fields.push({
-      field: f.field,
-      label: str(f.label, 60) || f.field,
+      field,
+      label: str(f.label, 60) || field,
       description: str(f.description, 200),
       required: Boolean(f.required),
     });
@@ -208,41 +220,42 @@ export function parseInvitationPreview(raw: any): InvitationPreview {
   const expiresAt = Number(inv.expiresAt);
   if (!Number.isFinite(expiresAt)) throw bad();
 
+  const entitlement = rec(inv.entitlement);
   return {
     provider: {
       id: providerId,
       name: providerName,
-      logoUrl: httpsUrl(inv.provider?.logoUrl),
-      websiteUrl: httpsUrl(inv.provider?.websiteUrl),
+      logoUrl: httpsUrl(provider.logoUrl),
+      websiteUrl: httpsUrl(provider.websiteUrl),
     },
     title: str(inv.title, 120) || `Connect to ${providerName}`,
     description: str(inv.description, 600),
     entitlement: {
-      type: str(inv.entitlement?.type, 60),
-      label: str(inv.entitlement?.label, 100) || 'Provider service',
-      summary: str(inv.entitlement?.summary, 300),
-      durationDays: Number.isFinite(Number(inv.entitlement?.durationDays))
-        ? Number(inv.entitlement.durationDays)
-        : undefined,
+      type: str(entitlement.type, 60),
+      label: str(entitlement.label, 100) || 'Provider service',
+      summary: str(entitlement.summary, 300),
+      durationDays: Number.isFinite(Number(entitlement.durationDays)) ? Number(entitlement.durationDays) : undefined,
     },
     expiresAt,
     dataSharing: {
       fields,
-      purpose: str(inv.dataSharing?.purpose, 400),
-      privacyPolicyUrl: httpsUrl(inv.dataSharing?.privacyPolicyUrl),
-      version: str(inv.dataSharing?.version, 40) || '1',
+      purpose: str(dataSharing.purpose, 400),
+      privacyPolicyUrl: httpsUrl(dataSharing.privacyPolicyUrl),
+      version: str(dataSharing.version, 40) || '1',
     },
   };
 }
 
-export function parseConnection(raw: any): ProviderConnection {
+export function parseConnection(input: unknown): ProviderConnection {
   const bad = () => new ProviderApiError('provider_unavailable', 'Unexpected response from server.');
-  if (!raw || typeof raw !== 'object') throw bad();
+  const raw = rec(input);
+  if (Object.keys(raw).length === 0) throw bad();
   const status = raw.status as ConnectionStatus;
   if (!KNOWN_STATUSES.has(status)) throw bad();
   const id = str(raw.id, 80);
   const providerName = str(raw.providerName, 80);
   if (!id || !providerName) throw bad();
+  const entitlement = rec(raw.entitlement);
   return {
     id,
     providerId: str(raw.providerId, 80),
@@ -250,11 +263,11 @@ export function parseConnection(raw: any): ProviderConnection {
     providerLogoUrl: httpsUrl(raw.providerLogoUrl),
     status,
     entitlement: {
-      id: str(raw.entitlement?.id, 80),
-      type: str(raw.entitlement?.type, 60),
-      label: str(raw.entitlement?.label, 100) || 'Provider service',
-      startsAt: Number(raw.entitlement?.startsAt) || Date.now(),
-      expiresAt: Number.isFinite(Number(raw.entitlement?.expiresAt)) ? Number(raw.entitlement.expiresAt) : undefined,
+      id: str(entitlement.id, 80),
+      type: str(entitlement.type, 60),
+      label: str(entitlement.label, 100) || 'Provider service',
+      startsAt: Number(entitlement.startsAt) || Date.now(),
+      expiresAt: Number.isFinite(Number(entitlement.expiresAt)) ? Number(entitlement.expiresAt) : undefined,
     },
     reference: raw.reference ? str(raw.reference, 64) : undefined,
     connectedAt: Number(raw.connectedAt) || Date.now(),
@@ -262,8 +275,9 @@ export function parseConnection(raw: any): ProviderConnection {
   };
 }
 
-export function parseProvisionedSource(raw: any): ProvisionedSource | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
+export function parseProvisionedSource(input: unknown): ProvisionedSource | undefined {
+  const raw = rec(input);
+  if (Object.keys(raw).length === 0) return undefined;
   const name = raw.name ? str(raw.name, 80) : undefined;
   const url = sanitizeUrl(String(raw.url ?? ''));
   if (!url.valid) return undefined;
@@ -285,10 +299,11 @@ export function parseProvisionedSource(raw: any): ProvisionedSource | undefined 
   return undefined;
 }
 
-function parseConnectionWithSource(raw: any): ConnectionWithSource {
+function parseConnectionWithSource(input: unknown): ConnectionWithSource {
+  const raw = rec(input);
   return {
-    connection: parseConnection(raw?.connection ?? raw),
-    source: parseProvisionedSource(raw?.source),
+    connection: parseConnection(raw.connection ?? raw),
+    source: parseProvisionedSource(raw.source),
   };
 }
 
@@ -312,9 +327,10 @@ export async function redeemInvitation(
     idempotencyKey,
     signal,
   });
-  const status = json?.status === 'active' ? 'active' : 'provisioning';
-  const redemptionId = str(json?.redemptionId, 80);
-  const connectionId = str(json?.connectionId, 80);
+  const reply = rec(json);
+  const status = reply.status === 'active' ? 'active' : 'provisioning';
+  const redemptionId = str(reply.redemptionId, 80);
+  const connectionId = str(reply.connectionId, 80);
   if (!redemptionId || !connectionId) {
     throw new ProviderApiError('provider_unavailable', 'Unexpected response from server.');
   }
@@ -332,5 +348,5 @@ export async function disconnectConnection(id: string, signal?: AbortSignal): Pr
 
 export async function requestDataDeletion(signal?: AbortSignal): Promise<{ requestId: string }> {
   const json = await request({ method: 'POST', path: '/v1/installs/me/data-deletion', body: {}, signal });
-  return { requestId: str(json?.requestId, 80) };
+  return { requestId: str(rec(json).requestId, 80) };
 }

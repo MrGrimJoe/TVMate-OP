@@ -23,7 +23,7 @@ describe('parental PIN', () => {
     const a = await hashPin('1234');
     const b = await hashPin('1234');
     expect(a).not.toBe(b);
-    expect(a.startsWith('v2$')).toBe(true);
+    expect(a.startsWith('v3$600000$')).toBe(true);
     expect(await verifyPinHash('1234', a)).toBe(true);
     expect(await verifyPinHash('4321', a)).toBe(false);
   });

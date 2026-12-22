@@ -5,7 +5,12 @@
   # Invitation links carry a secret in the path, so never leak it through Referer.
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
-  Cross-Origin-Opener-Policy: same-origin
+  # same-origin-allow-popups keeps the Google sign-in popup (recording backup) from losing its link to this page.
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  # Scripts only from this origin: no inline script, no eval, no third-party script. Media, images and network
+  # requests stay open because people point the app at their own streams, cameras and providers. Embeds are
+  # limited to the three players the Add link screen knows how to use.
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * data: blob:; connect-src * data: blob:; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; frame-src https://www.youtube-nocookie.com https://player.twitch.tv https://player.vimeo.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 # Hashed build output never changes.
 /assets/*

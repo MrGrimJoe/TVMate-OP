@@ -1,3 +1,4 @@
+import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { redactUrl, sanitizeText, sanitizeUrl } from '../security/cryptoVault';
 import type {
   Channel,
@@ -97,28 +98,19 @@ function normalizeBaseUrl(raw: string): string {
 }
 
 async function fetchJsonWithDiagnostics<T>(url: string, label: string): Promise<T> {
+  assertNotMixedContent(url, label);
+  let res: Response;
   try {
-    const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(45_000) });
-    if (!res.ok) {
-      throw new Error(`${label} failed with HTTP ${res.status}.`);
-    }
-    const text = await res.text();
-    try {
-      return JSON.parse(text) as T;
-    } catch {
-      throw new Error(`${label} returned non-JSON data from ${redactUrl(url)}.`);
-    }
+    res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(45_000) });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Network error';
-    if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
-      throw new Error(`${label} timed out. The provider is slow or unreachable.`);
-    }
-    if (message.includes('Failed to fetch') || message.includes('NetworkError')) {
-      throw new Error(
-        `Unable to reach ${label}. The provider server may block browser CORS requests or reject mixed HTTP/HTTPS connections.`
-      );
-    }
-    throw new Error(message);
+    throw explainFetchError(err, url, label);
+  }
+  if (!res.ok) throw httpStatusProblem(label, res.status);
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new NetworkProblem('not_json', `${label} returned something that is not JSON from ${redactUrl(url)}.`);
   }
 }
 
@@ -309,8 +301,14 @@ export async function fetchXtreamXmltv(config: XtreamConfig): Promise<string> {
   const url = `${base}/xmltv.php?username=${encodeURIComponent(config.username)}&password=${encodeURIComponent(
     config.password
   )}`;
-  const res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(90_000) });
-  if (!res.ok) throw new Error(`Provider guide returned HTTP ${res.status}.`);
+  assertNotMixedContent(url, 'The provider guide');
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(90_000) });
+  } catch (err) {
+    throw explainFetchError(err, url, 'The provider guide');
+  }
+  if (!res.ok) throw httpStatusProblem('The provider guide', res.status);
   const declared = Number(res.headers.get('content-length') || 0);
   if (declared > 80 * 1024 * 1024) {
     throw new Error('The provider guide is larger than 80 MB, which is too big to process in the browser.');

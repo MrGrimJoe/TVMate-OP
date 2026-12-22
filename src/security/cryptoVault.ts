@@ -116,31 +116,51 @@ async function legacyPinHash(pin: string): Promise<string> {
     .join('');
 }
 
-async function pbkdf2Pin(pin: string, salt: Uint8Array): Promise<Uint8Array> {
+/** Iteration count used before 0.2. Existing vaults and PIN hashes keep verifying with it, then upgrade. */
+export const KDF_ITERATIONS_LEGACY = 150_000;
+/** Current OWASP guidance for PBKDF2-HMAC-SHA256. */
+export const KDF_ITERATIONS = 600_000;
+
+async function pbkdf2Pin(pin: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
   const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, [
     'deriveBits',
   ]);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: salt.buffer as ArrayBuffer, iterations: 150000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt.buffer as ArrayBuffer, iterations, hash: 'SHA-256' },
     baseKey,
     256
   );
   return new Uint8Array(bits);
 }
 
-/** Hashes a parental PIN with a random per-install salt (PBKDF2). Format: v2$<salt>$<hash>. */
+/** Hashes a parental PIN with a random per-install salt (PBKDF2). Format: v3$<iterations>$<salt>$<hash>. */
 export async function hashPin(pin: string): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  const hash = await pbkdf2Pin(pin, salt);
-  return `v2$${toBase64(salt)}$${toBase64(hash)}`;
+  const hash = await pbkdf2Pin(pin, salt, KDF_ITERATIONS);
+  return `v3$${KDF_ITERATIONS}$${toBase64(salt)}$${toBase64(hash)}`;
+}
+
+/** True when a stored PIN hash was made with an older format or a lower iteration count. */
+export function pinHashNeedsUpgrade(stored: string): boolean {
+  if (!stored.startsWith('v3$')) return true;
+  const iterations = Number(stored.split('$')[1]);
+  return !Number.isFinite(iterations) || iterations < KDF_ITERATIONS;
 }
 
 /** Verifies a PIN against a stored hash. Understands the older unsalted format too. */
 export async function verifyPinHash(pin: string, stored: string): Promise<boolean> {
+  if (stored.startsWith('v3$')) {
+    const [, iterText, saltB64, hashB64] = stored.split('$');
+    const iterations = Number(iterText);
+    // Refuse absurd values so a tampered record cannot freeze the tab.
+    if (!saltB64 || !hashB64 || !Number.isInteger(iterations) || iterations < 1000 || iterations > 5_000_000) return false;
+    const candidate = toBase64(await pbkdf2Pin(pin, fromBase64(saltB64), iterations));
+    return candidate === hashB64;
+  }
   if (stored.startsWith('v2$')) {
     const [, saltB64, hashB64] = stored.split('$');
     if (!saltB64 || !hashB64) return false;
-    const candidate = toBase64(await pbkdf2Pin(pin, fromBase64(saltB64)));
+    const candidate = toBase64(await pbkdf2Pin(pin, fromBase64(saltB64), KDF_ITERATIONS_LEGACY));
     return candidate === hashB64;
   }
   return (await legacyPinHash(pin)) === stored;
@@ -152,6 +172,8 @@ export interface EncryptedVaultRecord {
   ivB64: string;
   cipherB64: string;
   updatedAt: number;
+  /** PBKDF2 iterations used for this record's key. Missing on records written before 0.2 (150,000). */
+  iterations?: number;
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -174,6 +196,7 @@ function fromBase64(b64: string): Uint8Array {
 export class CredentialVault {
   private unlockedKey: CryptoKey | null = null;
   private activeSalt: Uint8Array | null = null;
+  private activeIterations = KDF_ITERATIONS;
   private sessionSecrets = new Map<string, string>();
 
   isWebCryptoAvailable(): boolean {
@@ -187,6 +210,7 @@ export class CredentialVault {
   lock(): void {
     this.unlockedKey = null;
     this.activeSalt = null;
+    this.activeIterations = KDF_ITERATIONS;
     this.sessionSecrets.clear();
   }
 
@@ -202,7 +226,11 @@ export class CredentialVault {
     this.sessionSecrets.delete(secretId);
   }
 
-  async deriveKey(passphrase: string, existingSaltB64?: string): Promise<{ key: CryptoKey; saltB64: string }> {
+  async deriveKey(
+    passphrase: string,
+    existingSaltB64?: string,
+    iterations: number = KDF_ITERATIONS
+  ): Promise<{ key: CryptoKey; saltB64: string; iterations: number }> {
     const encoder = new TextEncoder();
     const saltBytes = existingSaltB64
       ? fromBase64(existingSaltB64)
@@ -220,7 +248,7 @@ export class CredentialVault {
       {
         name: 'PBKDF2',
         salt: saltBytes.buffer as ArrayBuffer,
-        iterations: 150000,
+        iterations,
         hash: 'SHA-256',
       },
       baseKey,
@@ -230,7 +258,7 @@ export class CredentialVault {
     );
 
     // The key is NOT activated here: a wrong passphrase must never leave the vault "unlocked".
-    return { key: aesKey, saltB64: toBase64(saltBytes) };
+    return { key: aesKey, saltB64: toBase64(saltBytes), iterations };
   }
 
   private async decryptWith(key: CryptoKey, record: EncryptedVaultRecord): Promise<string> {
@@ -255,20 +283,27 @@ export class CredentialVault {
         const fresh = await this.deriveKey(passphrase);
         this.unlockedKey = fresh.key;
         this.activeSalt = fromBase64(fresh.saltB64);
+        this.activeIterations = fresh.iterations;
         return true;
       }
 
       const first = records[0];
-      const derived = await this.deriveKey(passphrase, first.saltB64);
+      const firstIterations = first.iterations ?? KDF_ITERATIONS_LEGACY;
+      const derived = await this.deriveKey(passphrase, first.saltB64, firstIterations);
       const firstPlain = await this.decryptWith(derived.key, first); // throws on wrong passphrase
 
       this.unlockedKey = derived.key;
       this.activeSalt = fromBase64(first.saltB64);
+      this.activeIterations = firstIterations;
       this.sessionSecrets.set(first.id, firstPlain);
 
       for (const rec of records.slice(1)) {
         try {
-          const key = rec.saltB64 === first.saltB64 ? derived.key : (await this.deriveKey(passphrase, rec.saltB64)).key;
+          const recIterations = rec.iterations ?? KDF_ITERATIONS_LEGACY;
+          const key =
+            rec.saltB64 === first.saltB64 && recIterations === firstIterations
+              ? derived.key
+              : (await this.deriveKey(passphrase, rec.saltB64, recIterations)).key;
           this.sessionSecrets.set(rec.id, await this.decryptWith(key, rec));
         } catch {
           // One damaged record must not lock the user out of the rest.
@@ -295,6 +330,7 @@ export class CredentialVault {
       saltBytes = fromBase64(derived.saltB64);
       this.unlockedKey = key;
       this.activeSalt = saltBytes;
+      this.activeIterations = derived.iterations;
     }
 
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -309,7 +345,40 @@ export class CredentialVault {
       ivB64: toBase64(iv),
       cipherB64: toBase64(new Uint8Array(cipherBuf)),
       updatedAt: Date.now(),
+      iterations: this.activeIterations,
     };
+  }
+
+  /**
+   * Re-encrypts every stored secret with the current iteration count. Call right after a successful unlock.
+   * Returns the new records to persist, or an empty list when nothing needs to change or when any record could
+   * not be read (re-keying would lose it, so the vault is left exactly as it was).
+   */
+  async upgradeRecords(passphrase: string, records: EncryptedVaultRecord[]): Promise<EncryptedVaultRecord[]> {
+    if (!this.unlockedKey || records.length === 0) return [];
+    if (records.every((r) => (r.iterations ?? KDF_ITERATIONS_LEGACY) >= KDF_ITERATIONS)) return [];
+    if (!records.every((r) => this.sessionSecrets.has(r.id))) return [];
+
+    const fresh = await this.deriveKey(passphrase);
+    const salt = fromBase64(fresh.saltB64);
+    const upgraded: EncryptedVaultRecord[] = [];
+    for (const rec of records) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const plain = new TextEncoder().encode(this.sessionSecrets.get(rec.id)!);
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, fresh.key, plain);
+      upgraded.push({
+        id: rec.id,
+        saltB64: fresh.saltB64,
+        ivB64: toBase64(iv),
+        cipherB64: toBase64(new Uint8Array(cipher)),
+        updatedAt: Date.now(),
+        iterations: fresh.iterations,
+      });
+    }
+    this.unlockedKey = fresh.key;
+    this.activeSalt = salt;
+    this.activeIterations = fresh.iterations;
+    return upgraded;
   }
 
   async decryptSecret(record: EncryptedVaultRecord, passphrase?: string): Promise<string> {
@@ -318,7 +387,7 @@ export class CredentialVault {
       if (!passphrase) {
         throw new Error('Vault is locked. Enter your passphrase to unlock stored credentials.');
       }
-      const derived = await this.deriveKey(passphrase, record.saltB64);
+      const derived = await this.deriveKey(passphrase, record.saltB64, record.iterations ?? KDF_ITERATIONS_LEGACY);
       key = derived.key;
     }
 
