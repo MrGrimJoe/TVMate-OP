@@ -5,6 +5,7 @@ import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { AppProvider, useApp } from './context/AppContext';
 import { firstUrlIn, setLinkDraft } from './nav/drafts';
 import { ProviderProvider, useProvider } from './provider/ProviderContext';
+import { ThemeManager } from './components/layout/ThemeManager';
 import { RecordingProvider } from './recording/RecordingContext';
 
 // Everything except the home screen loads on demand so first paint only pays for what it shows.
@@ -123,6 +124,7 @@ export default function App() {
     <AppProvider>
       <ProviderProvider>
         <RecordingProvider>
+          <ThemeManager />
           <MainRouter />
         </RecordingProvider>
       </ProviderProvider>

@@ -350,6 +350,7 @@ export const PlayerOverlay: React.FC = () => {
       ref={containerRef}
       onMouseMove={bumpHud}
       onTouchStart={bumpHud}
+      data-force-dark="true"
       className="safe-overlay fixed inset-0 z-50 flex flex-col bg-black text-label select-none"
     >
       {/* Hidden external subtitle file picker */}

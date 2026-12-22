@@ -274,8 +274,12 @@ export interface PlaybackTarget {
   isSample?: boolean;
 }
 
+export type ThemeSetting = 'dark' | 'light' | 'system';
+
 export interface AppSettings {
   activeProfileId: string;
+  /** Appearance. Dark unless the person changes it. */
+  theme?: ThemeSetting;
   activeSourceFilterId: string;
   parentalPinHash?: string;
   lockedGroups: string[];

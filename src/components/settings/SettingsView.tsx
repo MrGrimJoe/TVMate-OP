@@ -69,6 +69,29 @@ export const SettingsView: React.FC = () => {
         </p>
       </div>
 
+      {/* Appearance */}
+      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-3" aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading" className="text-sm font-semibold text-label">Appearance</h2>
+        <div role="radiogroup" aria-label="Appearance" className="inline-flex rounded-md border border-white/10 bg-canvas p-0.5">
+          {([['dark', 'Dark'], ['light', 'Light'], ['system', 'Match device']] as const).map(([value, label]) => {
+            const on = (settings.theme ?? 'dark') === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => void updateSettings({ theme: value })}
+                className={`min-h-[36px] rounded px-3.5 text-sm font-medium transition-colors ${on ? 'bg-elevated text-label' : 'text-label-2 hover:text-label'}`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs text-label-2">Video players stay dark in every appearance.</p>
+      </section>
+
       {/* Profiles */}
       <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
         <div className="flex items-center gap-2">
