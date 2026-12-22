@@ -11,6 +11,8 @@ import {
   KEY_SYSTEM_IDS,
   selectDrmConfig,
 } from './drm';
+import { hlsTwinOfTs, startMpegts, type MpegtsHandle } from './engines/mpegts';
+import { isWebRtcSupported, startWhep } from './engines/webrtc';
 import { findActiveCueText, parseSubtitleContent, type SubtitleCue } from './subtitleParser';
 
 export type EnginePlaybackStatus =
@@ -40,7 +42,17 @@ export interface TrackOption {
 }
 
 export interface EngineStats {
-  engineName: 'HLS.js' | 'Native HLS' | 'dash.js' | 'HTML5 Media' | 'WebRTC' | 'MJPEG' | 'None';
+  engineName:
+    | 'HLS.js'
+    | 'Native HLS'
+    | 'dash.js'
+    | 'HTML5 Media'
+    | 'WebRTC'
+    | 'MJPEG'
+    | 'Snapshot'
+    | 'MPEG-TS'
+    | 'Embed'
+    | 'None';
   resolution?: string;
   bitrateKbps?: number;
   droppedFrames?: number;
@@ -81,6 +93,8 @@ export class PlaybackEngine {
   private hls: Hls | null = null;
   private dashPlayer: DashJs.MediaPlayerClass | null = null;
   private rtcPeer: RTCPeerConnection | null = null;
+  private mpegtsHandle: MpegtsHandle | null = null;
+  private triedHlsTwin = false;
   private listeners = new Set<SnapshotListener>();
   private currentTarget: PlaybackTarget | null = null;
   private externalSubtitles = new Map<string, SubtitleCue[]>();
@@ -267,6 +281,10 @@ export class PlaybackEngine {
       }
       this.dashPlayer = null;
     }
+    if (this.mpegtsHandle) {
+      this.mpegtsHandle.destroy();
+      this.mpegtsHandle = null;
+    }
     if (this.rtcPeer) {
       try {
         this.rtcPeer.close();
@@ -294,6 +312,7 @@ export class PlaybackEngine {
     this.currentTarget = target;
     this.activeDrmLabel = undefined;
     this.hlsMediaRecoveries = 0;
+    if (!opts?.isReconnect) this.triedHlsTwin = false;
 
     if (target.preflightError) {
       this.emit({ status: 'failed', errorMessage: target.preflightError, stats: { engineName: 'None' } });
@@ -315,7 +334,7 @@ export class PlaybackEngine {
         ? target.formatHint
         : classification.expectedFormat;
 
-    if (format === 'rtsp' || format === 'rtp' || format === 'udp') {
+    if (format === 'rtsp' || format === 'rtp' || format === 'udp' || format === 'rtmp' || format === 'srt') {
       if (target.gatewayUrl) {
         // User supplied an explicit gateway URL (e.g. HLS/WebRTC bridge)
         const bridged: PlaybackTarget = {
@@ -335,7 +354,13 @@ export class PlaybackEngine {
       return;
     }
 
-    if (format === 'm3u_playlist' || format === 'xmltv') {
+    if (
+      format === 'm3u_playlist' ||
+      format === 'pls_playlist' ||
+      format === 'xspf_playlist' ||
+      format === 'asx_playlist' ||
+      format === 'xmltv'
+    ) {
       this.emit({
         status: 'unsupported',
         errorMessage:
@@ -345,7 +370,7 @@ export class PlaybackEngine {
       return;
     }
 
-    const isAudioOnly = format === 'mp3' || format === 'aac' || format === 'wav';
+    const isAudioOnly = format === 'mp3' || format === 'aac' || format === 'wav' || format === 'opus' || format === 'flac';
 
     this.emit({
       status: 'loading',
@@ -414,12 +439,14 @@ export class PlaybackEngine {
       this.activeDrmLabel = DRM_LABELS[drm.system];
     }
 
-    if (format === 'mjpeg') {
+    // Rendered by the player surface (an <img> or an <iframe>), not by a <video> element.
+    if (format === 'mjpeg' || format === 'snapshot' || format === 'embed') {
+      const name = format === 'mjpeg' ? 'MJPEG' : format === 'snapshot' ? 'Snapshot' : 'Embed';
       this.emit({
         status: 'playing',
-        isLive: true,
+        isLive: format !== 'embed' ? true : target.isLive,
         seekable: false,
-        stats: { engineName: 'MJPEG', formatLabel: 'MJPEG' },
+        stats: { engineName: name, formatLabel: name.toUpperCase() },
       });
       return;
     }
@@ -429,6 +456,11 @@ export class PlaybackEngine {
 
     if (format === 'webrtc') {
       await this.loadWebRtc(target.streamUrl, video);
+      return;
+    }
+
+    if (format === 'mpegts' || format === 'flv') {
+      await this.loadMpegts(target, format, video, token);
       return;
     }
 
@@ -739,54 +771,58 @@ export class PlaybackEngine {
     }
   }
 
-  private async loadWebRtc(url: string, video: HTMLVideoElement): Promise<void> {
-    if (typeof RTCPeerConnection === 'undefined') {
-      this.emit({
-        status: 'unsupported',
-        errorMessage: 'WebRTC is not supported in this browser.',
+  private async loadMpegts(
+    target: PlaybackTarget,
+    type: 'mpegts' | 'flv',
+    video: HTMLVideoElement,
+    token: number
+  ): Promise<void> {
+    this.emit({ stats: { engineName: 'MPEG-TS', formatLabel: type === 'flv' ? 'FLV' : 'MPEG-TS' } });
+    try {
+      const handle = await startMpegts({
+        url: target.streamUrl,
+        type,
+        isLive: target.isLive,
+        video,
+        onError: (reason) => {
+          if (token !== this.loadToken) return;
+          // Many providers also serve the same channel as HLS; try that once before giving up.
+          const twin = !this.triedHlsTwin ? hlsTwinOfTs(target.streamUrl) : null;
+          if (twin) {
+            this.triedHlsTwin = true;
+            void this.load({ ...target, streamUrl: twin, formatHint: 'hls' }, { isReconnect: true });
+            return;
+          }
+          this.handlePlaybackFailure(`The stream stopped: ${reason}`);
+        },
       });
+      if (token !== this.loadToken || this.destroyed) {
+        handle.destroy();
+        return;
+      }
+      this.mpegtsHandle = handle;
+    } catch (err) {
+      if (token !== this.loadToken) return;
+      this.handlePlaybackFailure(err instanceof Error ? err.message : 'Could not start the MPEG-TS stream.');
+    }
+  }
+
+  private async loadWebRtc(url: string, video: HTMLVideoElement): Promise<void> {
+    if (!isWebRtcSupported()) {
+      this.emit({ status: 'unsupported', errorMessage: 'WebRTC is not supported in this browser.' });
       return;
     }
-
+    this.emit({ stats: { engineName: 'WebRTC', formatLabel: 'WebRTC / WHEP' } });
     try {
-      this.emit({ stats: { engineName: 'WebRTC', formatLabel: 'WebRTC / WHEP' } });
-      const pc = new RTCPeerConnection({
-        iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+      this.rtcPeer = await startWhep(url, {
+        onStream: (stream) => {
+          video.srcObject = stream;
+          video.play().catch(() => this.emit({ status: 'paused' }));
+        },
       });
-      this.rtcPeer = pc;
-      pc.addTransceiver('video', { direction: 'recvonly' });
-      pc.addTransceiver('audio', { direction: 'recvonly' });
-
-      pc.ontrack = (event) => {
-        if (event.streams[0]) {
-          video.srcObject = event.streams[0];
-          video.play().catch(() => {
-            this.emit({ status: 'paused' });
-          });
-        }
-      };
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-
-      const endpoint = url.replace(/^webrtc:/i, 'https:');
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/sdp' },
-        body: offer.sdp,
-      });
-
-      if (!res.ok) {
-        throw new Error(`WebRTC signaling endpoint returned HTTP ${res.status}.`);
-      }
-
-      const answerSdp = await res.text();
-      await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
     } catch (err) {
       this.handlePlaybackFailure(
-        err instanceof Error
-          ? err.message
-          : 'WebRTC connection failed. Verify WHEP signaling endpoint and CORS.'
+        err instanceof Error ? err.message : 'WebRTC connection failed. Verify WHEP signaling endpoint and CORS.'
       );
     }
   }

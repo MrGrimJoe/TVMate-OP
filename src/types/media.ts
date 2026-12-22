@@ -30,7 +30,19 @@ export type MediaFormat =
   | 'rtsp'
   | 'rtp'
   | 'udp'
+  | 'rtmp'
+  | 'srt'
+  | 'mpegts'
+  | 'flv'
+  | 'mkv'
+  | 'opus'
+  | 'flac'
+  | 'snapshot'
+  | 'embed'
   | 'm3u_playlist'
+  | 'pls_playlist'
+  | 'xspf_playlist'
+  | 'asx_playlist'
   | 'xmltv'
   | 'unknown';
 
@@ -182,7 +194,7 @@ export interface SeriesItem {
   isSample?: boolean;
 }
 
-export type CameraConnectionType = 'hls' | 'webrtc' | 'mjpeg' | 'rtsp_gateway';
+export type CameraConnectionType = 'hls' | 'webrtc' | 'mjpeg' | 'snapshot' | 'mpegts' | 'rtsp_gateway';
 
 export interface CameraSource {
   id: string;

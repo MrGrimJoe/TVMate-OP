@@ -17,10 +17,23 @@ const EXT_TO_FORMAT: Record<string, MediaFormat> = {
   xml: 'xmltv',
   mjpg: 'mjpeg',
   mjpeg: 'mjpeg',
+  ts: 'mpegts',
+  m2ts: 'mpegts',
+  flv: 'flv',
+  mkv: 'mkv',
+  opus: 'opus',
+  oga: 'opus',
+  flac: 'flac',
+  jpg: 'snapshot',
+  jpeg: 'snapshot',
+  png: 'snapshot',
+  pls: 'pls_playlist',
+  xspf: 'xspf_playlist',
+  asx: 'asx_playlist',
 };
 
 export function detectProtocolNeedsGateway(protocol: string): boolean {
-  return ['rtsp:', 'rtsps:', 'rtp:', 'udp:'].includes(protocol.toLowerCase());
+  return ['rtsp:', 'rtsps:', 'rtp:', 'udp:', 'rtmp:', 'rtmps:', 'srt:'].includes(protocol.toLowerCase());
 }
 
 export function classifyMediaUrl(rawInput: string): UrlClassification {
@@ -101,13 +114,17 @@ export function classifyMediaUrl(rawInput: string): UrlClassification {
         ? 'rtsp'
         : proto === 'rtp:'
         ? 'rtp'
+        : proto === 'rtmp:' || proto === 'rtmps:'
+        ? 'rtmp'
+        : proto === 'srt:'
+        ? 'srt'
         : 'udp';
 
     return {
       rawUrl: rawInput,
       sanitizedUrl: sanitized.url,
       isValid: true,
-      likelySourceType: 'camera',
+      likelySourceType: format === 'rtsp' ? 'camera' : 'direct',
       expectedFormat: format,
       requiresAuth: hasUrlCreds,
       browserCompatible: false,
@@ -277,7 +294,7 @@ export function classifyMediaUrl(rawInput: string): UrlClassification {
   // Known container/audio/DASH extensions
   if (ext && EXT_TO_FORMAT[ext]) {
     const fmt = EXT_TO_FORMAT[ext];
-    const isAudio = fmt === 'mp3' || fmt === 'aac' || fmt === 'wav';
+    const isAudio = fmt === 'mp3' || fmt === 'aac' || fmt === 'wav' || fmt === 'opus' || fmt === 'flac';
     const isDash = fmt === 'dash';
     return {
       rawUrl: rawInput,
@@ -332,7 +349,19 @@ export function getFormatLabel(format: MediaFormat): string {
     rtsp: 'RTSP (Gateway)',
     rtp: 'RTP (Gateway)',
     udp: 'UDP (Gateway)',
+    rtmp: 'RTMP (Gateway)',
+    srt: 'SRT (Gateway)',
+    mpegts: 'MPEG-TS (.ts)',
+    flv: 'FLV video',
+    mkv: 'Matroska (.mkv)',
+    opus: 'Opus / Ogg audio',
+    flac: 'FLAC audio',
+    snapshot: 'Snapshot camera',
+    embed: 'Embedded player',
     m3u_playlist: 'M3U Playlist',
+    pls_playlist: 'PLS Playlist',
+    xspf_playlist: 'XSPF Playlist',
+    asx_playlist: 'ASX Playlist',
     xmltv: 'XMLTV EPG',
     unknown: 'Auto / Unclassified',
   };

@@ -13,7 +13,7 @@ import type {
 } from '../types/media';
 
 const DB_NAME = 'tvmate_op_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 export type StoreName =
   | 'sources'
@@ -26,7 +26,15 @@ export type StoreName =
   | 'history'
   | 'profiles'
   | 'settings'
-  | 'vault_secrets';
+  | 'vault_secrets'
+  | 'rec_sessions'
+  | 'rec_segments'
+  | 'rec_blobs'
+  | 'rec_log';
+
+/** Stores that hold recordings. Kept separate from the app catalog so a reset can treat them on their own. */
+export const RECORDING_STORES = ['rec_sessions', 'rec_segments', 'rec_blobs', 'rec_log'] as const;
+export type RecordingStoreName = (typeof RECORDING_STORES)[number];
 
 interface SettingsRecord {
   id: 'app_settings';
@@ -70,6 +78,17 @@ class LocalDatabase {
         createStore('profiles', 'id', false);
         createStore('settings', 'id', false);
         createStore('vault_secrets', 'id', false);
+
+        // Version 2: recordings and their upload log.
+        const createIndexed = (name: StoreName, indexes: Array<[string, string]>) => {
+          if (db.objectStoreNames.contains(name)) return;
+          const store = db.createObjectStore(name, { keyPath: 'id' });
+          for (const [indexName, keyPath] of indexes) store.createIndex(indexName, keyPath, { unique: false });
+        };
+        createIndexed('rec_sessions', [['startedAt', 'startedAt']]);
+        createIndexed('rec_segments', [['sessionId', 'sessionId'], ['status', 'status']]);
+        createIndexed('rec_blobs', []);
+        createIndexed('rec_log', [['sessionId', 'sessionId'], ['at', 'at']]);
       };
 
       req.onsuccess = () => {
@@ -90,6 +109,43 @@ class LocalDatabase {
     });
 
     return this.dbPromise;
+  }
+
+  // ---- Generic record access, used by the recording store ----
+  getAllFrom<T>(storeName: StoreName): Promise<T[]> {
+    return this.getAll<T>(storeName);
+  }
+  putInto<T>(storeName: StoreName, item: T): Promise<void> {
+    return this.putOne(storeName, item);
+  }
+  deleteFrom(storeName: StoreName, id: string): Promise<void> {
+    return this.deleteOne(storeName, id);
+  }
+  async getFrom<T>(storeName: StoreName, id: string): Promise<T | undefined> {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(storeName, 'readonly').objectStore(storeName).get(id);
+      req.onsuccess = () => resolve(req.result as T | undefined);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async getAllByIndex<T>(storeName: StoreName, indexName: string, key: IDBValidKey): Promise<T[]> {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction(storeName, 'readonly').objectStore(storeName).index(indexName).getAll(IDBKeyRange.only(key));
+      req.onsuccess = () => resolve((req.result as T[]) || []);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async clearStores(names: readonly StoreName[]): Promise<void> {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction([...names], 'readwrite');
+      for (const n of names) tx.objectStore(n).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted.'));
+    });
   }
 
   private async getAll<T>(storeName: StoreName): Promise<T[]> {
@@ -312,6 +368,7 @@ class LocalDatabase {
       'profiles',
       'settings',
       'vault_secrets',
+      ...RECORDING_STORES,
     ];
     return new Promise((resolve, reject) => {
       const tx = db.transaction(stores, 'readwrite');
