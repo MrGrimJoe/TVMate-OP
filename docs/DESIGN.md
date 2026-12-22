@@ -6,9 +6,15 @@ already exist: a bottom tab bar on narrow screens, a sidebar on wide screens, sh
 
 ## Appearance
 
-Dark only, by design: this is a video app and content (artwork, the player) carries the colour. Setting
-`color-scheme: dark` makes native controls and scrollbars match. A light appearance is **not** included: the
-interface uses roughly 200 white-alpha overlay classes that each need a considered light equivalent.
+Dark by default, because this is a video app and content (artwork, the player) carries the colour. **Light** and
+**Match device** are available in Settings. Setting `color-scheme` makes native controls and scrollbars match, and
+`public/theme-init.js` applies the saved choice before first paint so there is no flash.
+
+The light palette is `html[data-theme='light']` overriding the same tokens. The roughly 200 white-alpha utility
+classes (`bg-white/10`, `border-white/[0.07]`, …) are not tokens, so `scripts/gen-light-theme.mjs` reads the source
+and writes `src/theme-light.css` with a considered dark-on-light equivalent for each, plus readable versions of the
+pale status colours (`text-red-300` and so on). A test regenerates it and fails if it is out of date or if a class
+has no light counterpart. The player is marked `data-force-dark` and stays dark in both appearances.
 
 ## Tokens (`src/index.css`, `@theme`)
 
@@ -31,7 +37,20 @@ Use the semantic class, never a hex value.
 | `label-3` on | 6.20 | 5.82 | 5.43 | 4.95 |
 | `accent-text` on | 7.15 | 6.71 | 6.27 | 5.71 |
 
-White on `accent` is 5.17:1. Before this change `#657083` text was 3.1 to 3.9:1 and white on `#3b82f6` was 3.68:1.
+White on `accent` is 5.17:1.
+
+### Light palette (`html[data-theme='light']`)
+
+`canvas #f5f6f8`, `surface #ffffff`, `elevated #f0f2f5`, `hover #e6e9ee`; `label #14171c`, `label-2 #4a5363`, `label-3 #5c6677`, `accent-text #1d4ed8`.
+
+| Pair | canvas | surface | elevated | hover |
+| --- | --- | --- | --- | --- |
+| `label` on | 16.61 | 17.96 | 16.02 | 14.76 |
+| `label-2` on | 7.17 | 7.75 | 6.91 | 6.37 |
+| `label-3` on | 5.36 | 5.80 | 5.17 | 4.76 |
+| `accent-text` on | 6.20 | 6.70 | 5.98 | 5.51 |
+
+Status text on white: red 6.47, amber 5.02, green 5.48. A test asserts every pair stays at 4.5:1 or better. Before this change `#657083` text was 3.1 to 3.9:1 and white on `#3b82f6` was 3.68:1.
 
 ## Rules
 

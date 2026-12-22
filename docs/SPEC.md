@@ -373,6 +373,8 @@ Do not mix data between providers.
 
 # 9. UNIVERSAL LINK HANDLING
 
+> **Status (0.2):** implemented as the Add link screen and `src/links/`. See [`LINKS.md`](LINKS.md) for what is recognised, what needs a gateway, and the limits. Camera management (section 11) gains a Camera setup screen, snapshot and MPEG-TS cameras, recording and Google Drive backup ([`RECORDING.md`](RECORDING.md)).
+
 TVmate OP must be more flexible than a conventional IPTV player.
 
 Create a universal Add Link / Open Media interface.

@@ -66,3 +66,8 @@ Bubblewrap asks for the JDK and SDK paths on first run and offers to install the
 - Installable manifest with 192/512 and maskable icons, `display: standalone`, shortcuts: done in `vite.config.ts`.
 - Offline app shell via Workbox, precache about 0.56 MB, HLS/DASH engines and images fetched on demand.
 - Add real screenshots and a feature graphic for the Play listing yourself; they are not generated here.
+
+
+## Share target
+
+The web manifest registers TVmate as a share target (`GET /share?url=&text=&title=`). On Android, with the PWA or the Trusted Web Activity installed, sharing a link from any app offers TVmate; it opens **Add link** with the address filled in. The `/share` path must be inside the TWA's verified origin (it is, being on the same site).

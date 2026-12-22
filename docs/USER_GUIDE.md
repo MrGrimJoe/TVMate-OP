@@ -1,0 +1,89 @@
+# TVmate OP user guide
+
+## Open or add anything from one place
+
+Press **Add link** (top right) and paste an address. Before anything happens TVmate shows what it is, how it will
+open, what it needs, and whether it can be recorded.
+
+- **A stream or a file**: press **Play**.
+- **A camera app or IP camera**: press **Save as camera** to keep it in your Cameras grid, or **Just watch it once**.
+- **A playlist (M3U, PLS, XSPF, ASX) or a guide (XMLTV)**: press **Import**; it becomes a source.
+- **A YouTube, Twitch or Vimeo link**: plays in that site's own player (it cannot be recorded).
+- **A provider address (Xtream or Stalker)**: **Continue to Sources** opens the form with what could be read from the
+  address filled in. Enter your username and password there.
+- **Not sure it will work?** Press **Check connection**. It tells you whether the server is down, whether it blocks
+  browsers (CORS), whether the address is blocked as `http://` on a secure page, and if the `https://` twin answers.
+
+Shortcuts: **Paste** reads the clipboard, **Scan** reads a QR code with the camera, and on Android you can share a
+link to TVmate from any app's share menu (install TVmate first).
+
+If TVmate cannot tell what a link is, open *Not right? Choose the format yourself*. If a link is on `http://`, an
+`https://` address, or a gateway, is needed (the screen says which).
+
+## Add a camera
+
+**Cameras → Add Camera** (or *Save as camera* from Add link). The page has three parts: the address, the details,
+and an optional check.
+
+1. Paste the address. Known apps and brands are recognised and the connection type is filled in. The *Camera guides*
+   column beside the form shows the usual address and where to find it for each brand.
+2. Give it a name. Add a username and password if the camera wants them and they are not in the address.
+3. Press **Show preview** for MJPEG and snapshot cameras to see the picture, and **Check connection** for the rest.
+4. **Save camera**. In the grid, press the power button to connect it.
+
+RTSP cameras (Reolink, Tapo, Hikvision, Dahua, Foscam, UniFi) cannot play in a browser. Run a gateway such as go2rtc
+or MediaMTX and paste the HLS or WebRTC address it gives you as the **gateway address**. Ring, Nest, Arlo, Blink and
+Wyze links are cloud pages, not streams; see [LINKS.md](LINKS.md) for what to do instead.
+
+## Record a camera or stream
+
+While a feed is playing, press **Record** (in the player's top bar, or in a camera card). Choose:
+
+- **Back up to Google Drive**: each piece is uploaded in batches (needs Drive connected, see below).
+- **Save on this device**: pieces stay here until you download or delete them.
+
+The button turns into a red timer; press it to stop. Recording works while TVmate stays open and the screen is on.
+It cannot record protected (DRM) video or embedded YouTube/Twitch/Vimeo players. Safari and iPhone cannot record a
+playing video; Chrome, Edge and Firefox can.
+
+### Connect Google Drive once
+
+**Recordings → Backup**: paste your own OAuth client ID and press **Connect Google Drive** (the page lists the exact
+steps and the two addresses to copy; more detail in [RECORDING.md](RECORDING.md)). TVmate only sees files it creates.
+Access lasts about an hour; when it ends, **Reconnect Drive** is one click and nothing recorded is lost.
+
+### The Recordings screen
+
+| Tab | What it shows |
+| --- | --- |
+| Recordings | Every recording with length, size and Drive progress. Open one to see its pieces; **Save** downloads a piece; the bin removes it from TVmate (files already in Drive stay). |
+| Uploads | What the queue is doing and why ("Waiting for the next batch: 3 of 5, goes in 2:14"), what is waiting or failed, space used on this device, **Upload now**, **Retry**, **Reconnect Drive**. |
+| Activity | The log, with filters and **Export CSV / JSON**. |
+| Backup | Drive connection, piece length, quality, batch size and wait, Drive folder name, device space limit, keep local copies. |
+
+## Live TV, Movies and Series with very large lists
+
+Lists are windowed, so a provider with tens of thousands of channels or titles opens as quickly as a small one.
+Channels are ordered by channel number and titles alphabetically with numbers in natural order.
+
+## Catch-up
+
+For Xtream providers that keep an archive, a channel with archive support shows a **Catch-up** list under the
+programme guide. **Watch** replays a finished programme from the start. Times are sent in your device's time zone; a
+provider that expects its own server time will be off by the difference.
+
+## Appearance
+
+**Settings → Appearance**: Dark (default), Light, or Match device. Video players stay dark in every appearance.
+
+## When something does not work
+
+| You see | It means | Do this |
+| --- | --- | --- |
+| "…uses http://, and browsers block that from a secure page" | The address is plain HTTP and TVmate is on HTTPS | Use the provider's `https://` address, or an HTTPS gateway. A camera on `localhost` is exempt. |
+| "…does not allow requests from a browser (CORS)" | The server is up but forbids web pages | Put a gateway in front that adds CORS headers (go2rtc, nginx). |
+| "This camera does not allow its picture to be recorded" | MJPEG or snapshot camera without CORS | Same: a gateway such as go2rtc adds the headers. Viewing still works. |
+| "Browsers cannot play RTSP" | RTSP, RTMP, SRT, UDP | Use a gateway that republishes HLS or WebRTC. |
+| "Waiting for Google Drive access" | The hour is up, or Drive was never connected | **Reconnect Drive**. Pieces are safe on the device. |
+| "Google Drive is full" | Drive has no space | Free space, then **Retry now**. |
+| Stalker portal refuses | Needs a Cookie header browsers cannot send | See [STALKER.md](STALKER.md). |

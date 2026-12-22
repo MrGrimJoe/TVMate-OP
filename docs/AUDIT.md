@@ -71,13 +71,35 @@ generates (placeholders were unstyled); no safe-area handling despite `viewport-
 notch on iPhone); `100vh` layout hidden behind mobile browser toolbars; icon buttons below 44 px on touch;
 only one dialog with dialog semantics.
 
-## Known gaps (not changed)
+## 0.2 changes
 
-- **Catch-up / timeshift**: the provider's catch-up URL template is stored but no screen uses it yet.
-- **Light appearance**: not included, see [`DESIGN.md`](DESIGN.md).
-- **Large catalogs**: all channels are loaded into memory at start. Fine for typical lists; a 50,000-channel
-  provider will be slow and needs virtualised, paged loading.
-- **Xtream live `.ts` output** cannot play in a browser; use the HLS output option.
-- **Not verified in a real browser**: this environment has no browser. Logic is covered by the type check,
-  the build, the tests, and contrast maths; a manual pass on a real device (especially iPhone safe areas and
-  a real Widevine stream) is still needed.
+| Found | Change |
+| --- | --- |
+| Lists rendered every item (Live TV grew without bound as you scrolled; Movies and Series rendered all) | Windowed list and grid. 50,000 channels: 20 rows and about 1,000 page elements, 1.2 s to ready. |
+| Channels appeared in database key order (`10, 100, 1000, 101…`) | Sorted by number, titles in natural order, once on load. |
+| No Content-Security-Policy | CSP added; a test fails on any inline script. The whole recording flow was run under it. |
+| `http://` providers failed with a generic "failed to fetch" | Detected before the request, with the HTTPS twin offered and a step-by-step connection check. |
+| Stalker used `cmd` addresses directly, ignored the MAC, dropped genre lists | Real handshake / profile / genres / channels / `create_link` flow; placeholders resolved at play time; the Cookie limit stated. |
+| Six `any` casts parsing backend JSON | Typed accessors; strict TypeScript on. |
+| PBKDF2 at 150,000 iterations | 600,000, versioned, upgraded automatically; vault re-key refuses to run if any record is unreadable. |
+| CI only ran inside the deploy workflow | `ci.yml` on pull requests and branches, plus a dependency audit job. |
+| 4 moderate advisories (`minimatch` via `glob` via `workbox-build`) | Pinned patched versions; 0 advisories (npm and bun audit). |
+| `PlaybackEngine` 1,035 lines | 786, with HLS, DASH, MPEG-TS and WebRTC in `src/player/engines/` behind a small host interface. |
+| Parental PIN and vault logic inside `AppContext` | `src/context/security.ts`. |
+| Untested: adapters, links, engine reconnect and stale-load guards, IndexedDB | 207 unit tests in 16 files, mutation-checked, plus an end-to-end run. |
+| Xtream archive length treated as hours | Read as days (or hours if too large to be days). |
+| `.ts` output could not play | Played through mpegts.js, with a one-time fall back to the HLS twin. |
+| COOP `same-origin` would sever the Google sign-in pop-up; `camera=()` would block QR scanning | `same-origin-allow-popups`; `camera=(self)`. |
+
+## Known gaps
+
+- **Recording needs the app open.** A web page cannot record in the background; see
+  [`RECORDING.md`](RECORDING.md) for an always-on alternative.
+- **Safari / iOS cannot record a playing video** (no `captureStream` on media elements).
+- **Google sign-in gives one-hour access**; reconnecting is one click and nothing is lost.
+- **Stalker portals that require the Cookie header need a gateway**; browsers cannot set it.
+- **Catch-up** is Xtream only (no M3U `catchup-source` templates yet) and assumes the provider's time zone matches the device's.
+- **Cloud-only camera apps** (Ring, Nest, Arlo, Blink, Wyze…) publish no stream; a bridge is needed.
+- **`AppContext`** is still large (catalogue, history, favourites are not yet split out).
+- **Not verified on real devices**: real DRM licence servers, real cameras, Safari/iOS, and screen-lock behaviour
+  while recording. Everything else was run in a real (headless) browser.

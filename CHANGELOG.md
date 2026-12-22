@@ -1,0 +1,37 @@
+# Changelog
+
+## 0.2.0
+
+### Added
+- **Add link** screen: one place for any link, with detection, requirements, recording ability, share-page
+  rewriting, connection check, QR scan, and Android share target.
+- **Link platform** (`src/links`): camera presets for 17 address shapes, honest handling of cloud-only camera apps,
+  YouTube / Twitch / Vimeo embeds, PLS / XSPF / ASX playlists, GitHub / Gist / Pastebin / Dropbox / Drive rewriting.
+- **Camera setup** screen with brand guides, preview, check, snapshot cameras and MPEG-TS cameras.
+- **Recording** from the player or a camera card, in separate pieces; **Recordings** screen (list, uploads, activity
+  log with CSV/JSON export, backup settings).
+- **Google Drive backup** in batches: resumable uploads, retry with backoff, pause and resume for sign-in, offline and
+  full Drive, recovery after the app closes, narrow `drive.file` scope, no third-party script.
+- **Playback**: MPEG-TS / FLV (mpegts.js, on demand, with HLS fallback for Xtream `.ts`), snapshot cameras, RTMP / SRT
+  flagged as gateway protocols, Opus / FLAC / MKV.
+- **Catch-up** for Xtream archives.
+- **Light and Match-device appearance**.
+- Mixed-content and CORS **diagnosis** with an HTTPS-twin suggestion.
+- PR CI workflow, Content-Security-Policy, end-to-end harness, 207 unit tests.
+
+### Changed
+- Channel, Movie and Series lists are **windowed**; catalogues are ordered by number / natural title on load.
+- Stalker adapter follows the real portal flow, with `create_link` at play time (needs a gateway for portals that
+  require the Cookie header; see docs/STALKER.md).
+- PBKDF2 raised to 600,000 iterations, versioned, with automatic upgrade.
+- Provider API parsing no longer uses `any`; TypeScript strict mode is on.
+- `PlaybackEngine` split: HLS, DASH, MPEG-TS and WebRTC live in `src/player/engines/`; parental PIN and vault state
+  moved out of `AppContext` into `src/context/security.ts`.
+- `Open Link` modal replaced by the Add link screen; the camera form modal replaced by Camera setup.
+- Dependency audit: `minimatch` and `glob` pinned to patched versions (0 known vulnerabilities).
+- Cross-Origin-Opener-Policy is `same-origin-allow-popups` so Google sign-in works.
+- Xtream archive length is read as days (or hours when the number is too large to be days).
+
+### Fixed
+- Stalker genre lists (bare arrays) were discarded.
+- A recording's segment count could be overwritten with a stale value when it was stopped.

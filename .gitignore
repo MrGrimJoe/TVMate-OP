@@ -16,3 +16,9 @@ android/*.apk
 android/gradle*
 android/local.properties
 android/store_icon.png
+
+# end-to-end harness (generated)
+scripts/e2e/certs/
+scripts/e2e/out/
+scripts/e2e/node_modules/
+scripts/e2e/package*.json

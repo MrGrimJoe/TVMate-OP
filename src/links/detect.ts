@@ -215,7 +215,7 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
       engine: 'None',
       confidence: 'high',
       requirements: [...requirements, { level: 'blocker', text: cloud.advice }],
-      camera: { presetId: cloud.id, brand: cloud.brand, transport: 'cloud', steps: [cloud.advice] },
+      camera: { presetId: cloud.id, brand: cloud.brand, transport: 'cloud', steps: [] },
       recordable: 'no',
       recordableReason: 'There is no stream to record until a bridge provides one.',
     };

@@ -129,30 +129,24 @@ const SessionRow: React.FC<{
 
   return (
     <li className="rounded-lg border border-white/[0.07] bg-surface">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-        <button type="button" onClick={onToggle} aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} segments of ${session.title}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-label-2 hover:bg-white/5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3 p-4">
+        <button type="button" onClick={onToggle} aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} segments of ${session.title}`} className="order-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-label-2 hover:bg-white/5">
           <Chevron className="h-4 w-4" />
         </button>
-        <div className="min-w-0 flex-1">
+
+        <div className="order-2 min-w-0 flex-1 basis-[11rem]">
           <div className="flex items-center gap-2">
             <StateDot tone={live ? 'bad' : session.status === 'failed' ? 'warn' : 'idle'} />
-            <h3 className="truncate text-sm font-medium text-label">{session.title}</h3>
-            {live && <span className="rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-medium text-red-300">Recording</span>}
+            <h3 className="min-w-0 break-words text-sm font-medium text-label sm:truncate">{session.title}</h3>
+            {live && <span className="shrink-0 rounded bg-red-500/15 px-1.5 py-0.5 text-xs font-medium text-red-300">Recording</span>}
           </div>
-          <p className="mt-0.5 truncate text-[13px] text-label-2">
+          <p className="mt-0.5 text-[13px] leading-relaxed text-label-2 sm:truncate">
             {formatClock(session.startedAt)} · {formatDuration(duration)} · {session.segmentCount} segment{session.segmentCount === 1 ? '' : 's'} · {formatBytes(session.bytesTotal)} · {session.toDrive ? 'Google Drive' : 'This device'}
           </p>
           {session.lastError && <p className="mt-1 text-[13px] text-amber-300">{session.lastError}</p>}
         </div>
 
-        {session.toDrive && segments.length > 0 && (
-          <div className="w-36 shrink-0" aria-label={`${uploaded} of ${segments.length} segments uploaded`}>
-            <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-400" style={{ width: `${pct}%` }} /></div>
-            <p className="mt-1 text-xs tabular-nums text-label-2">{uploaded} of {segments.length} in Drive{failed ? `, ${failed} failed` : ''}</p>
-          </div>
-        )}
-
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="order-3 flex shrink-0 items-center gap-1 sm:order-4">
           {live && <Button variant="danger" onClick={() => void rec.stopRecording(session.id)}>Stop</Button>}
           {confirming ? (
             <span className="flex items-center gap-1.5 text-sm">
@@ -166,6 +160,13 @@ const SessionRow: React.FC<{
             </button>
           )}
         </div>
+
+        {session.toDrive && segments.length > 0 && (
+          <div className="order-4 w-full sm:order-3 sm:w-36 sm:shrink-0" aria-label={`${uploaded} of ${segments.length} segments uploaded`}>
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-emerald-400" style={{ width: `${pct}%` }} /></div>
+            <p className="mt-1 text-xs tabular-nums text-label-2">{uploaded} of {segments.length} in Drive{failed ? `, ${failed} failed` : ''}</p>
+          </div>
+        )}
       </div>
 
       {confirming && session.toDrive && (
@@ -186,7 +187,7 @@ const SessionRow: React.FC<{
                     <td className="px-2 py-2 tabular-nums">{new Date(g.startedAt).toLocaleTimeString()}</td>
                     <td className="px-2 py-2 tabular-nums">{formatDuration(g.endedAt - g.startedAt)}</td>
                     <td className="px-2 py-2 tabular-nums">{formatBytes(g.bytes)}</td>
-                    <td className="px-2 py-2"><span className="inline-flex items-center gap-2"><StateDot tone={SEGMENT_TONE[g.status]} />{SEGMENT_LABEL[g.status]}{g.blobRemoved && g.status === 'uploaded' ? '' : ''}</span>{g.lastError && g.status !== 'uploaded' && <span className="mt-0.5 block text-xs text-label-2">{g.lastError}</span>}</td>
+                    <td className="px-2 py-2"><span className="inline-flex items-center gap-2"><StateDot tone={SEGMENT_TONE[g.status]} />{SEGMENT_LABEL[g.status]}</span>{g.lastError && g.status !== 'uploaded' && <span className="mt-0.5 block text-xs text-label-2">{g.lastError}</span>}</td>
                     <td className="px-4 py-2 text-right">
                       {!g.blobRemoved && (
                         <button type="button" onClick={() => void rec.downloadSegment(g.id)} aria-label={`Download segment ${g.index + 1}`} className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs text-label-2 hover:bg-white/5 hover:text-label"><Download className="h-3.5 w-3.5" />Save</button>
@@ -266,7 +267,7 @@ const UploadsTab: React.FC<{ now: number; onBackup: () => void }> = ({ now, onBa
                       <td className="px-2 py-2 tabular-nums">{g.index + 1}</td>
                       <td className="px-2 py-2 tabular-nums">{formatBytes(g.bytes)}</td>
                       <td className="px-2 py-2 tabular-nums">{g.attempts}</td>
-                      <td className="px-2 py-2"><span className="inline-flex items-center gap-2"><StateDot tone={SEGMENT_TONE[g.status]} />{SEGMENT_LABEL[g.status]}{retryIn > 0 && <span className="text-label-2">, retry in {retryIn}s</span>}</span>{g.lastError && <span className="mt-0.5 block text-xs text-label-2">{g.lastError}</span>}</td>
+                      <td className="px-2 py-2"><span className="inline-flex items-center gap-2"><StateDot tone={SEGMENT_TONE[g.status]} /><span>{SEGMENT_LABEL[g.status]}{retryIn > 0 && <span className="text-label-2">{`, retry in ${retryIn}s`}</span>}</span></span>{g.lastError && <span className="mt-0.5 block text-xs text-label-2">{g.lastError}</span>}</td>
                     </tr>
                   );
                 })}

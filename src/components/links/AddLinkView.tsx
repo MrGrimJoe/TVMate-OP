@@ -320,14 +320,14 @@ export const AddLinkView: React.FC = () => {
                 </Panel>
               )}
 
-              {(action !== 'open_invitation' && action !== 'open_token') && (
+              {action !== 'open_invitation' && action !== 'open_token' && detection.camera?.transport !== 'cloud' && (
                 <Panel title="Options">
                   <div className="space-y-4">
                     <Field label="Name" htmlFor="link-name" hint="Optional. Shown in the player and in your lists.">
                       <input id="link-name" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} placeholder={detection.camera?.brand ?? detection.title} />
                     </Field>
 
-                    {gatewayBlockers && detection.camera?.transport !== 'cloud' && (
+                    {gatewayBlockers && (
                       <Field
                         label="Gateway address"
                         htmlFor="link-gateway"
