@@ -30,7 +30,7 @@ export const SourceManagerView: React.FC = () => {
     setDefaultSource,
     syncSource,
     testSource,
-    setUniversalLinkOpen,
+    setSection,
     toggleSamplePack,
     settings,
   } = useApp();
@@ -212,7 +212,7 @@ export const SourceManagerView: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setUniversalLinkOpen(true)}
+            onClick={() => setSection('add')}
             className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-3.5 py-2 text-xs font-medium text-label hover:bg-elevated"
           >
             <Link2 className="h-3.5 w-3.5 text-accent-text" />

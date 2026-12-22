@@ -1,6 +1,7 @@
 import {
   Camera,
   ChevronDown,
+  CircleDot,
   Film,
   FolderCog,
   Heart,
@@ -30,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'vod', label: 'Movies', icon: Film },
   { id: 'series', label: 'Series', icon: Layers },
   { id: 'cameras', label: 'Cameras', icon: Camera },
+  { id: 'recordings', label: 'Recordings', icon: CircleDot },
   { id: 'favorites', label: 'Favorites', icon: Heart },
   { id: 'sources', label: 'Sources', icon: FolderCog },
   { id: 'settings', label: 'Settings', icon: Settings },
@@ -46,7 +48,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     settings,
     updateSettings,
     setSearchOpen,
-    setUniversalLinkOpen,
   } = useApp();
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
 
@@ -126,11 +127,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
           <button
             type="button"
-            onClick={() => setUniversalLinkOpen(true)}
+            onClick={() => setSection('add')}
             className="inline-flex h-9 items-center gap-1.5 rounded-md border border-white/10 bg-elevated px-3 text-xs font-medium text-label transition-colors hover:bg-hover whitespace-nowrap shrink-0"
           >
             <Link2 className="h-3.5 w-3.5 text-accent-text" />
-            <span>Open Link</span>
+            <span>Add link</span>
           </button>
 
           <div className="hidden md:block">
@@ -148,7 +149,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <nav className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
-              const active = section === item.id;
+              const active = section === item.id || (item.id === 'cameras' && section === 'camera-setup');
               return (
                 <button
                   key={item.id}
@@ -215,7 +216,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           type="button"
           onClick={() => setMobileMoreOpen((prev) => !prev)}
           className={`flex min-h-[44px] flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-            ['cameras', 'favorites', 'sources', 'settings'].includes(section) || mobileMoreOpen
+            ['cameras', 'camera-setup', 'recordings', 'add', 'favorites', 'sources', 'settings'].includes(section) || mobileMoreOpen
               ? 'text-accent-text'
               : 'text-label-2'
           }`}

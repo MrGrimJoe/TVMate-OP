@@ -3,7 +3,9 @@ import { HomeView } from './components/home/HomeView';
 import { AppShell } from './components/layout/AppShell';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { AppProvider, useApp } from './context/AppContext';
+import { firstUrlIn, setLinkDraft } from './nav/drafts';
 import { ProviderProvider, useProvider } from './provider/ProviderContext';
+import { RecordingProvider } from './recording/RecordingContext';
 
 // Everything except the home screen loads on demand so first paint only pays for what it shows.
 const named = <T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
@@ -21,7 +23,9 @@ const FavoritesView = named(() => import('./components/favorites/FavoritesView')
 const SourceManagerView = named(() => import('./components/sources/SourceManagerView'), 'SourceManagerView');
 const SettingsView = named(() => import('./components/settings/SettingsView'), 'SettingsView');
 const GlobalSearchModal = named(() => import('./components/search/GlobalSearchModal'), 'GlobalSearchModal');
-const UniversalLinkModal = named(() => import('./components/sources/UniversalLinkModal'), 'UniversalLinkModal');
+const AddLinkView = named(() => import('./components/links/AddLinkView'), 'AddLinkView');
+const CameraSetupView = named(() => import('./components/cameras/CameraSetupView'), 'CameraSetupView');
+const RecordingsView = named(() => import('./components/recording/RecordingsView'), 'RecordingsView');
 const PlayerOverlay = named(() => import('./components/player/PlayerOverlay'), 'PlayerOverlay');
 const InvitationSheet = named(() => import('./components/provider/InvitationSheet'), 'InvitationSheet');
 
@@ -48,15 +52,24 @@ const MainRouter: React.FC = () => {
     setSelectedSeries,
     searchOpen,
     setSearchOpen,
-    universalLinkOpen,
-    setUniversalLinkOpen,
     activePlayback,
   } = useApp();
 
   React.useEffect(() => {
     if (!ready) return;
-    const wanted = new URLSearchParams(window.location.search).get('section');
-    const valid = ['home', 'live', 'vod', 'series', 'cameras', 'favorites', 'sources', 'settings'] as const;
+    const params = new URLSearchParams(window.location.search);
+
+    // A link shared into the app from the Android share sheet (the manifest's share_target) lands on /share.
+    if (window.location.pathname === '/share') {
+      const shared = params.get('url') || params.get('text') || params.get('title') || '';
+      if (shared) setLinkDraft(firstUrlIn(shared));
+      setSection('add');
+      window.history.replaceState(null, '', '/');
+      return;
+    }
+
+    const wanted = params.get('section');
+    const valid = ['home', 'live', 'vod', 'series', 'cameras', 'recordings', 'add', 'favorites', 'sources', 'settings'] as const;
     if (wanted && (valid as readonly string[]).includes(wanted)) {
       setSection(wanted as (typeof valid)[number]);
       window.history.replaceState(null, '', '/');
@@ -79,6 +92,9 @@ const MainRouter: React.FC = () => {
       {section === 'vod' && <VodView />}
       {section === 'series' && <SeriesView />}
       {section === 'cameras' && <CamerasView />}
+      {section === 'camera-setup' && <CameraSetupView />}
+      {section === 'recordings' && <RecordingsView />}
+      {section === 'add' && <AddLinkView />}
       {section === 'favorites' && <FavoritesView />}
       {section === 'sources' && <SourceManagerView />}
       {section === 'settings' && <SettingsView />}
@@ -93,9 +109,6 @@ const MainRouter: React.FC = () => {
         <SeriesDetailModal item={selectedSeries} onClose={() => setSelectedSeries(null)} />
       )}
       {searchOpen && <GlobalSearchModal onClose={() => setSearchOpen(false)} />}
-      {universalLinkOpen && (
-        <UniversalLinkModal onClose={() => setUniversalLinkOpen(false)} />
-      )}
 
       {activePlayback && <PlayerOverlay />}
       </Suspense>
@@ -109,7 +122,9 @@ export default function App() {
   return (
     <AppProvider>
       <ProviderProvider>
-        <MainRouter />
+        <RecordingProvider>
+          <MainRouter />
+        </RecordingProvider>
       </ProviderProvider>
     </AppProvider>
   );

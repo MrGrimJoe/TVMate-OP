@@ -28,6 +28,9 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
+import { CaptureError, captureFromImage, captureFromVideo } from '../../recording/capture';
+import { LiveImage, type LiveImageHandle } from '../media/LiveImage';
+import { RecordButton } from '../recording/RecordButton';
 import { redactUrl } from '../../security/cryptoVault';
 import type { AspectRatioMode } from '../../types/media';
 
@@ -58,6 +61,8 @@ export const PlayerOverlay: React.FC = () => {
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const liveImageRef = useRef<LiveImageHandle | null>(null);
+  const [imageCors, setImageCors] = useState(false);
   const engineRef = useRef<PlaybackEngine | null>(null);
   const subFileInputRef = useRef<HTMLInputElement | null>(null);
   const hideTimerRef = useRef<number | null>(null);
@@ -365,11 +370,23 @@ export const PlayerOverlay: React.FC = () => {
         }}
         onDoubleClick={() => void toggleFullscreen()}
       >
-        {snap?.stats.engineName === 'MJPEG' ? (
-          <img
+        {snap?.stats.engineName === 'Embed' ? (
+          <iframe
+            src={activePlayback.streamUrl}
+            title={activePlayback.title}
+            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+            className="h-full w-full border-0"
+          />
+        ) : snap?.stats.engineName === 'MJPEG' || snap?.stats.engineName === 'Snapshot' ? (
+          <LiveImage
+            ref={liveImageRef}
             src={activePlayback.streamUrl}
             alt={activePlayback.title}
-            referrerPolicy="no-referrer"
+            mode={snap.stats.engineName === 'MJPEG' ? 'mjpeg' : 'snapshot'}
+            cors={imageCors}
             className={aspectClass}
           />
         ) : (
@@ -577,6 +594,39 @@ export const PlayerOverlay: React.FC = () => {
               <Heart className={`h-4 w-4 ${favorited ? 'fill-amber-400 text-amber-400' : ''}`} />
             </button>
           )}
+
+          <RecordButton
+            tone="overlay"
+            title={activePlayback.title}
+            sourceKind={activePlayback.kind === 'camera' ? 'camera' : activePlayback.kind === 'channel' ? 'channel' : 'direct'}
+            sourceId={activePlayback.kind === 'camera' || activePlayback.kind === 'channel' ? activePlayback.id : undefined}
+            sourceLabel={activePlayback.title}
+            unavailableReason={
+              snap?.stats.engineName === 'Embed'
+                ? 'Embedded players cannot be recorded.'
+                : activePlayback.drm?.length
+                  ? 'Protected (DRM) video cannot be recorded.'
+                  : snap?.status === 'gateway_required' || snap?.status === 'failed' || snap?.status === 'unsupported'
+                    ? 'Nothing is playing to record.'
+                    : undefined
+            }
+            getCapture={async () => {
+              const engine = snap?.stats.engineName;
+              if (engine === 'MJPEG' || engine === 'Snapshot') {
+                setImageCors(true);
+                const started = Date.now();
+                while (Date.now() - started < 6000) {
+                  const el = liveImageRef.current?.element();
+                  if (el && el.crossOrigin === 'anonymous' && el.complete && el.naturalWidth > 0) return captureFromImage(el);
+                  await new Promise((r) => setTimeout(r, 150));
+                }
+                setImageCors(false);
+                throw new CaptureError('tainted', 'This camera does not allow its picture to be recorded. Its server must send CORS headers (Access-Control-Allow-Origin). A gateway such as go2rtc can add them.');
+              }
+              if (!videoRef.current) throw new CaptureError('no_video', 'Nothing is playing yet.');
+              return captureFromVideo(videoRef.current);
+            }}
+          />
 
           <button
             type="button"

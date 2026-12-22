@@ -48,7 +48,6 @@ export const HomeView: React.FC = () => {
     setSection,
     setSelectedVod,
     setSelectedSeries,
-    setUniversalLinkOpen,
   } = useApp();
 
   const featuredVod = vod[0] || null;
@@ -119,7 +118,7 @@ export const HomeView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setUniversalLinkOpen(true)}
+            onClick={() => setSection('add')}
             className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-4 py-2.5 text-sm font-medium text-label hover:bg-elevated"
           >
             Open Direct Link

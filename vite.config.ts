@@ -68,10 +68,14 @@ export default defineConfig(() => {
           prefer_related_applications: false,
           // Keep invitation links inside the one open window instead of spawning another.
           launch_handler: {client_mode: ['navigate-existing', 'auto']},
+          // Lets a link be shared into the app from the Android share sheet; /share opens Add link with it filled in.
+          share_target: {action: '/share', method: 'GET', params: {title: 'title', text: 'text', url: 'url'}},
           shortcuts: [
             {name: 'Live TV', short_name: 'Live', url: '/?section=live', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
             {name: 'Cameras', short_name: 'Cameras', url: '/?section=cameras', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
             {name: 'Sources', short_name: 'Sources', url: '/?section=sources', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
+            {name: 'Add link', short_name: 'Add link', url: '/?section=add', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
+            {name: 'Recordings', short_name: 'Recordings', url: '/?section=recordings', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
           ],
           icons: [
             {
@@ -98,20 +102,21 @@ export default defineConfig(() => {
           // Precache only the app shell. The HLS/DASH engines and photos are fetched when first needed,
           // so installing the app is a ~0.5 MB download instead of 7 MB.
           globPatterns: ['**/*.{js,css,html,ico,svg,woff2}', '*.png'],
-          globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', 'src/assets/**'],
+          globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', '**/assets/mpegts-*.js', '**/assets/jsQR-*.js', 'src/assets/**'],
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/v1\//],
+          // /oauth/ is the Google sign-in return page: it must load as itself, not as the app shell.
+          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/v1\//, /^\/oauth\//],
           cleanupOutdatedCaches: true,
           navigationPreload: true,
           clientsClaim: true,
           skipWaiting: true,
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/(hls|dash\.all)[^/]*\.js$/,
+              urlPattern: /\/assets\/(hls|dash\.all|mpegts|jsQR)[^/]*\.js$/,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'player-engines',
-                expiration: {maxEntries: 6, maxAgeSeconds: 60 * 60 * 24 * 90},
+                expiration: {maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 90},
               },
             },
             {

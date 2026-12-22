@@ -1,4 +1,5 @@
 import { Clock, Film, Heart, Play, RotateCcw, Search, X } from 'lucide-react';
+import { VirtualGrid } from '../ui/virtual';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { VodItem } from '../../types/media';
@@ -113,12 +114,16 @@ export const VodView: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {filtered.map((item) => {
+        <VirtualGrid
+          items={filtered}
+          getKey={(item) => item.id}
+          label="Movies"
+          posterRatio={2 / 3}
+          captionHeight={48}
+          renderItem={(item) => {
             const pct = progressByVodId.get(item.id) || 0;
             return (
               <button
-                key={item.id}
                 type="button"
                 data-nav-focusable="true"
                 onClick={() => setSelectedVod(item)}
@@ -145,8 +150,8 @@ export const VodView: React.FC = () => {
                 </p>
               </button>
             );
-          })}
-        </div>
+          }}
+        />
       )}
     </div>
   );

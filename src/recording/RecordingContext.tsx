@@ -22,7 +22,7 @@ export interface StartRecordingArgs {
   sourceLabel: string;
   toDrive: boolean;
   /** Called once to obtain the media; throws CaptureError when the source cannot be recorded. */
-  capture: () => Capture;
+  capture: () => Capture | Promise<Capture>;
 }
 
 interface DriveStatus {
@@ -215,7 +215,6 @@ export const RecordingProvider: React.FC<{ children: React.ReactNode; store?: Re
   const stopRecording = useCallback(
     async (sessionId: string, reason?: string) => {
       const a = active.current.get(sessionId);
-      const session = await store.getSession(sessionId);
       if (a) {
         active.current.delete(sessionId);
         await a.segmenter.stop();
@@ -227,6 +226,8 @@ export const RecordingProvider: React.FC<{ children: React.ReactNode; store?: Re
         }
         setActiveIds(new Set(active.current.keys()));
       }
+      // Read the session only now: stopping delivers the final segment, which updates its counts.
+      const session = await store.getSession(sessionId);
       if (session && session.status === 'recording') {
         await store.putSession({ ...session, status: reason ? 'failed' : 'stopped', endedAt: Date.now(), lastError: reason });
         await store.appendLog({
@@ -256,7 +257,7 @@ export const RecordingProvider: React.FC<{ children: React.ReactNode; store?: Re
 
       let capture: Capture;
       try {
-        capture = args.capture();
+        capture = await args.capture();
       } catch (err) {
         return { ok: false, message: err instanceof CaptureError || err instanceof Error ? err.message : 'This source cannot be recorded.' };
       }
@@ -305,9 +306,10 @@ export const RecordingProvider: React.FC<{ children: React.ReactNode; store?: Re
             }
             count++;
             bytes += out.blob.size;
-            await store.putSession({ ...session, segmentCount: count, bytesTotal: bytes });
+            const latest = await store.getSession(id);
+            if (latest) await store.putSession({ ...latest, segmentCount: count, bytesTotal: bytes });
             if (args.toDrive) {
-              await store.appendLog({ level: 'info', code: 'segment_saved', message: `Saved segment ${out.index + 1} (${(out.blob.size / 1048576).toFixed(1)} MB).`, sessionId: id, segmentId: seg.id });
+              await store.appendLog({ level: 'info', code: 'segment_saved', message: `Saved segment ${out.index + 1} (${out.blob.size >= 1048576 ? `${(out.blob.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(out.blob.size / 1024))} KB`}).`, sessionId: id, segmentId: seg.id });
               await uploadQueue.poke();
             }
             await refresh();

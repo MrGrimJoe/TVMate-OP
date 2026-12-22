@@ -9,6 +9,7 @@ import {
   SAMPLE_SOURCE_ID,
   SAMPLE_VOD,
 } from '../data/samplePack';
+import { sortByTitle, sortChannels } from '../db/order';
 import { localDb } from '../db/indexedDb';
 import { credentialVault, hashPin, pinHashNeedsUpgrade, redactUrl, verifyPinHash } from '../security/cryptoVault';
 import type {
@@ -77,8 +78,6 @@ interface AppContextValue {
   setSelectedSeries: (item: SeriesItem | null) => void;
   searchOpen: boolean;
   setSearchOpen: (open: boolean) => void;
-  universalLinkOpen: boolean;
-  setUniversalLinkOpen: (open: boolean) => void;
   parentalUnlocked: boolean;
   verifyParentalPin: (pin: string) => Promise<boolean>;
   lockParental: () => void;
@@ -129,7 +128,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedVod, setSelectedVod] = useState<VodItem | null>(null);
   const [selectedSeries, setSelectedSeries] = useState<SeriesItem | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [universalLinkOpen, setUniversalLinkOpen] = useState(false);
   const [parentalUnlocked, setParentalUnlocked] = useState(false);
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
 
@@ -221,9 +219,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       settingsRef.current = resolvedSettings;
       setSources(nextSources);
-      setChannels(nextChannels);
-      setVod(nextVod);
-      setSeries(nextSeries);
+      setChannels(sortChannels(nextChannels));
+      setVod(sortByTitle(nextVod));
+      setSeries(sortByTitle(nextSeries));
       setEpg(nextEpg);
       setCameras([...nextCameras].sort((a, b) => a.order - b.order));
       setFavorites(dbFavorites.sort((a, b) => b.addedAt - a.addedAt));
@@ -255,14 +253,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSearchOpen((prev) => !prev);
       } else if (e.key === 'Escape') {
         if (searchOpen) setSearchOpen(false);
-        else if (universalLinkOpen) setUniversalLinkOpen(false);
         else if (selectedVod) setSelectedVod(null);
         else if (selectedSeries) setSelectedSeries(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [searchOpen, universalLinkOpen, selectedVod, selectedSeries]);
+  }, [searchOpen, selectedVod, selectedSeries]);
 
   // Filter catalog cleanly by enabled sources, active profile, and active source selector
   const visibleSourceIds = useMemo(() => {
@@ -917,8 +914,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSelectedSeries,
     searchOpen,
     setSearchOpen,
-    universalLinkOpen,
-    setUniversalLinkOpen,
     parentalUnlocked,
     verifyParentalPin,
     lockParental,
@@ -947,7 +942,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }), [
     ready, section, sources, filteredChannels, filteredVod, filteredSeries, filteredEpg, cameras, favorites,
     history, profiles, settings, activePlayback, playMedia, resolveHistoryTarget, closePlayer, cacheSeriesSeasons, selectedVod,
-    selectedSeries, searchOpen, universalLinkOpen, parentalUnlocked, verifyParentalPin, lockParental,
+    selectedSeries, searchOpen, parentalUnlocked, verifyParentalPin, lockParental,
     setParentalPin, updateSettings, toggleFavorite, isFavorite, recordPlaybackProgress, clearWatchHistory,
     saveSource, deleteSource, toggleSourceEnabled, setDefaultSource, syncSource, testSource, saveCamera,
     deleteCamera, reorderCameras, saveProfile, deleteProfile, toggleSamplePack, resetAllAppData,

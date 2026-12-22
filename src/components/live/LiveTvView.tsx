@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { VirtualList } from '../ui/virtual';
 import { useApp } from '../../context/AppContext';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
 import type { Channel, EpgProgram } from '../../types/media';
@@ -48,7 +49,6 @@ export const LiveTvView: React.FC = () => {
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [pendingLockedAction, setPendingLockedAction] = useState<(() => void) | null>(null);
-  const [visibleLimit, setVisibleLimit] = useState(120);
 
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const previewEngineRef = useRef<PlaybackEngine | null>(null);
@@ -330,7 +330,6 @@ export const LiveTvView: React.FC = () => {
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
-                setVisibleLimit(120);
               }}
               placeholder="Filter channels by name or number..."
               className="h-8 w-full rounded-md border border-white/10 bg-surface pl-8 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
@@ -355,21 +354,15 @@ export const LiveTvView: React.FC = () => {
           )}
         </div>
 
-        <div
-          className="flex-1 overflow-y-auto divide-y divide-white/[0.05]"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 240 && visibleLimit < filteredChannels.length) {
-              setVisibleLimit((prev) => prev + 100);
-            }
-          }}
-        >
-          {filteredChannels.length === 0 ? (
-            <div className="p-8 text-center text-xs text-label-2">
-              No channels match this group or filter.
-            </div>
-          ) : (
-            filteredChannels.slice(0, visibleLimit).map((ch) => {
+        <VirtualList
+          items={filteredChannels}
+          rowHeight={64}
+          getKey={(ch) => ch.id}
+          label="Channels"
+          className="flex-1"
+          empty={<div className="p-8 text-center text-xs text-label-2">No channels match this group or filter.</div>}
+          renderRow={(ch) => {
+
               const selected = activeChannel?.id === ch.id;
               const fav = isFavorite('channel', ch.id);
               const { current } = getCurrentAndNext(ch.epgId);
@@ -380,8 +373,7 @@ export const LiveTvView: React.FC = () => {
 
               return (
                 <div
-                  key={ch.id}
-                  className={`flex items-center gap-3 px-3 py-2.5 transition-colors ${
+                  className={`flex h-16 items-center gap-3 border-b border-white/[0.05] px-3 transition-colors ${
                     selected ? 'bg-elevated' : 'hover:bg-white/[0.03]'
                   }`}
                 >
@@ -462,9 +454,8 @@ export const LiveTvView: React.FC = () => {
                   </div>
                 </div>
               );
-            })
-          )}
-        </div>
+          }}
+        />
       </div>
 
       {/* Column 3: Compact Preview + EPG Schedule */}

@@ -12,13 +12,16 @@ import {
   Shield,
   Square,
   Trash2,
-  X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
-import { redactUrl, sanitizeUrl } from '../../security/cryptoVault';
-import type { CameraConnectionType, CameraSource } from '../../types/media';
+import { CaptureError, captureFromImage, captureFromVideo } from '../../recording/capture';
+import { setCameraDraft } from '../../nav/drafts';
+import { redactUrl } from '../../security/cryptoVault';
+import type { CameraSource } from '../../types/media';
+import { LiveImage, type LiveImageHandle } from '../media/LiveImage';
+import { RecordButton } from '../recording/RecordButton';
 import { MediaArtwork } from '../ui/MediaArtwork';
 
 type GridLayout = 1 | 2 | 4 | 9 | 16;
@@ -51,8 +54,11 @@ const CameraTile: React.FC<CameraTileProps> = ({
   onMove,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const imageRef = useRef<LiveImageHandle | null>(null);
   const engineRef = useRef<PlaybackEngine | null>(null);
   const [snap, setSnap] = useState<PlaybackSnapshot | null>(null);
+  const [imageCors, setImageCors] = useState(false);
+  const isImage = camera.connectionType === 'mjpeg' || camera.connectionType === 'snapshot';
 
   useEffect(() => {
     if (!active) {
@@ -64,7 +70,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
       return;
     }
 
-    if (camera.connectionType === 'mjpeg') {
+    if (isImage) {
       return;
     }
 
@@ -81,6 +87,8 @@ const CameraTile: React.FC<CameraTileProps> = ({
         ? 'hls'
         : camera.connectionType === 'webrtc'
         ? 'webrtc'
+        : camera.connectionType === 'mpegts'
+        ? 'mpegts'
         : 'rtsp';
 
     void engine.load({
@@ -100,7 +108,11 @@ const CameraTile: React.FC<CameraTileProps> = ({
       engine.destroy();
       engineRef.current = null;
     };
-  }, [active, camera.id, camera.address, camera.connectionType, camera.gatewayUrl, camera.name]);
+  }, [active, camera.id, camera.address, camera.connectionType, camera.gatewayUrl, camera.name, isImage]);
+
+  useEffect(() => {
+    if (!active) setImageCors(false);
+  }, [active]);
 
   const isRtspWithoutGateway =
     camera.connectionType === 'rtsp_gateway' && !camera.gatewayUrl;
@@ -110,11 +122,14 @@ const CameraTile: React.FC<CameraTileProps> = ({
       {/* Tile Video / Preview */}
       <div className="relative aspect-video w-full bg-canvas">
         {active ? (
-          camera.connectionType === 'mjpeg' ? (
-            <img
+          isImage ? (
+            <LiveImage
+              ref={imageRef}
               src={camera.address}
               alt={camera.name}
-              referrerPolicy="no-referrer"
+              mode={camera.connectionType === 'snapshot' ? 'snapshot' : 'mjpeg'}
+              refreshSeconds={camera.snapshotSeconds ?? 2}
+              cors={imageCors}
               className="h-full w-full object-cover"
             />
           ) : (
@@ -190,7 +205,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
           <span aria-hidden="true">·</span>
           <span className={active && snap?.status === 'playing' ? 'text-emerald-400' : 'text-label-2'}>
             {active
-              ? snap?.status === 'playing'
+              ? isImage || snap?.status === 'playing'
                 ? 'Live'
                 : snap?.status || 'Active'
               : 'Standby'}
@@ -248,6 +263,30 @@ const CameraTile: React.FC<CameraTileProps> = ({
           >
             <Heart className={`h-3.5 w-3.5 ${camera.favorite ? 'fill-amber-400 text-amber-400' : ''}`} />
           </button>
+          {active && (
+            <RecordButton
+              title={camera.name}
+              sourceKind="camera"
+              sourceId={camera.id}
+              sourceLabel={camera.name}
+              unavailableReason={camera.connectionType === 'rtsp_gateway' && !camera.gatewayUrl ? 'Add a gateway address first.' : undefined}
+              getCapture={async () => {
+                if (isImage) {
+                  setImageCors(true);
+                  const started = Date.now();
+                  while (Date.now() - started < 6000) {
+                    const el = imageRef.current?.element();
+                    if (el && el.crossOrigin === 'anonymous' && el.complete && el.naturalWidth > 0) return captureFromImage(el);
+                    await new Promise((r) => setTimeout(r, 150));
+                  }
+                  setImageCors(false);
+                  throw new CaptureError('tainted', 'This camera does not allow its picture to be recorded. Its server must send CORS headers (Access-Control-Allow-Origin). A gateway such as go2rtc can add them.');
+                }
+                if (!videoRef.current) throw new CaptureError('no_video', 'The feed has not started yet.');
+                return captureFromVideo(videoRef.current);
+              }}
+            />
+          )}
           <button
             type="button"
             onClick={onToggleConnect}
@@ -299,85 +338,15 @@ export const CamerasView: React.FC = () => {
     reorderCameras,
     toggleFavorite,
     playMedia,
+    setSection,
   } = useApp();
 
   const [layout, setLayout] = useState<GridLayout>(settings.cameraDefaultLayout || 4);
   const [activeCameraIds, setActiveCameraIds] = useState<Set<string>>(new Set());
   const [focusedCameraId, setFocusedCameraId] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingCamera, setEditingCamera] = useState<CameraSource | null>(null);
-
-  // Camera editor form state
-  const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
-  const [connType, setConnType] = useState<CameraConnectionType>('hls');
-  const [gatewayUrl, setGatewayUrl] = useState('');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [description, setDescription] = useState('');
-  const [formError, setFormError] = useState('');
-
   const openEditor = (cam?: CameraSource) => {
-    setFormError('');
-    if (cam) {
-      setEditingCamera(cam);
-      setName(cam.name);
-      setAddress(cam.address);
-      setConnType(cam.connectionType);
-      setGatewayUrl(cam.gatewayUrl || '');
-      setUsername(cam.username || '');
-      setPassword('');
-      setDescription(cam.description || '');
-    } else {
-      setEditingCamera(null);
-      setName('');
-      setAddress('');
-      setConnType('hls');
-      setGatewayUrl('');
-      setUsername('');
-      setPassword('');
-      setDescription('');
-    }
-    setModalOpen(true);
-  };
-
-  const handleSaveCamera = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) {
-      setFormError('Camera name is required.');
-      return;
-    }
-    const addrCheck = sanitizeUrl(address);
-    if (!addrCheck.valid) {
-      setFormError(addrCheck.error || 'Invalid camera URL.');
-      return;
-    }
-    if (gatewayUrl.trim()) {
-      const gwCheck = sanitizeUrl(gatewayUrl);
-      if (!gwCheck.valid) {
-        setFormError(`Gateway URL error: ${gwCheck.error}`);
-        return;
-      }
-    }
-
-    const cam: CameraSource = {
-      id: editingCamera?.id || `cam_${Date.now()}`,
-      name: name.trim(),
-      address: addrCheck.url,
-      connectionType: connType,
-      gatewayUrl: gatewayUrl.trim() || undefined,
-      username: username.trim() || undefined,
-      hasEncryptedSecret: editingCamera?.hasEncryptedSecret,
-      secretRefId: editingCamera?.secretRefId,
-      description: description.trim() || undefined,
-      previewImage: editingCamera?.previewImage,
-      favorite: editingCamera?.favorite || false,
-      order: editingCamera?.order ?? cameras.length,
-      status: connType === 'rtsp_gateway' && !gatewayUrl.trim() ? 'gateway_required' : 'idle',
-    };
-
-    await saveCamera(cam, password.trim() || undefined);
-    setModalOpen(false);
+    setCameraDraft(cam ? { id: cam.id, address: cam.address } : null);
+    setSection('camera-setup');
   };
 
   const toggleConnect = (id: string) => {
@@ -491,7 +460,7 @@ export const CamerasView: React.FC = () => {
       <div className="flex items-start gap-2.5 rounded-lg border border-white/[0.07] bg-surface px-4 py-3 text-xs text-label-2">
         <Shield className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
         <span>
-          Camera streams connect on demand to protect device CPU and bandwidth. HLS, WebRTC (WHEP), and MJPEG play directly in the browser; RTSP/RTP feeds require an authorized HLS/WebRTC gateway endpoint.
+          Camera streams connect on demand to protect device CPU and bandwidth. HLS, WebRTC (WHEP), MJPEG, snapshot and MPEG-TS cameras play directly in the browser. RTSP feeds need a gateway such as go2rtc or MediaMTX to convert them first.
         </span>
       </div>
 
@@ -500,7 +469,7 @@ export const CamerasView: React.FC = () => {
           <Camera className="mx-auto h-8 w-8 text-label-3" />
           <p className="mt-3 text-sm font-medium text-label">No cameras configured</p>
           <p className="mt-1 text-xs text-label-2">
-            Add independent HLS, WebRTC, MJPEG, or gateway-bridged RTSP camera connections.
+            Add a phone camera app, an IP camera, or a feed from a gateway. Paste the address and TVmate picks the connection.
           </p>
         </div>
       ) : (
@@ -523,13 +492,7 @@ export const CamerasView: React.FC = () => {
                   subtitle: cam.description || cam.connectionType.toUpperCase(),
                   streamUrl: cam.address,
                   formatHint:
-                    cam.connectionType === 'hls'
-                      ? 'hls'
-                      : cam.connectionType === 'webrtc'
-                      ? 'webrtc'
-                      : cam.connectionType === 'mjpeg'
-                      ? 'mjpeg'
-                      : 'rtsp',
+                    cam.connectionType === 'rtsp_gateway' ? 'rtsp' : cam.connectionType,
                   gatewayUrl: cam.gatewayUrl,
                   isLive: true,
                 })
@@ -553,151 +516,6 @@ export const CamerasView: React.FC = () => {
         </div>
       )}
 
-      {/* Add / Edit Camera Modal */}
-      {modalOpen && (
-        <div
-          role="dialog" aria-modal="true" aria-label="Camera settings"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setModalOpen(false)}
-        >
-          <form
-            onSubmit={handleSaveCamera}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-xl border border-white/10 bg-surface p-5 space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-label">
-                {editingCamera ? 'Edit Camera Source' : 'Add Camera Source'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-label-2 hover:bg-white/5"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-label-2">
-                  Camera Name
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Front Gate Cam"
-                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-label-2">
-                  Connection Type
-                </label>
-                <select
-                  value={connType}
-                  onChange={(e) => setConnType(e.target.value as CameraConnectionType)}
-                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
-                >
-                  <option value="hls">HLS (.m3u8)</option>
-                  <option value="webrtc">WebRTC (WHEP)</option>
-                  <option value="mjpeg">MJPEG Feed</option>
-                  <option value="rtsp_gateway">RTSP (via Gateway)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-label-2">
-                  Camera Address
-                </label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="https://... or rtsp://..."
-                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
-                />
-              </div>
-
-              {connType === 'rtsp_gateway' && (
-                <div className="sm:col-span-2">
-                  <label className="mb-1 block text-xs font-medium text-label-2">
-                    Authorized Gateway Bridge URL (HLS / WebRTC)
-                  </label>
-                  <input
-                    type="text"
-                    value={gatewayUrl}
-                    onChange={(e) => setGatewayUrl(e.target.value)}
-                    placeholder="https://gateway.local/cam1/index.m3u8 or .../whep"
-                    className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label focus:border-accent-text focus:outline-none"
-                  />
-                  <p className="mt-1 text-[11px] text-label-3">
-                    Browsers cannot decode raw RTSP directly. Supply your MediaMTX / go2rtc HLS or WebRTC bridge endpoint.
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-label-2">
-                  Username (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-label-2">
-                  Password / Key (Optional)
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={editingCamera?.hasEncryptedSecret ? 'Stored in vault' : ''}
-                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-label-2">
-                  Description (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Location or camera notes"
-                  className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
-                />
-              </div>
-            </div>
-
-            {formError && <p className="text-xs text-red-400">{formError}</p>}
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg border border-white/10 px-4 py-2 text-xs font-medium text-label-2 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
-              >
-                Save Camera
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 };

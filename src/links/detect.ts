@@ -348,3 +348,18 @@ function recordabilityPick(family: LinkDetection['family'], format: MediaFormat)
   const r = recordability(family, format);
   return { recordable: r.recordable, recordableReason: r.reason };
 }
+
+/** What a format means for the action, used when the person overrides the detected format. */
+export function actionForFormat(format: MediaFormat): LinkDetection['action'] {
+  if (format === 'm3u_playlist' || format === 'pls_playlist' || format === 'xspf_playlist' || format === 'asx_playlist') return 'import_playlist';
+  if (format === 'xmltv') return 'import_guide';
+  if (GATEWAY_FORMATS.has(format)) return 'needs_gateway';
+  if (format === 'mjpeg' || format === 'snapshot' || format === 'webrtc') return 'add_camera';
+  if (format === 'embed') return 'embed';
+  if (format === 'unknown') return 'choose';
+  return 'play';
+}
+
+export function isLiveFormat(format: MediaFormat): boolean {
+  return LIVE_FORMATS.has(format) || format === 'hls';
+}

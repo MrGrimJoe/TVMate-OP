@@ -4,6 +4,9 @@ export type AppSection =
   | 'vod'
   | 'series'
   | 'cameras'
+  | 'camera-setup'
+  | 'recordings'
+  | 'add'
   | 'favorites'
   | 'sources'
   | 'settings';
@@ -202,6 +205,8 @@ export interface CameraSource {
   address: string;
   connectionType: CameraConnectionType;
   gatewayUrl?: string;
+  /** Seconds between pictures for snapshot cameras. */
+  snapshotSeconds?: number;
   username?: string;
   hasEncryptedSecret?: boolean;
   secretRefId?: string;
