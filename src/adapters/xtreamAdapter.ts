@@ -1,3 +1,4 @@
+import { archiveDays } from '../catchup/catchup';
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { redactUrl, sanitizeText, sanitizeUrl } from '../security/cryptoVault';
 import type {
@@ -228,10 +229,7 @@ export async function syncXtreamSource(
     (item, idx) => {
       const iconCheck = item.stream_icon ? sanitizeUrl(item.stream_icon) : null;
       const supportsCatchup = item.tv_archive === 1;
-      const catchupDays =
-        supportsCatchup && item.tv_archive_duration
-          ? Math.max(1, Math.round(item.tv_archive_duration / 24))
-          : undefined;
+      const catchupDays = supportsCatchup ? archiveDays(Number(item.tv_archive_duration)) ?? 1 : undefined;
 
       return {
         id: `${sourceId}_xt_live_${item.stream_id}`,

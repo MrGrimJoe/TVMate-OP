@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { VirtualList } from '../ui/virtual';
+import { canCatchUp, catchupUrlFor, pastPrograms } from '../../catchup/catchup';
 import { useApp } from '../../context/AppContext';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
 import type { Channel, EpgProgram } from '../../types/media';
@@ -579,6 +580,56 @@ export const LiveTvView: React.FC = () => {
                 </p>
               )}
             </div>
+
+            {/* Catch-up: earlier programmes the provider has kept */}
+            {activeChannel && canCatchUp(activeChannel) && (() => {
+              const past = pastPrograms(epgByChannel.get(activeChannel.epgId ?? '') ?? [], activeChannel, now);
+              if (past.length === 0) return null;
+              return (
+                <div className="space-y-2.5">
+                  <h3 className="text-xs font-semibold tracking-wide text-label-2">
+                    Catch-up{activeChannel.catchupDays ? `, last ${activeChannel.catchupDays} day${activeChannel.catchupDays === 1 ? '' : 's'}` : ''}
+                  </h3>
+                  <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-surface">
+                    {past.map((prog) => (
+                      <li key={prog.id} className="flex items-center justify-between gap-3 p-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-label">{prog.title}</p>
+                          <p className="font-[var(--font-mono)] text-[11px] tabular-nums text-label-3">
+                            {new Date(prog.start).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} – {formatClock(prog.end)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = catchupUrlFor(activeChannel, prog, Date.now());
+                            if (!url) return;
+                            previewEngineRef.current?.stop();
+                            playMedia({
+                              id: activeChannel.id,
+                              kind: 'channel',
+                              sourceId: activeChannel.sourceId,
+                              title: `${activeChannel.name}: ${prog.title}`,
+                              subtitle: 'Catch-up',
+                              streamUrl: url,
+                              formatHint: activeChannel.formatHint,
+                              poster: activeChannel.logo,
+                              isLive: false,
+                              epgId: activeChannel.epgId,
+                              channelNumber: activeChannel.number,
+                            });
+                          }}
+                          aria-label={`Watch ${prog.title} from the start`}
+                          className="shrink-0 rounded-md border border-white/10 bg-elevated px-2.5 py-1.5 text-xs font-medium text-label hover:bg-hover"
+                        >
+                          Watch
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
 
             {/* Upcoming Program Schedule */}
             {activeEpg.upcoming.length > 0 && (

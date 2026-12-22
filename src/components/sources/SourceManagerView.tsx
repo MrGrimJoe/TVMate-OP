@@ -14,7 +14,9 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { takeLinkDraft } from '../../nav/drafts';
+import { classifyMediaUrl } from '../../media/urlClassifier';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
 import { redactUrl, sanitizeUrl } from '../../security/cryptoVault';
@@ -87,6 +89,28 @@ export const SourceManagerView: React.FC = () => {
     }
     setModalOpen(true);
   };
+
+  // A provider address sent over from Add link opens the form with what could be read from it filled in.
+  useEffect(() => {
+    const draft = takeLinkDraft();
+    if (!draft) return;
+    openEditor();
+    const c = classifyMediaUrl(draft);
+    if (!c.isValid) return;
+    try {
+      const u = new URL(c.sanitizedUrl);
+      const type: SourceType = c.likelySourceType === 'stalker' ? 'stalker' : c.likelySourceType === 'xtream' ? 'xtream' : 'm3u';
+      setSourceType(type);
+      const base = u.origin + u.pathname.replace(/\/(player_api|get|xmltv)\.php$/i, '').replace(/\/+$/, '');
+      setUrl(type === 'm3u' ? c.sanitizedUrl : base);
+      setUsername(u.searchParams.get('username') ?? '');
+      setPassword(u.searchParams.get('password') ?? '');
+      setName(u.hostname);
+    } catch {
+      // Leave the form as it is.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

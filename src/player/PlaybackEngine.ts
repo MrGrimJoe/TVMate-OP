@@ -11,6 +11,9 @@ import {
   KEY_SYSTEM_IDS,
   selectDrmConfig,
 } from './drm';
+import { startDash } from './engines/dash';
+import type { EngineHost } from './engines/host';
+import { startHls } from './engines/hls';
 import { hlsTwinOfTs, startMpegts, type MpegtsHandle } from './engines/mpegts';
 import { isWebRtcSupported, startWhep } from './engines/webrtc';
 import { findActiveCueText, parseSubtitleContent, type SubtitleCue } from './subtitleParser';
@@ -465,12 +468,12 @@ export class PlaybackEngine {
     }
 
     if (isDashStream) {
-      await this.loadDash(target.streamUrl, video, token, target.resumePositionSeconds, drm);
+      await startDash(this.host, target.streamUrl, video, token, target.resumePositionSeconds, drm);
       return;
     }
 
     if (isHlsStream) {
-      await this.loadHls(target.streamUrl, video, token, target.resumePositionSeconds, drm);
+      await startHls(this.host, target.streamUrl, video, token, target.resumePositionSeconds, drm);
       return;
     }
 
@@ -501,275 +504,23 @@ export class PlaybackEngine {
     }
   }
 
-  private async loadHls(
-    url: string,
-    video: HTMLVideoElement,
-    token: number,
-    resumeAt?: number,
-    drm?: DrmConfig
-  ): Promise<void> {
-    let HlsCtor: typeof Hls;
-    try {
-      HlsCtor = (await import('hls.js')).default;
-    } catch {
-      if (token === this.loadToken) {
-        this.handlePlaybackFailure('The HLS player could not be loaded. Check your connection and try again.');
-      }
-      return;
-    }
-    if (token !== this.loadToken || this.destroyed) return;
-
-    if (HlsCtor.isSupported()) {
-      const config: Partial<HlsConfig> = {
-        enableWorker: true,
-        lowLatencyMode: this.preferLowLatency,
-        backBufferLength: 60,
-        startPosition: resumeAt && resumeAt > 3 ? resumeAt : -1,
-      };
-
-      if (drm) {
-        const keySystem = KEY_SYSTEM_IDS[drm.system];
-        const headers = drm.licenseHeaders ?? {};
-        config.emeEnabled = true;
-        config.drmSystems = {
-          [keySystem]: {
-            licenseUrl: drm.licenseServerUrl ?? '',
-            ...(drm.certificateUrl ? { serverCertificateUrl: drm.certificateUrl } : {}),
-          },
-        } as unknown as HlsConfig['drmSystems'];
-        config.licenseXhrSetup = (xhr, licenseUrl) => {
-          if (xhr.readyState === 0) xhr.open('POST', licenseUrl, true);
-          for (const [name, value] of Object.entries(headers)) {
-            xhr.setRequestHeader(name, value);
-          }
-        };
-      }
-
-      const hls = new HlsCtor(config);
-      this.hls = hls;
-      this.emit({
-        stats: { engineName: 'HLS.js', formatLabel: 'HLS', drmSystem: this.activeDrmLabel },
-      });
-
-      hls.loadSource(url);
-      hls.attachMedia(video);
-
-      hls.on(HlsCtor.Events.MANIFEST_PARSED, (_evt, data) => {
-        const qualities: QualityOption[] = [
-          { id: 'auto', label: 'Auto' },
-          ...data.levels.map((lvl, idx) => ({
-            id: String(idx),
-            label: lvl.height ? `${lvl.height}p` : `${Math.round(lvl.bitrate / 1000)} kbps`,
-            height: lvl.height,
-            bitrateKbps: Math.round(lvl.bitrate / 1000),
-          })),
-        ];
-
-        const audioTracks: TrackOption[] = hls.audioTracks.map((t, idx) => ({
-          id: String(idx),
-          label: t.name || t.lang || `Audio ${idx + 1}`,
-          language: t.lang,
-        }));
-
-        const embeddedSubs: TrackOption[] = hls.subtitleTracks.map((t, idx) => ({
-          id: `hls_sub_${idx}`,
-          label: t.name || t.lang || `Subtitle ${idx + 1}`,
-          language: t.lang,
-        }));
-
-        const externalSubs: TrackOption[] = Array.from(this.externalSubtitles.keys()).map((k) => ({
-          id: k,
-          label: k,
-          isExternal: true,
-        }));
-
-        this.emit({
-          qualities,
-          audioTracks,
-          currentAudioTrackId: hls.audioTrack >= 0 ? String(hls.audioTrack) : 'default',
-          subtitleTracks: [...embeddedSubs, ...externalSubs],
-        });
-
-        video.play().catch(() => {
-          this.emit({ status: 'paused' });
-        });
-      });
-
-      // A finished playlist (#EXT-X-ENDLIST) is on-demand content: allow seeking and resume.
-      hls.on(HlsCtor.Events.LEVEL_LOADED, (_evt, data) => {
-        if (!data.details.live && this.snapshot.isLive) {
-          this.emit({ isLive: false, seekable: true });
-        }
-      });
-
-      hls.on(HlsCtor.Events.LEVEL_SWITCHED, (_evt, data) => {
-        const lvl = hls.levels[data.level];
-        if (lvl) {
-          this.emit({
-            stats: {
-              ...this.snapshot.stats,
-              bitrateKbps: Math.round(lvl.bitrate / 1000),
-              resolution: lvl.width && lvl.height ? `${lvl.width}x${lvl.height}` : this.snapshot.stats.resolution,
-            },
-          });
-        }
-      });
-
-      hls.on(HlsCtor.Events.ERROR, (_evt, data) => {
-        if (!data.fatal) return;
-        if (data.type === HlsCtor.ErrorTypes.KEY_SYSTEM_ERROR) {
-          const detail = `${data.details}${data.error?.message ? `: ${data.error.message}` : ''}`;
-          this.handlePlaybackFailure(explainDrmFailure(`DRM error (${detail}).`), { retriable: false });
-        } else if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
-          this.handlePlaybackFailure('HLS network error while fetching stream segments.');
-        } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR) {
-          // Try to recover a few times; a stream that keeps failing decode will never recover.
-          if (this.hlsMediaRecoveries < 3) {
-            this.hlsMediaRecoveries++;
-            hls.recoverMediaError();
-          } else {
-            this.handlePlaybackFailure('The stream keeps failing to decode (unsupported codec or corrupt data).');
-          }
-        } else {
-          this.handlePlaybackFailure(`Fatal HLS error: ${data.details}`);
-        }
-      });
-      return;
-    }
-
-    // Native HLS fallback (Safari / iOS without MSE)
-    if (drm) {
-      this.emit({
-        status: 'unsupported',
-        errorMessage:
-          'Protected HLS needs Media Source Extensions, which this browser does not provide for HLS playback.',
-      });
-      return;
-    }
-
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      this.emit({ stats: { engineName: 'Native HLS', formatLabel: 'HLS' } });
-      video.src = url;
-      if (resumeAt && resumeAt > 3) {
-        video.addEventListener(
-          'loadedmetadata',
-          () => {
-            if (this.videoEl && resumeAt < this.videoEl.duration - 5) {
-              this.videoEl.currentTime = resumeAt;
-            }
-          },
-          { once: true }
-        );
-      }
-      video.play().catch(() => {
-        this.emit({ status: 'paused' });
-      });
-      return;
-    }
-
-    this.emit({
-      status: 'unsupported',
-      errorMessage: 'HLS playback is not supported in this browser.',
-    });
-  }
-
-  private buildDashProtectionData(drm: DrmConfig): Record<string, Record<string, unknown>> {
-    const keySystem = KEY_SYSTEM_IDS[drm.system];
-    const data: Record<string, unknown> = { priority: 0 };
-
-    if (drm.licenseServerUrl) data.serverURL = drm.licenseServerUrl;
-    if (drm.licenseHeaders) data.httpRequestHeaders = drm.licenseHeaders;
-    if (drm.certificateUrl) data.certUrls = [drm.certificateUrl];
-
-    if (drm.system === 'clearkey' && drm.clearKeys) {
-      const keys: Record<string, string> = {};
-      for (const [kid, key] of Object.entries(drm.clearKeys)) {
-        keys[hexToBase64Url(kid)] = hexToBase64Url(key);
-      }
-      data.clearkeys = keys;
-    }
-
-    return { [keySystem]: data };
-  }
-
-  private async loadDash(
-    url: string,
-    video: HTMLVideoElement,
-    token: number,
-    resumeAt?: number,
-    drm?: DrmConfig
-  ): Promise<void> {
-    try {
-      const dashjs = await import('dashjs');
-      if (token !== this.loadToken || this.destroyed) return;
-
-      const player = dashjs.MediaPlayer().create();
-      this.dashPlayer = player;
-      this.emit({
-        stats: { engineName: 'dash.js', formatLabel: 'MPEG-DASH', drmSystem: this.activeDrmLabel },
-      });
-
-      if (drm) {
-        player.setProtectionData(
-          this.buildDashProtectionData(drm) as unknown as Parameters<typeof player.setProtectionData>[0]
-        );
-      }
-
-      player.initialize();
-      player.attachView(video);
-      player.setAutoPlay(true);
-      player.attachSource(url, resumeAt && resumeAt > 3 ? resumeAt : undefined);
-
-      player.on(dashjs.MediaPlayer.events.STREAM_INITIALIZED, () => {
-        const reps = player.getRepresentationsByType('video') || [];
-        const qualities: QualityOption[] = [
-          { id: 'auto', label: 'Auto' },
-          ...reps.map((r, idx) => ({
-            id: String(idx),
-            label: r.height ? `${r.height}p` : `${Math.round(r.bitrateInKbit)} kbps`,
-            height: r.height,
-            bitrateKbps: Math.round(r.bitrateInKbit),
-          })),
-        ];
-
-        const audioTracks = (player.getTracksFor('audio') || []).map((t, idx) => ({
-          id: String(idx),
-          label: t.lang || `Audio ${idx + 1}`,
-          language: t.lang || undefined,
-        }));
-
-        this.emit({ qualities, audioTracks });
-        if (!player.isDynamic() && this.snapshot.isLive) {
-          this.emit({ isLive: false, seekable: true });
-        }
-      });
-
-      if (drm) {
-        player.on(dashjs.MediaPlayer.events.KEY_ERROR, (e) => {
-          const err = (e as { error?: { message?: string; code?: number } }).error;
-          this.handlePlaybackFailure(explainDrmFailure(err?.message || 'The license request failed.'), {
-            retriable: false,
-          });
-        });
-        player.on(dashjs.MediaPlayer.events.LICENSE_REQUEST_COMPLETE, (e) => {
-          const err = (e as { error?: { message?: string } }).error;
-          if (err) {
-            this.handlePlaybackFailure(explainDrmFailure(err.message || 'The license request failed.'), {
-              retriable: false,
-            });
-          }
-        });
-      }
-
-      player.on(dashjs.MediaPlayer.events.ERROR, (e) => {
-        const err = (e as { error?: { message?: string; code?: number } }).error;
-        const msg = err?.message || 'MPEG-DASH playback error';
-        this.handlePlaybackFailure(drm ? explainDrmFailure(msg) : msg);
-      });
-    } catch (err) {
-      this.handlePlaybackFailure(err instanceof Error ? err.message : 'Failed to initialize MPEG-DASH engine.');
-    }
-  }
+  /** The narrow view of this engine that the HLS and DASH loaders are given. */
+  private readonly host: EngineHost = (() => {
+    const engine = this;
+    return {
+      get snapshot() { return engine.snapshot; },
+      get videoEl() { return engine.videoEl; },
+      get preferLowLatency() { return engine.preferLowLatency; },
+      get drmLabel() { return engine.activeDrmLabel; },
+      isCurrent: (token: number) => token === engine.loadToken && !engine.destroyed,
+      emit: (patch: Partial<PlaybackSnapshot>) => engine.emit(patch),
+      fail: (reason: string, opts?: { retriable?: boolean }) => engine.handlePlaybackFailure(reason, opts),
+      externalSubtitleKeys: () => Array.from(engine.externalSubtitles.keys()),
+      allowHlsMediaRecovery: () => engine.hlsMediaRecoveries++ < 3,
+      setHls: (hls: Hls) => { engine.hls = hls; },
+      setDash: (player: DashJs.MediaPlayerClass) => { engine.dashPlayer = player; },
+    } satisfies EngineHost;
+  })();
 
   private async loadMpegts(
     target: PlaybackTarget,

@@ -11,7 +11,8 @@ import {
 } from '../data/samplePack';
 import { sortByTitle, sortChannels } from '../db/order';
 import { localDb } from '../db/indexedDb';
-import { credentialVault, hashPin, pinHashNeedsUpgrade, redactUrl, verifyPinHash } from '../security/cryptoVault';
+import { credentialVault, redactUrl } from '../security/cryptoVault';
+import { useParental, useVault } from './security';
 import type {
   AppSection,
   AppSettings,
@@ -129,8 +130,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [selectedVod, setSelectedVod] = useState<VodItem | null>(null);
   const [selectedSeries, setSelectedSeries] = useState<SeriesItem | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [parentalUnlocked, setParentalUnlocked] = useState(false);
-  const [vaultUnlocked, setVaultUnlocked] = useState(false);
 
   const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
   const playRequestRef = useRef(0);
@@ -321,40 +320,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  const verifyParentalPin = useCallback(
-    async (pin: string) => {
-      if (!settings.parentalPinHash) {
-        setParentalUnlocked(true);
-        return true;
-      }
-      if (await verifyPinHash(pin, settings.parentalPinHash)) {
-        setParentalUnlocked(true);
-        // Quietly move older hashes to the current iteration count while the correct PIN is at hand.
-        if (pinHashNeedsUpgrade(settings.parentalPinHash)) {
-          void hashPin(pin).then((upgraded) => updateSettings({ parentalPinHash: upgraded })).catch(() => {});
-        }
-        return true;
-      }
-      return false;
-    },
-    [settings.parentalPinHash, updateSettings]
-  );
-
-  const lockParental = useCallback(() => setParentalUnlocked(false), []);
-
-  const setParentalPin = useCallback(
-    async (pin: string) => {
-      if (!pin.trim()) {
-        await updateSettings({ parentalPinHash: undefined });
-        setParentalUnlocked(true);
-        return;
-      }
-      const hashed = await hashPin(pin.trim());
-      await updateSettings({ parentalPinHash: hashed });
-      setParentalUnlocked(false);
-    },
-    [updateSettings]
-  );
+  const { parentalUnlocked, verifyParentalPin, lockParental, setParentalPin } = useParental(settings, updateSettings);
+  const { vaultUnlocked, unlockVault, lockVault } = useVault();
 
   const recordPlaybackProgress = useCallback(
     async (target: PlaybackTarget, positionSeconds: number, durationSeconds: number) => {
@@ -857,38 +824,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const resetAllAppData = useCallback(async () => {
-    credentialVault.lock();
-    setVaultUnlocked(false);
+    lockVault();
     await localDb.clearAllData();
     window.dispatchEvent(new Event('tvmate:reset'));
     await loadAllFromDb();
-  }, [loadAllFromDb]);
-
-  const unlockVault = useCallback(async (passphrase: string) => {
-    try {
-      const secrets = await localDb.getVaultSecrets();
-      const ok = await credentialVault.unlock(passphrase, secrets);
-      setVaultUnlocked(ok);
-      if (ok) {
-        // Re-key older vaults at the current iteration count. Failure leaves the existing records untouched.
-        void credentialVault
-          .upgradeRecords(passphrase, secrets)
-          .then(async (upgraded) => {
-            for (const rec of upgraded) await localDb.saveVaultSecret(rec);
-          })
-          .catch(() => {});
-      }
-      return ok;
-    } catch {
-      setVaultUnlocked(false);
-      return false;
-    }
-  }, []);
-
-  const lockVault = useCallback(() => {
-    credentialVault.lock();
-    setVaultUnlocked(false);
-  }, []);
+  }, [loadAllFromDb, lockVault]);
 
   const value = useMemo<AppContextValue>(() => ({
     ready,
