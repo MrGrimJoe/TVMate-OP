@@ -307,7 +307,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         const code = err instanceof ProviderApiError ? err.code : 'network';
-        if (code !== 'network' && code !== 'provider_unavailable' && code !== 'rate_limited') {
+        if (code !== 'network' && code !== 'provider_unavailable' && code !== 'rate_limited' && code !== 'disclosure_changed') {
           clearPendingInvitation();
           tokenRef.current = null;
         }

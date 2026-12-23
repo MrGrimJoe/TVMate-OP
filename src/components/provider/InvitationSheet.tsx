@@ -5,7 +5,7 @@ import { INVITATION_ERROR_COPY, type InvitationPreview, type SharedFieldId } fro
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_RE = /^\+?[0-9 ()-]{6,20}$/;
-const RETRYABLE = new Set(['network', 'provider_unavailable', 'rate_limited']);
+const RETRYABLE = new Set(['network', 'provider_unavailable', 'rate_limited', 'disclosure_changed']);
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -318,7 +318,7 @@ export const InvitationSheet: React.FC = () => {
               {retryable && (
                 <button
                   type="button"
-                  onClick={preview ? returnToReview : retryPreview}
+                  onClick={preview && invitation.errorCode !== 'disclosure_changed' ? returnToReview : retryPreview}
                   className="rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-pressed"
                 >
                   Try again

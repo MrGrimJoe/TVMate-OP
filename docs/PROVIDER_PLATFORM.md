@@ -4,6 +4,8 @@ This is the hand-off document for building the provider site (portal, admin and 
 
 Reference SQL: [`docs/backend/schema.sql`](backend/schema.sql).
 
+> **Implementation status.** The backend described below now exists in the site repository (`MrGrimJoe/Site-`: `functions/`, `migrations/`, `docs/BACKEND.md`). Set `VITE_TVMATE_API_URL` to the site's origin. Notes where the implementation is more specific than this document: unknown or retired installs and bad signatures answer `401 invitation_invalid`; a changed consent disclosure answers `409 disclosure_changed` (the app re-reads the invitation); the quota is enforced by D1 triggers, so revoked and expired unused tokens free their slot automatically.
+
 ## 1. Principles that shape the app
 
 - TVmate OP is a universal media player first. Every provider feature is optional and lazy-loaded. With no backend configured, the app behaves as before and the provider UI says the feature is not enabled.
@@ -46,7 +48,7 @@ The app stores the captured token in `localStorage` for 24 hours and re-opens th
 
 Base URL: `VITE_TVMATE_API_URL`. JSON in and out. All error bodies: `{ "error": { "code": "<code>", "reference"?: "<support ref>", "retryAfterSeconds"?: n } }`.
 
-Error codes the app understands: `invitation_expired`, `invitation_used`, `invitation_revoked`, `invitation_invalid`, `provider_unavailable`, `provisioning_in_progress`, `provisioning_failed`, `rate_limited`, `unsupported_request`. Any other 4xx is shown as `invitation_invalid`; 5xx as `provider_unavailable`; 429 as `rate_limited`. Never put database detail in a message.
+Error codes the app understands: `invitation_expired`, `invitation_used`, `invitation_revoked`, `invitation_invalid`, `provider_unavailable`, `provisioning_in_progress`, `provisioning_failed`, `rate_limited`, `disclosure_changed`, `unsupported_request`. Any other 4xx is shown as `invitation_invalid`; 5xx as `provider_unavailable`; 429 as `rate_limited`. Never put database detail in a message.
 
 ### 4.1 Request authentication
 

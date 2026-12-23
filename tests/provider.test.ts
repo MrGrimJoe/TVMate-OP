@@ -143,3 +143,12 @@ describe('response validation', () => {
     expect(parseProvisionedSource({ type: 'stalker', url: 'https://a.example', macAddress: '00:1A:79:00:00:01' })?.type).toBe('stalker');
   });
 });
+
+describe('error codes shared with the backend', () => {
+  it('has copy for every code the site can return', async () => {
+    const { INVITATION_ERROR_COPY } = await import('../src/provider/types');
+    for (const code of ['invitation_expired', 'invitation_used', 'invitation_revoked', 'invitation_invalid', 'provider_unavailable', 'rate_limited', 'disclosure_changed', 'unsupported_request']) {
+      expect(INVITATION_ERROR_COPY[code as keyof typeof INVITATION_ERROR_COPY], code).toBeTruthy();
+    }
+  });
+});

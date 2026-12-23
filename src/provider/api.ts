@@ -44,6 +44,7 @@ const KNOWN_ERROR_CODES = new Set<InvitationErrorCode>([
   'provisioning_in_progress',
   'provisioning_failed',
   'rate_limited',
+  'disclosure_changed',
   'unsupported_request',
 ]);
 

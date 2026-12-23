@@ -12,6 +12,7 @@ export type InvitationErrorCode =
   | 'provisioning_in_progress'
   | 'provisioning_failed'
   | 'rate_limited'
+  | 'disclosure_changed'
   | 'not_configured'
   | 'unsupported_request'
   | 'network';
@@ -48,6 +49,10 @@ export const INVITATION_ERROR_COPY: Record<InvitationErrorCode, { title: string;
   rate_limited: {
     title: 'Too many attempts',
     body: 'Please wait a moment before trying again.',
+  },
+  disclosure_changed: {
+    title: 'Invitation terms changed',
+    body: 'The provider updated what this invitation shares. Review it again before accepting. Nothing was shared or used.',
   },
   not_configured: {
     title: 'Not available in this build',
