@@ -257,6 +257,8 @@ export async function syncStalkerSource(sourceId: string, config: StalkerConfig)
       id: `${sourceId}_stk_${row.id ?? idx + 1}`,
       sourceId,
       number: Number(row.number) || idx + 1,
+      order: idx + 1,
+      numberFromSource: Number(row.number) > 0,
       name: sanitizeText(row.name, 160) || `Channel ${idx + 1}`,
       streamUrl,
       formatHint,

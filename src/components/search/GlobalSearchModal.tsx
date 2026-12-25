@@ -1,6 +1,7 @@
 import { Camera, Film, FolderCog, Layers, Search, Tv, X } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { channelTarget, matchesChannelQuery } from '../../media/channels';
 import { MediaArtwork } from '../ui/MediaArtwork';
 
 export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -23,7 +24,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
     if (!q) return null;
 
     const matchedChannels = channels
-      .filter((c) => c.name.toLowerCase().includes(q) || c.group.toLowerCase().includes(q))
+      .filter((c) => matchesChannelQuery(c, q))
       .slice(0, 8);
 
     const matchedVod = vod
@@ -121,20 +122,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
                         type="button"
                         onClick={() => {
                           onClose();
-                          playMedia({
-                            id: ch.id,
-                            kind: 'channel',
-                            sourceId: ch.sourceId,
-                            title: ch.name,
-                            subtitle: ch.group,
-                            streamUrl: ch.streamUrl,
-                            formatHint: ch.formatHint,
-                            poster: ch.logo,
-                            isLive: true,
-                            supportsTimeshift: ch.supportsCatchup,
-                            epgId: ch.epgId,
-                            channelNumber: ch.number,
-                          });
+                          playMedia(channelTarget(ch));
                         }}
                         className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-white/5"
                       >

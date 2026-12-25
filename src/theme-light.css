@@ -43,7 +43,6 @@ html[data-theme='light'] [class~="border-white/10"] { border-color: rgb(15 23 42
 html[data-theme='light'] [class~="border-white/15"] { border-color: rgb(15 23 42 / 0.23); }
 html[data-theme='light'] [class~="border-white/60"] { border-color: rgb(15 23 42 / 0.5); }
 html[data-theme='light'] [class~="border-white/[0.04]"] { border-color: rgb(15 23 42 / 0.076); }
-html[data-theme='light'] [class~="border-white/[0.05]"] { border-color: rgb(15 23 42 / 0.09); }
 html[data-theme='light'] [class~="border-white/[0.06]"] { border-color: rgb(15 23 42 / 0.104); }
 html[data-theme='light'] [class~="border-white/[0.07]"] { border-color: rgb(15 23 42 / 0.118); }
 html[data-theme='light'] [class~="border-white/[0.08]"] { border-color: rgb(15 23 42 / 0.132); }
@@ -55,7 +54,6 @@ html[data-theme='light'] [class~="hover:bg-white/15"]:hover { background-color: 
 html[data-theme='light'] [class~="hover:bg-white/5"]:hover { background-color: rgb(15 23 42 / 0.028); }
 html[data-theme='light'] [class~="hover:bg-white/[0.03]"]:hover { background-color: rgb(15 23 42 / 0.017); }
 html[data-theme='light'] [class~="hover:bg-white/[0.04]"]:hover { background-color: rgb(15 23 42 / 0.022); }
-html[data-theme='light'] [class~="hover:border-white/15"]:hover { border-color: rgb(15 23 42 / 0.23); }
 html[data-theme='light'] [class~="hover:border-white/20"]:hover { border-color: rgb(15 23 42 / 0.3); }
 
 /* ...restored inside dark-forced areas */
@@ -68,7 +66,6 @@ html[data-theme='light'] [data-force-dark] [class~="border-white/10"] { border-c
 html[data-theme='light'] [data-force-dark] [class~="border-white/15"] { border-color: rgb(255 255 255 / 0.15); }
 html[data-theme='light'] [data-force-dark] [class~="border-white/60"] { border-color: rgb(255 255 255 / 0.6); }
 html[data-theme='light'] [data-force-dark] [class~="border-white/[0.04]"] { border-color: rgb(255 255 255 / 0.04); }
-html[data-theme='light'] [data-force-dark] [class~="border-white/[0.05]"] { border-color: rgb(255 255 255 / 0.05); }
 html[data-theme='light'] [data-force-dark] [class~="border-white/[0.06]"] { border-color: rgb(255 255 255 / 0.06); }
 html[data-theme='light'] [data-force-dark] [class~="border-white/[0.07]"] { border-color: rgb(255 255 255 / 0.07); }
 html[data-theme='light'] [data-force-dark] [class~="border-white/[0.08]"] { border-color: rgb(255 255 255 / 0.08); }
@@ -80,7 +77,6 @@ html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/15"]:hover { 
 html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/5"]:hover { background-color: rgb(255 255 255 / 0.05); }
 html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/[0.03]"]:hover { background-color: rgb(255 255 255 / 0.03); }
 html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/[0.04]"]:hover { background-color: rgb(255 255 255 / 0.04); }
-html[data-theme='light'] [data-force-dark] [class~="hover:border-white/15"]:hover { border-color: rgb(255 255 255 / 0.15); }
 html[data-theme='light'] [data-force-dark] [class~="hover:border-white/20"]:hover { border-color: rgb(255 255 255 / 0.2); }
 
 /* pale status colours become readable on a light surface */

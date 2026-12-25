@@ -459,14 +459,16 @@ export const PlayerOverlay: React.FC = () => {
               {redactUrl(activePlayback.streamUrl)}
             </p>
             <div className="mt-5 flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => void engineRef.current?.retry()}
-                className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Retry Connection</span>
-              </button>
+              {!(snap.status === 'unsupported' && activePlayback.drm?.length) && (
+                <button
+                  type="button"
+                  onClick={() => void engineRef.current?.retry()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Retry Connection</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={closePlayer}

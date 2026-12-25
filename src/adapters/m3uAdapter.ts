@@ -204,10 +204,15 @@ export function parseM3uPlaylist(
       const catchupDays = Number.parseInt(attrs['catchup-days'] || '0', 10);
       const supportsCatchup = Boolean(catchupAttr && catchupAttr !== 'none');
 
+      const providedNumber = Number.parseInt(attrs['tvg-chno'] || attrs['channel-number'] || '', 10);
+      const hasProvidedNumber = Number.isFinite(providedNumber) && providedNumber > 0;
+
       channels.push({
         id: `${sourceId}_ch_${channelCounter}`,
         sourceId,
-        number: channelCounter,
+        number: hasProvidedNumber ? providedNumber : channelCounter,
+        order: channelCounter,
+        numberFromSource: hasProvidedNumber,
         name: title,
         streamUrl: urlCheck.url,
         formatHint: inferFormatHint(urlCheck.url),

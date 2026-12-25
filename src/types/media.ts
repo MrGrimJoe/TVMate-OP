@@ -117,7 +117,12 @@ export interface MediaSource {
 export interface Channel {
   id: string;
   sourceId: string;
+  /** Position in the channel list. Only a real channel number when `numberFromSource` is true. */
   number: number;
+  /** Position within the source, so the provider's own order survives storage. */
+  order?: number;
+  /** True when the provider assigned this number (for example tvg-chno). Numbers are shown only then. */
+  numberFromSource?: boolean;
   name: string;
   streamUrl: string;
   formatHint?: MediaFormat;
@@ -285,6 +290,10 @@ export interface AppSettings {
   lockedGroups: string[];
   lockedChannelIds: string[];
   hiddenGroups: string[];
+  /** Which Home widgets to show and in what order. Unset means the defaults. */
+  homeWidgets?: { order: string[]; hidden: string[] };
+  /** 'recede' is an experimental look where chrome fades into the background. */
+  appearance: 'standard' | 'recede';
   defaultAspectRatio: AspectRatioMode;
   defaultPlaybackSpeed: number;
   autoReconnect: boolean;

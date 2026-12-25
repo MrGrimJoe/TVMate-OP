@@ -28,7 +28,5 @@
     "noEmit": true,
     "strict": true
   },
-  "exclude": [
-    "dist"
-  ]
+  "exclude": ["dist", "node_modules", "backend"]
 }

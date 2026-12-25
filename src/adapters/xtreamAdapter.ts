@@ -235,6 +235,8 @@ export async function syncXtreamSource(
         id: `${sourceId}_xt_live_${item.stream_id}`,
         sourceId,
         number: item.num || idx + 1,
+        order: idx + 1,
+        numberFromSource: false,
         name: sanitizeText(item.name, 160) || `Channel ${idx + 1}`,
         streamUrl: `${base}/live/${XT_USER_TOKEN}/${XT_PASS_TOKEN}/${item.stream_id}.${liveExt}`,
         formatHint: liveExt === 'm3u8' ? 'hls' : 'unknown',

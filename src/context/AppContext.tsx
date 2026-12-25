@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { deriveCapabilities, planNavigation, type Capabilities, type NavPlan } from '../media/capabilities';
+import { orderChannels } from '../media/channels';
 import { refreshSourceData, resolveStreamUrl, streamNeedsResolution, testSourceConnection } from '../adapters/sourceRegistry';
 import {
   buildSampleEpg,
@@ -9,7 +11,7 @@ import {
   SAMPLE_SOURCE_ID,
   SAMPLE_VOD,
 } from '../data/samplePack';
-import { sortByTitle, sortChannels } from '../db/order';
+import { sortByTitle } from '../db/order';
 import { localDb } from '../db/indexedDb';
 import { credentialVault, redactUrl } from '../security/cryptoVault';
 import { useParental, useVault } from './security';
@@ -44,6 +46,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   lockedGroups: [],
   lockedChannelIds: [],
   hiddenGroups: [],
+  appearance: 'standard',
   defaultAspectRatio: 'fit',
   defaultPlaybackSpeed: 1,
   autoReconnect: true,
@@ -57,6 +60,10 @@ interface AppContextValue {
   ready: boolean;
   section: AppSection;
   setSection: (s: AppSection) => void;
+  /** What the user's sources actually contain. The interface is built from this. */
+  capabilities: Capabilities;
+  /** Which sections and menus are worth showing for that content. */
+  navPlan: NavPlan;
   sources: MediaSource[];
   channels: Channel[];
   vod: VodItem[];
@@ -68,6 +75,8 @@ interface AppContextValue {
   profiles: UserProfile[];
   settings: AppSettings;
   activePlayback: PlaybackTarget | null;
+  /** True while any source is syncing in the background. */
+  isSyncing: boolean;
   playMedia: (target: PlaybackTarget) => void;
   /** Rebuilds a playable target for a history entry from the current catalog. Null when it is no longer available. */
   resolveHistoryTarget: (entry: HistoryEntry) => PlaybackTarget | null;
@@ -132,6 +141,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [searchOpen, setSearchOpen] = useState(false);
 
   const settingsRef = useRef<AppSettings>(DEFAULT_SETTINGS);
+  const [syncCount, setSyncCount] = useState(0);
+  /** Wraps a background sync so the interface can show it quietly instead of with banners. */
+  const trackSync = useCallback(async <T,>(work: Promise<T>): Promise<T> => {
+    setSyncCount((n) => n + 1);
+    try {
+      return await work;
+    } finally {
+      setSyncCount((n) => n - 1);
+    }
+  }, []);
   const playRequestRef = useRef(0);
   const historyRef = useRef<HistoryEntry[]>([]);
   historyRef.current = history;
@@ -219,7 +238,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       settingsRef.current = resolvedSettings;
       setSources(nextSources);
-      setChannels(sortChannels(nextChannels));
+      // IndexedDB hands records back in key order (text), so restore the provider's own order.
+      setChannels(orderChannels(nextChannels, nextSources));
       setVod(sortByTitle(nextVod));
       setSeries(sortByTitle(nextSeries));
       setEpg(nextEpg);
@@ -308,6 +328,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () => epg.filter((e) => visibleSourceIds.has(e.sourceId)),
     [epg, visibleSourceIds]
   );
+
+  const capabilities = useMemo(
+    () => deriveCapabilities({ channels: filteredChannels, vod: filteredVod, series: filteredSeries, cameras, epg: filteredEpg, favorites, history }),
+    [filteredChannels, filteredVod, filteredSeries, cameras, filteredEpg, favorites, history]
+  );
+  const navPlan = useMemo(() => planNavigation(capabilities), [capabilities]);
+
+  // Land on a screen that has something in it, and leave one that no longer does.
+  const landedRef = useRef(false);
+  const hadContentRef = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
+    const contentSections: AppSection[] = ['home', 'live', 'vod', 'series', 'favorites'];
+    const hasContent = capabilities.contentSections > 0;
+    const missing = contentSections.includes(section) && !navPlan.primary.includes(section);
+    const firstContent = hasContent && !hadContentRef.current && landedRef.current;
+    if (!landedRef.current || missing) {
+      landedRef.current = true;
+      if (missing || section === 'home') setSection(navPlan.landing);
+    } else if (firstContent && section === 'sources') {
+      // The first source just finished syncing: take the user to what it brought.
+      setSection(navPlan.landing);
+    }
+    hadContentRef.current = hasContent;
+  }, [ready, navPlan, section, capabilities.contentSections]);
 
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings>) => {
@@ -607,11 +652,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (options?.syncAfterSave !== false && (prepared.type === 'm3u' || prepared.type === 'xmltv' || prepared.type === 'xtream' || prepared.type === 'stalker')) {
         try {
-          const outcome = await refreshSourceData(prepared, {
+          const outcome = await trackSync(refreshSourceData(prepared, {
             overrideSecret: options?.plainSecret,
             rawPlaylistText: options?.rawPlaylistText,
             rawXmltvText: options?.rawXmltvText,
-          });
+          }));
           await loadAllFromDb();
           return {
             ok: true,
@@ -693,7 +738,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       try {
-        const outcome = await refreshSourceData(target);
+        const outcome = await trackSync(refreshSourceData(target));
         await loadAllFromDb();
         return {
           ok: true,
@@ -834,6 +879,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ready,
     section,
     setSection,
+    capabilities,
+    navPlan,
     sources,
     channels: filteredChannels,
     vod: filteredVod,
@@ -846,6 +893,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     settings,
     activePlayback,
     playMedia,
+    isSyncing: syncCount > 0,
     resolveHistoryTarget,
     closePlayer,
     cacheSeriesSeasons,
@@ -882,7 +930,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     lockVault,
   }), [
     ready, section, sources, filteredChannels, filteredVod, filteredSeries, filteredEpg, cameras, favorites,
-    history, profiles, settings, activePlayback, playMedia, resolveHistoryTarget, closePlayer, cacheSeriesSeasons, selectedVod,
+    capabilities, navPlan, syncCount, history, profiles, settings, activePlayback, playMedia, resolveHistoryTarget, closePlayer, cacheSeriesSeasons, selectedVod,
     selectedSeries, searchOpen, parentalUnlocked, verifyParentalPin, lockParental,
     setParentalPin, updateSettings, toggleFavorite, isFavorite, recordPlaybackProgress, clearWatchHistory,
     saveSource, deleteSource, toggleSourceEnabled, setDefaultSource, syncSource, testSource, saveCamera,

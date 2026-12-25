@@ -1,29 +1,27 @@
-import {
-  CalendarClock,
-  Eye,
-  EyeOff,
-  Heart,
-  History,
-  Lock,
-  Maximize2,
-  Play,
-  Radio,
-  Search,
-  Unlock,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { VirtualList } from '../ui/virtual';
+import { Tv } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canCatchUp, catchupUrlFor, pastPrograms } from '../../catchup/catchup';
 import { useApp } from '../../context/AppContext';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { channelTarget, summariseGroups } from '../../media/channels';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
 import type { Channel, EpgProgram } from '../../types/media';
-import { MediaArtwork } from '../ui/MediaArtwork';
+import { ChannelActions } from './ChannelActions';
+import { ChannelDetail } from './ChannelDetail';
+import { computeWindow } from '../ui/virtual';
+import { ChannelRow } from './ChannelRow';
+import { GroupBar, ManageGroups, type Chip } from './GroupBar';
+import { PinPrompt } from './PinPrompt';
 
-function formatClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
+const ALL = '__all__';
+const FAVORITES = '__fav__';
+const RECENT = '__recent__';
+/** One row: 52px of content and a 1px hairline. The list is windowed, so this must be exact. */
+const ROW_HEIGHT = 53;
+const COLUMN_MIN = 320;
+const COLUMN_GAP = 24;
+
+type PinRequest = { title: string; hint: string; run: () => void } | null;
 
 export const LiveTvView: React.FC = () => {
   const {
@@ -32,684 +30,392 @@ export const LiveTvView: React.FC = () => {
     history,
     favorites,
     settings,
+    capabilities,
     updateSettings,
     playMedia,
     toggleFavorite,
     isFavorite,
     parentalUnlocked,
     verifyParentalPin,
-    lockParental,
   } = useApp();
 
-  const [selectedGroup, setSelectedGroup] = useState<string>('__ALL__');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showHiddenGroups, setShowHiddenGroups] = useState(false);
-  const [previewChannel, setPreviewChannel] = useState<Channel | null>(null);
-  const [previewMuted, setPreviewMuted] = useState(true);
-  const [pinPromptOpen, setPinPromptOpen] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState('');
-  const [pendingLockedAction, setPendingLockedAction] = useState<(() => void) | null>(null);
+  const isWide = useMediaQuery('(min-width: 1024px)');
 
-  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
-  const previewEngineRef = useRef<PlaybackEngine | null>(null);
-  const [previewSnap, setPreviewSnap] = useState<PlaybackSnapshot | null>(null);
+  const [active, setActive] = useState(ALL);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [actionsFor, setActionsFor] = useState<Channel | null>(null);
+  const [managing, setManaging] = useState(false);
+  const [pin, setPin] = useState<PinRequest>(null);
+  const [muted, setMuted] = useState(true);
+  const [snapshot, setSnapshot] = useState<PlaybackSnapshot | null>(null);
 
-  // Initialize compact preview playback engine
-  useEffect(() => {
-    const engine = new PlaybackEngine();
-    engine.configure({ autoReconnect: settings.autoReconnect, preferLowLatency: settings.preferLowLatencyHls });
-    previewEngineRef.current = engine;
-    const unsub = engine.subscribe(setPreviewSnap);
-    return () => {
-      unsub();
-      engine.destroy();
-      previewEngineRef.current = null;
-    };
-  }, [settings.autoReconnect, settings.preferLowLatencyHls]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const engineRef = useRef<PlaybackEngine | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [view, setView] = useState({ scrollTop: 0, viewport: 800, width: 360 });
 
-  useEffect(() => {
-    if (previewEngineRef.current && previewVideoRef.current) {
-      previewEngineRef.current.attachVideoElement(previewVideoRef.current);
-    }
-  }, [previewChannel]);
-
-  useEffect(() => {
-    if (!previewChannel || !previewEngineRef.current) return;
-    if (previewMuted !== previewSnap?.muted) {
-      previewEngineRef.current.toggleMute();
-    }
-  }, [previewMuted, previewChannel, previewSnap?.muted]);
-
-  const startPreview = (ch: Channel) => {
-    setPreviewChannel(ch);
-    if (previewEngineRef.current) {
-      previewEngineRef.current.setVolume(previewMuted ? 0 : 0.8);
-      if (previewMuted && !previewSnap?.muted) {
-        previewEngineRef.current.toggleMute();
-      }
-      void previewEngineRef.current.load({
-        id: ch.id,
-        kind: 'channel',
-        sourceId: ch.sourceId,
-        title: ch.name,
-        subtitle: ch.group,
-        streamUrl: ch.streamUrl,
-        formatHint: ch.formatHint,
-        poster: ch.logo,
-        isLive: true,
-        supportsTimeshift: ch.supportsCatchup,
-        epgId: ch.epgId,
-        channelNumber: ch.number,
-      });
-    }
-  };
-
-  const groups = useMemo(() => {
-    const set = new Set<string>();
-    for (const ch of channels) set.add(ch.group);
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [channels]);
-
-  const hiddenSet = useMemo(() => new Set(settings.hiddenGroups), [settings.hiddenGroups]);
-  const lockedGroupSet = useMemo(() => new Set(settings.lockedGroups), [settings.lockedGroups]);
-  const lockedChannelSet = useMemo(() => new Set(settings.lockedChannelIds), [settings.lockedChannelIds]);
-
-  const recentChannelIds = useMemo(
-    () => new Set(history.filter((h) => h.kind === 'channel').map((h) => h.itemId)),
-    [history]
+  const hasPin = Boolean(settings.parentalPinHash);
+  const hiddenGroups = useMemo(() => new Set(settings.hiddenGroups), [settings.hiddenGroups]);
+  const lockedGroups = useMemo(() => new Set(settings.lockedGroups), [settings.lockedGroups]);
+  const lockedChannels = useMemo(() => new Set(settings.lockedChannelIds), [settings.lockedChannelIds]);
+  const isLocked = useCallback(
+    (ch: Channel) => Boolean(ch.locked) || lockedChannels.has(ch.id) || lockedGroups.has(ch.group),
+    [lockedChannels, lockedGroups]
   );
 
-  const favoriteChannelIds = useMemo(
-    () => new Set(favorites.filter((f) => f.kind === 'channel').map((f) => f.itemId)),
-    [favorites]
-  );
+  // ---- what exists -------------------------------------------------------------------------------
+  const groups = useMemo(() => summariseGroups(channels), [channels]);
 
-  const filteredChannels = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return channels.filter((ch) => {
-      if (!showHiddenGroups && hiddenSet.has(ch.group) && selectedGroup !== ch.group) {
-        return false;
-      }
-      if (selectedGroup === '__FAV__' && !favoriteChannelIds.has(ch.id)) return false;
-      if (selectedGroup === '__RECENT__' && !recentChannelIds.has(ch.id)) return false;
-      if (
-        selectedGroup !== '__ALL__' &&
-        selectedGroup !== '__FAV__' &&
-        selectedGroup !== '__RECENT__' &&
-        ch.group !== selectedGroup
-      ) {
-        return false;
-      }
-      if (q) {
-        return (
-          ch.name.toLowerCase().includes(q) ||
-          String(ch.number).includes(q) ||
-          ch.group.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [channels, selectedGroup, searchQuery, showHiddenGroups, hiddenSet, favoriteChannelIds, recentChannelIds]);
+  const recent = useMemo(() => {
+    const byId = new Map(channels.map((c) => [c.id, c]));
+    return history
+      .filter((h) => h.kind === 'channel')
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((h) => byId.get(h.itemId))
+      .filter((c): c is Channel => Boolean(c))
+      .slice(0, 30);
+  }, [history, channels]);
 
-  const activeChannel = previewChannel || filteredChannels[0] || null;
+  const favoriteIds = useMemo(() => new Set(favorites.filter((f) => f.kind === 'channel').map((f) => f.itemId)), [favorites]);
 
+  // A group that no longer exists (hidden, or its source was removed) must not leave the list empty.
+  const visibleGroups = groups.filter((g) => !hiddenGroups.has(g.name));
+  useEffect(() => {
+    if (active === ALL) return;
+    const stillThere =
+      (active === FAVORITES && favoriteIds.size > 0) ||
+      (active === RECENT && recent.length > 0) ||
+      visibleGroups.some((g) => g.name === active);
+    if (!stillThere) setActive(ALL);
+  }, [active, favoriteIds.size, recent.length, visibleGroups]);
+
+  const chips: Chip[] = useMemo(() => {
+    const list: Chip[] = [{ key: ALL, label: 'All' }];
+    if (favoriteIds.size > 0) list.push({ key: FAVORITES, label: 'Favorites' });
+    if (recent.length > 0) list.push({ key: RECENT, label: 'Recent' });
+    if (visibleGroups.length > 1) for (const g of visibleGroups) list.push({ key: g.name, label: g.name });
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [favoriteIds.size, recent.length, groups, hiddenGroups]);
+
+  // ---- the list ----------------------------------------------------------------------------------
+  const list = useMemo(() => {
+    let base: Channel[];
+    if (active === FAVORITES) base = channels.filter((c) => favoriteIds.has(c.id));
+    else if (active === RECENT) base = recent;
+    else if (active === ALL) base = channels.filter((c) => !hiddenGroups.has(c.group));
+    else base = channels.filter((c) => c.group === active);
+    return base;
+  }, [channels, active, favoriteIds, recent, hiddenGroups]);
+
+  const showLogo = capabilities.hasLogos;
+
+  // Programme on now, only for the rows on screen, and only if the source has a guide at all.
   const now = Date.now();
   const epgByChannel = useMemo(() => {
     const map = new Map<string, EpgProgram[]>();
     for (const p of epg) {
-      const arr = map.get(p.channelEpgId) || [];
-      arr.push(p);
-      map.set(p.channelEpgId, arr);
+      const arr = map.get(p.channelEpgId);
+      if (arr) arr.push(p);
+      else map.set(p.channelEpgId, [p]);
     }
     return map;
   }, [epg]);
 
-  const getCurrentAndNext = (epgId?: string) => {
-    if (!epgId) return { current: undefined, next: undefined, upcoming: [] as EpgProgram[] };
-    const list = epgByChannel.get(epgId) || [];
-    const current = list.find((p) => p.start <= now && p.end >= now);
-    const upcoming = list.filter((p) => p.start > now);
-    return { current, next: upcoming[0], upcoming };
+  const guideFor = useCallback(
+    (ch: Channel) => {
+      const programmes = ch.epgId ? epgByChannel.get(ch.epgId) : undefined;
+      if (!programmes) return { current: undefined, upcoming: [] as EpgProgram[] };
+      const current = programmes.find((p) => p.start <= now && p.end >= now);
+      const upcoming = programmes.filter((p) => p.start > now).sort((a, b) => a.start - b.start).slice(0, 4);
+      return { current, upcoming };
+    },
+    [epgByChannel, now]
+  );
+
+  // ---- parental PIN ------------------------------------------------------------------------------
+  const requirePin = useCallback(
+    (needed: boolean, title: string, hint: string, run: () => void) => {
+      if (needed && hasPin && !parentalUnlocked) setPin({ title, hint, run });
+      else run();
+    },
+    [hasPin, parentalUnlocked]
+  );
+
+  const submitPin = async (value: string) => {
+    if (!(await verifyParentalPin(value))) return false;
+    const run = pin?.run;
+    setPin(null);
+    run?.();
+    return true;
   };
 
-  const requirePinIfLocked = (ch: Channel, action: () => void) => {
-    const isLocked = lockedGroupSet.has(ch.group) || lockedChannelSet.has(ch.id);
-    if (isLocked && settings.parentalPinHash && !parentalUnlocked) {
-      setPendingLockedAction(() => action);
-      setPinInput('');
-      setPinError('');
-      setPinPromptOpen(true);
-      return;
-    }
-    action();
+  // ---- actions -----------------------------------------------------------------------------------
+  const playFullscreen = useCallback(
+    (ch: Channel) =>
+      requirePin(isLocked(ch), 'Locked channel', 'Enter your parental PIN to watch this channel.', () => {
+        setActionsFor(null);
+        playMedia(channelTarget(ch));
+      }),
+    [isLocked, playMedia, requirePin]
+  );
+
+  const toggleFav = (ch: Channel) =>
+    void toggleFavorite({ itemId: ch.id, kind: 'channel', sourceId: ch.sourceId, title: ch.name, subtitle: ch.group, image: ch.logo });
+
+  const toggleLock = (ch: Channel) => {
+    const locking = !lockedChannels.has(ch.id);
+    const apply = () => {
+      const next = new Set(settings.lockedChannelIds);
+      if (locking) next.add(ch.id);
+      else next.delete(ch.id);
+      void updateSettings({ lockedChannelIds: Array.from(next) });
+    };
+    // Locking is always allowed; removing a lock needs the PIN.
+    requirePin(!locking, 'Unlock channel', 'Enter your parental PIN to remove this lock.', apply);
   };
 
-  const handleOpenFullscreen = (ch: Channel) => {
-    requirePinIfLocked(ch, () => {
-      previewEngineRef.current?.stop();
-      const { current } = getCurrentAndNext(ch.epgId);
-      playMedia({
-        id: ch.id,
-        kind: 'channel',
-        sourceId: ch.sourceId,
-        title: ch.name,
-        subtitle: current?.title || ch.group,
-        streamUrl: ch.streamUrl,
-        formatHint: ch.formatHint,
-        poster: ch.logo,
-        isLive: true,
-        supportsTimeshift: ch.supportsCatchup,
-        epgId: ch.epgId,
-        channelNumber: ch.number,
-        isSample: ch.isSample,
-      });
+  const toggleHiddenGroup = (name: string) => {
+    const next = new Set(settings.hiddenGroups);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    void updateSettings({ hiddenGroups: Array.from(next) });
+  };
+
+  const toggleLockedGroup = (name: string) => {
+    const locking = !lockedGroups.has(name);
+    const apply = () => {
+      const next = new Set(settings.lockedGroups);
+      if (locking) next.add(name);
+      else next.delete(name);
+      void updateSettings({ lockedGroups: Array.from(next) });
+    };
+    requirePin(!locking, 'Unlock group', 'Enter your parental PIN to remove this lock.', apply);
+  };
+
+  // Phones play on tap. Wide screens select first, so the detail pane can show a preview.
+  const activate = (ch: Channel) => {
+    if (!isWide) return playFullscreen(ch);
+    requirePin(isLocked(ch), 'Locked channel', 'Enter your parental PIN to preview this channel.', () => setSelectedId(ch.id));
+  };
+
+  const selected = isWide && selectedId ? channels.find((c) => c.id === selectedId) ?? null : null;
+
+  // ---- windowing: only the rows near the viewport exist in the page -------------------------------
+  // Wide screens scroll the channel column; phones scroll the page, which lets the header tuck away.
+  const columns = isWide && !selected ? Math.max(1, Math.min(4, Math.floor((view.width + COLUMN_GAP) / (COLUMN_MIN + COLUMN_GAP)))) : 1;
+  const rows = useMemo(() => {
+    const out: Channel[][] = [];
+    for (let i = 0; i < list.length; i += columns) out.push(list.slice(i, i + columns));
+    return out;
+  }, [list, columns]);
+  const win = computeWindow({ scrollTop: view.scrollTop, viewport: view.viewport, rowHeight: ROW_HEIGHT, count: rows.length, overscan: 8 });
+
+  useEffect(() => {
+    const scroller = isWide ? sectionRef.current : null;
+    const target: HTMLElement | Window = scroller ?? window;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      const el = listRef.current;
+      if (!el) return;
+      const lr = el.getBoundingClientRect();
+      const sr = scroller ? scroller.getBoundingClientRect() : { top: 0, height: window.innerHeight };
+      setView({ scrollTop: Math.max(0, sr.top - lr.top), viewport: sr.height, width: lr.width });
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    measure();
+    target.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      target.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [isWide, rows.length, selected?.id]);
+
+  // A different group starts from the top.
+  useEffect(() => {
+    sectionRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+  }, [active]);
+
+  // ---- catch-up (earlier programmes the provider has kept) -------------------------------------
+  const watchCatchup = (ch: Channel, prog: EpgProgram) => {
+    const url = catchupUrlFor(ch, prog, Date.now());
+    if (!url) return;
+    requirePin(isLocked(ch), 'Locked channel', 'Enter your parental PIN to watch this channel.', () => {
+      engineRef.current?.stop();
+      playMedia({ ...channelTarget(ch), title: `${ch.name}: ${prog.title}`, subtitle: 'Catch-up', streamUrl: url, isLive: false });
     });
   };
 
-  const toggleGroupHidden = (group: string) => {
-    const next = hiddenSet.has(group)
-      ? settings.hiddenGroups.filter((g) => g !== group)
-      : [...settings.hiddenGroups, group];
-    void updateSettings({ hiddenGroups: next });
-  };
+  // ---- preview (wide screens only, created on first use) -----------------------------------------
+  useEffect(() => {
+    if (!selected) {
+      engineRef.current?.stop();
+      return;
+    }
+    const video = videoRef.current;
+    if (!video) return;
+    if (!engineRef.current) {
+      const engine = new PlaybackEngine();
+      engine.subscribe(setSnapshot);
+      engineRef.current = engine;
+    }
+    const engine = engineRef.current;
+    engine.configure({ autoReconnect: settings.autoReconnect, preferLowLatency: settings.preferLowLatencyHls });
+    engine.attachVideoElement(video);
+    void engine.load({ ...channelTarget(selected), resumePositionSeconds: undefined });
+    // The preview restarts only when the selected channel changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
 
-  const toggleChannelLock = (chId: string) => {
-    const next = lockedChannelSet.has(chId)
-      ? settings.lockedChannelIds.filter((id) => id !== chId)
-      : [...settings.lockedChannelIds, chId];
-    void updateSettings({ lockedChannelIds: next });
-  };
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !selected) return;
+    if (snapshot && snapshot.muted !== muted) engine.toggleMute();
+  }, [muted, snapshot, selected]);
 
-  const activeEpg = getCurrentAndNext(activeChannel?.epgId);
+  useEffect(
+    () => () => {
+      engineRef.current?.destroy();
+      engineRef.current = null;
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!isWide) setSelectedId(null);
+  }, [isWide]);
+
+  // ---- render ------------------------------------------------------------------------------------
+  const showBar = chips.length > 1;
+  const detail = selected ? guideFor(selected) : null;
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] flex-col lg:h-[calc(100dvh-3.5rem-env(safe-area-inset-top))] lg:flex-row overflow-hidden">
-      {/* Column 1: Channel Groups (MYTVOnline+ left pane) */}
-      <div className="flex shrink-0 flex-col border-b border-white/[0.07] bg-inset lg:w-60 lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2.5">
-          <span className="text-xs font-semibold tracking-wide text-label-2">
-            Channel Groups
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowHiddenGroups((v) => !v)}
-            className="text-[11px] font-medium text-label-3 hover:text-label"
-            title="Show or hide hidden categories"
-          >
-            {showHiddenGroups ? 'Hide Hidden' : `Hidden (${hiddenSet.size})`}
-          </button>
-        </div>
+    <div className="lg:flex lg:h-[calc(100dvh-3.5rem-env(safe-area-inset-top))]">
+      <section
+        ref={sectionRef}
+        aria-label="Channels"
+        className={`min-w-0 lg:overflow-y-auto ${selected ? 'lg:w-[26rem] lg:flex-none lg:border-r lg:border-white/[0.07]' : 'lg:flex-1'}`}
+      >
+        {showBar && (
+          <GroupBar
+            chips={chips}
+            active={active}
+            onChange={setActive}
+            onManage={groups.length > 1 ? () => setManaging(true) : undefined}
+          />
+        )}
 
-        <div className="no-scrollbar flex gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-y-auto">
-          <button
-            type="button"
-            onClick={() => setSelectedGroup('__ALL__')}
-            className={`flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
-              selectedGroup === '__ALL__'
-                ? 'bg-hover text-label'
-                : 'text-label-2 hover:bg-white/[0.04]'
-            }`}
-          >
-            <span>All Channels</span>
-            <span className="ml-2 text-label-3 tabular-nums">{channels.length}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSelectedGroup('__FAV__')}
-            className={`flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
-              selectedGroup === '__FAV__'
-                ? 'bg-hover text-label'
-                : 'text-label-2 hover:bg-white/[0.04]'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Heart className="h-3.5 w-3.5 text-amber-400" />
-              Favorites
-            </span>
-            <span className="ml-2 text-label-3 tabular-nums">{favoriteChannelIds.size}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSelectedGroup('__RECENT__')}
-            className={`flex items-center justify-between rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
-              selectedGroup === '__RECENT__'
-                ? 'bg-hover text-label'
-                : 'text-label-2 hover:bg-white/[0.04]'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <History className="h-3.5 w-3.5 text-accent-text" />
-              Recent
-            </span>
-            <span className="ml-2 text-label-3 tabular-nums">{recentChannelIds.size}</span>
-          </button>
-
-          <div className="my-1 hidden border-t border-white/[0.06] lg:block" />
-
-          {groups.map((grp) => {
-            const isHidden = hiddenSet.has(grp);
-            if (isHidden && !showHiddenGroups) return null;
-            const active = selectedGroup === grp;
-            return (
-              <div key={grp} className="group flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setSelectedGroup(grp)}
-                  className={`flex flex-1 items-center justify-between rounded-md px-3 py-2 text-left text-xs font-medium whitespace-nowrap transition-colors ${
-                    active
-                      ? 'bg-hover text-label'
-                      : 'text-label-2 hover:bg-white/[0.04]'
-                  } ${isHidden ? 'opacity-50' : ''}`}
-                >
-                  <span className="truncate max-w-[140px]">{grp}</span>
-                  {lockedGroupSet.has(grp) && <Lock className="h-3 w-3 shrink-0 text-label-3" />}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleGroupHidden(grp)}
-                  aria-label={isHidden ? `Unhide ${grp}` : `Hide ${grp}`}
-                  className="hidden h-7 w-7 items-center justify-center rounded text-label-3 hover:bg-white/5 hover:text-label lg:group-hover:flex"
-                >
-                  {isHidden ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Column 2: Virtualized Channel List */}
-      <div className="flex flex-1 flex-col min-w-0 border-b border-white/[0.07] bg-canvas md:border-b-0 md:border-r lg:max-w-md">
-        <div className="flex items-center gap-2 border-b border-white/[0.07] px-3 py-2.5">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-label-3" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-              }}
-              placeholder="Filter channels by name or number..."
-              className="h-8 w-full rounded-md border border-white/10 bg-surface pl-8 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
-            />
-          </div>
-          {settings.parentalPinHash && (
-            <button
-              type="button"
-              onClick={() => {
-                if (parentalUnlocked) lockParental();
-                else {
-                  setPinInput('');
-                  setPinError('');
-                  setPinPromptOpen(true);
-                }
-              }}
-              className="inline-flex h-8 items-center gap-1 rounded-md border border-white/10 bg-surface px-2.5 text-xs text-label-2 hover:text-white"
-              title="Parental lock status"
-            >
-              {parentalUnlocked ? <Unlock className="h-3.5 w-3.5 text-accent-text" /> : <Lock className="h-3.5 w-3.5" />}
-            </button>
-          )}
-        </div>
-
-        <VirtualList
-          items={filteredChannels}
-          rowHeight={64}
-          getKey={(ch) => ch.id}
-          label="Channels"
-          className="flex-1"
-          empty={<div className="p-8 text-center text-xs text-label-2">No channels match this group or filter.</div>}
-          renderRow={(ch) => {
-
-              const selected = activeChannel?.id === ch.id;
-              const fav = isFavorite('channel', ch.id);
-              const { current } = getCurrentAndNext(ch.epgId);
-              const progressPct = current
-                ? Math.min(100, Math.max(0, ((now - current.start) / (current.end - current.start)) * 100))
-                : 0;
-              const isLocked = lockedGroupSet.has(ch.group) || lockedChannelSet.has(ch.id);
-
-              return (
-                <div
-                  className={`flex h-16 items-center gap-3 border-b border-white/[0.05] px-3 transition-colors ${
-                    selected ? 'bg-elevated' : 'hover:bg-white/[0.03]'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    data-nav-focusable="true"
-                    onClick={() => requirePinIfLocked(ch, () => startPreview(ch))}
-                    onDoubleClick={() => handleOpenFullscreen(ch)}
-                    className="flex flex-1 items-center gap-3 min-w-0 text-left"
-                  >
-                    <span className="w-8 shrink-0 text-right font-[var(--font-mono)] text-xs text-label-3 tabular-nums">
-                      {ch.number}
-                    </span>
-                    <MediaArtwork
-                      src={ch.logo}
-                      alt={ch.name}
-                      kind="logo"
-                      className="h-9 w-9 shrink-0 rounded border border-white/[0.07] object-contain bg-surface"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-label">
-                          {ch.name}
-                        </span>
-                        {ch.supportsCatchup && (
-                          <CalendarClock
-                            className="h-3.5 w-3.5 shrink-0 text-accent-text"
-                            aria-label="Catch-up supported"
-                          />
-                        )}
-                        {isLocked && <Lock className="h-3 w-3 shrink-0 text-amber-400" />}
-                      </div>
-                      <p className="truncate text-xs text-label-2">
-                        {current ? current.title : ch.group}
-                      </p>
-                      {current && (
-                        <div className="mt-1 h-0.5 w-full overflow-hidden rounded-full bg-white/10">
-                          <div className="h-full bg-accent" style={{ width: `${progressPct}%` }} />
-                        </div>
-                      )}
-                    </div>
-                  </button>
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void toggleFavorite({
-                          itemId: ch.id,
-                          kind: 'channel',
-                          sourceId: ch.sourceId,
-                          title: ch.name,
-                          subtitle: ch.group,
-                          image: ch.logo,
-                        })
-                      }
-                      aria-label={fav ? `Remove ${ch.name} from favorites` : `Favorite ${ch.name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded text-label-3 hover:bg-white/5 hover:text-amber-400"
-                    >
-                      <Heart className={`h-3.5 w-3.5 ${fav ? 'fill-amber-400 text-amber-400' : ''}`} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleChannelLock(ch.id)}
-                      aria-label={isLocked ? `Unlock ${ch.name}` : `Lock ${ch.name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded text-label-3 hover:bg-white/5 hover:text-label"
-                    >
-                      <Lock className={`h-3.5 w-3.5 ${isLocked ? 'text-amber-400' : ''}`} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenFullscreen(ch)}
-                      aria-label={`Play ${ch.name} fullscreen`}
-                      className="flex h-8 w-8 items-center justify-center rounded bg-elevated text-label hover:bg-accent"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                    </button>
-                  </div>
-                </div>
-              );
-          }}
-        />
-      </div>
-
-      {/* Column 3: Compact Preview + EPG Schedule */}
-      <div className="hidden md:flex flex-1 flex-col bg-inset overflow-y-auto">
-        {activeChannel ? (
-          <div className="p-4 lg:p-5 space-y-5">
-            {/* Compact Live Preview */}
-            <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-white/10 bg-black">
-              {previewChannel ? (
-                <>
-                  <video
-                    ref={previewVideoRef}
-                    playsInline
-                    className="h-full w-full object-contain"
-                  />
-                  {previewSnap?.status === 'failed' && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-4 text-center">
-                      <p className="text-xs font-medium text-red-400">
-                        {previewSnap.errorMessage || 'Preview unavailable'}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void previewEngineRef.current?.retry()}
-                        className="mt-2 rounded bg-elevated px-3 py-1.5 text-xs text-white hover:bg-hover"
-                      >
-                        Retry
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-4 text-center">
-                  <MediaArtwork
-                    src={activeChannel.logo}
-                    alt={activeChannel.name}
-                    kind="logo"
-                    className="h-14 w-14 rounded-lg object-contain"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-label">{activeChannel.name}</p>
-                    <p className="mt-0.5 text-xs text-label-2">
-                      Select a channel to start live preview or press Play for fullscreen
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => startPreview(activeChannel)}
-                      className="rounded-md border border-white/15 bg-elevated px-3.5 py-1.5 text-xs font-medium text-label hover:bg-hover"
-                    >
-                      Start Preview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenFullscreen(activeChannel)}
-                      className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent-pressed"
-                    >
-                      Play Fullscreen
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {previewChannel && (
-                <div className="absolute bottom-2.5 right-2.5 flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewMuted((m) => !m)}
-                    className="flex h-8 w-8 items-center justify-center rounded-md bg-black/75 text-white hover:bg-black"
-                    aria-label={previewMuted ? 'Unmute preview' : 'Mute preview'}
-                  >
-                    {previewMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenFullscreen(activeChannel)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-xs font-medium text-white hover:bg-accent-pressed"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                    <span>Fullscreen</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Channel Header & Now/Next */}
-            <div className="space-y-2 border-b border-white/[0.07] pb-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-label">
-                  <span className="mr-2 font-[var(--font-mono)] text-sm text-label-3 tabular-nums">
-                    #{activeChannel.number}
-                  </span>
-                  {activeChannel.name}
-                </h2>
-                <span className="text-xs text-label-2">{activeChannel.group}</span>
-              </div>
-
-              {activeEpg.current ? (
-                <div className="rounded-lg border border-white/[0.07] bg-surface p-3.5">
-                  <div className="flex items-center justify-between text-xs text-label-2">
-                    <span className="inline-flex items-center gap-1.5 font-medium text-red-400">
-                      <Radio className="h-3.5 w-3.5" />
-                      On Now
-                    </span>
-                    <span className="font-[var(--font-mono)] tabular-nums">
-                      {formatClock(activeEpg.current.start)} – {formatClock(activeEpg.current.end)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm font-semibold text-label">
-                    {activeEpg.current.title}
-                  </p>
-                  {activeEpg.current.description && (
-                    <p className="mt-1 text-xs leading-relaxed text-label-2">
-                      {activeEpg.current.description}
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-label-3">
-                  No EPG program guide mapped for this channel. Attach an XMLTV source in Source Manager to view live schedules.
-                </p>
-              )}
-            </div>
-
-            {/* Catch-up: earlier programmes the provider has kept */}
-            {activeChannel && canCatchUp(activeChannel) && (() => {
-              const past = pastPrograms(epgByChannel.get(activeChannel.epgId ?? '') ?? [], activeChannel, now);
-              if (past.length === 0) return null;
-              return (
-                <div className="space-y-2.5">
-                  <h3 className="text-xs font-semibold tracking-wide text-label-2">
-                    Catch-up{activeChannel.catchupDays ? `, last ${activeChannel.catchupDays} day${activeChannel.catchupDays === 1 ? '' : 's'}` : ''}
-                  </h3>
-                  <ul className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-surface">
-                    {past.map((prog) => (
-                      <li key={prog.id} className="flex items-center justify-between gap-3 p-3">
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-label">{prog.title}</p>
-                          <p className="font-[var(--font-mono)] text-[11px] tabular-nums text-label-3">
-                            {new Date(prog.start).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} – {formatClock(prog.end)}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const url = catchupUrlFor(activeChannel, prog, Date.now());
-                            if (!url) return;
-                            previewEngineRef.current?.stop();
-                            playMedia({
-                              id: activeChannel.id,
-                              kind: 'channel',
-                              sourceId: activeChannel.sourceId,
-                              title: `${activeChannel.name}: ${prog.title}`,
-                              subtitle: 'Catch-up',
-                              streamUrl: url,
-                              formatHint: activeChannel.formatHint,
-                              poster: activeChannel.logo,
-                              isLive: false,
-                              epgId: activeChannel.epgId,
-                              channelNumber: activeChannel.number,
-                            });
-                          }}
-                          aria-label={`Watch ${prog.title} from the start`}
-                          className="shrink-0 rounded-md border border-white/10 bg-elevated px-2.5 py-1.5 text-xs font-medium text-label hover:bg-hover"
-                        >
-                          Watch
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })()}
-
-            {/* Upcoming Program Schedule */}
-            {activeEpg.upcoming.length > 0 && (
-              <div className="space-y-2.5">
-                <h3 className="text-xs font-semibold tracking-wide text-label-2">
-                  Upcoming Schedule
-                </h3>
-                <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-surface">
-                  {activeEpg.upcoming.slice(0, 8).map((prog) => (
-                    <div key={prog.id} className="p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-label">{prog.title}</span>
-                        <span className="shrink-0 font-[var(--font-mono)] text-[11px] text-label-3 tabular-nums">
-                          {formatClock(prog.start)} – {formatClock(prog.end)}
-                        </span>
-                      </div>
-                      {prog.description && (
-                        <p className="mt-1 line-clamp-2 text-xs text-label-2">{prog.description}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+        {list.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+            <Tv className="h-8 w-8 text-label-3" aria-hidden="true" />
+            <p className="text-sm text-label-2">No channels here.</p>
           </div>
         ) : (
-          <div className="flex h-full items-center justify-center p-8 text-xs text-label-3">
-            Select a channel from the list to inspect EPG and start playback.
+          <div ref={listRef} style={{ paddingTop: win.padTop, paddingBottom: win.padBottom }}>
+            {rows.slice(win.start, win.end).map((row) => (
+              <div
+                key={row[0].id}
+                className={columns > 1 ? 'grid gap-x-6 px-4' : ''}
+                style={columns > 1 ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+              >
+                {row.map((ch) => {
+                  const g = capabilities.hasEpg ? guideFor(ch) : undefined;
+                  const progress = g?.current
+                    ? Math.min(100, Math.max(0, ((now - g.current.start) / (g.current.end - g.current.start)) * 100))
+                    : undefined;
+                  return (
+                    <ChannelRow
+                      key={ch.id}
+                      channel={ch}
+                      showLogo={showLogo}
+                      now={g?.current}
+                      progress={progress}
+                      showGroup={active === FAVORITES || active === RECENT}
+                      favorite={favoriteIds.has(ch.id)}
+                      locked={isLocked(ch)}
+                      catchup={canCatchUp(ch)}
+                      selected={selected?.id === ch.id}
+                      onActivate={activate}
+                      onOpen={playFullscreen}
+                      onMore={setActionsFor}
+                    />
+                  );
+                })}
+              </div>
+            ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Parental PIN Prompt Modal */}
-      {pinPromptOpen && (
-        <div role="dialog" aria-modal="true" aria-label="Parental PIN" className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-xs rounded-xl border border-white/10 bg-surface p-5">
-            <h3 className="text-base font-semibold text-label">Parental Control PIN</h3>
-            <p className="mt-1 text-xs text-label-2">
-              Enter your PIN to unlock protected channels.
-            </p>
-            <input
-              type="password"
-              inputMode="numeric"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Enter PIN"
-              autoFocus
-              className="mt-3 h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-white focus:border-accent-text focus:outline-none"
-            />
-            {pinError && <p className="mt-2 text-xs text-red-400">{pinError}</p>}
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setPinPromptOpen(false)}
-                className="rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-label-2 hover:text-white"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const ok = await verifyParentalPin(pinInput);
-                  if (!ok) {
-                    setPinError('Incorrect PIN.');
-                    return;
+      {selected && detail && (
+        <div className="hidden min-w-0 flex-1 lg:block lg:overflow-y-auto">
+          <ChannelDetail
+            channel={selected}
+            videoRef={videoRef}
+            snapshot={snapshot}
+            muted={muted}
+            onToggleMute={() => setMuted((m) => !m)}
+            now={detail.current}
+            upcoming={detail.upcoming}
+            catchup={
+              canCatchUp(selected)
+                ? {
+                    programs: pastPrograms(epgByChannel.get(selected.epgId ?? '') ?? [], selected, now),
+                    days: selected.catchupDays,
+                    onWatch: (p) => watchCatchup(selected, p),
                   }
-                  setPinPromptOpen(false);
-                  if (pendingLockedAction) {
-                    pendingLockedAction();
-                    setPendingLockedAction(null);
-                  }
-                }}
-                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
-              >
-                Unlock
-              </button>
-            </div>
-          </div>
+                : undefined
+            }
+            favorite={favoriteIds.has(selected.id)}
+            locked={isLocked(selected)}
+            canLock={hasPin}
+            onPlay={() => playFullscreen(selected)}
+            onFavorite={() => toggleFav(selected)}
+            onLock={() => toggleLock(selected)}
+            onClose={() => setSelectedId(null)}
+          />
         </div>
       )}
+
+      {actionsFor && (
+        <ChannelActions
+          channel={actionsFor}
+          favorite={isFavorite('channel', actionsFor.id)}
+          locked={isLocked(actionsFor)}
+          canLock={hasPin}
+          onPlay={() => playFullscreen(actionsFor)}
+          onFavorite={() => {
+            toggleFav(actionsFor);
+            setActionsFor(null);
+          }}
+          onLock={() => {
+            toggleLock(actionsFor);
+            setActionsFor(null);
+          }}
+          onClose={() => setActionsFor(null)}
+        />
+      )}
+
+      {managing && (
+        <ManageGroups
+          groups={groups}
+          hidden={hiddenGroups}
+          locked={lockedGroups}
+          canLock={hasPin}
+          onToggleHidden={toggleHiddenGroup}
+          onToggleLocked={toggleLockedGroup}
+          onClose={() => setManaging(false)}
+        />
+      )}
+
+      {pin && <PinPrompt title={pin.title} hint={pin.hint} onSubmit={submitPin} onClose={() => setPin(null)} />}
     </div>
   );
 };

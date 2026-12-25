@@ -36,6 +36,7 @@ export const SAMPLE_CHANNELS: Channel[] = [
     id: 'sample_ch_1',
     sourceId: SAMPLE_SOURCE_ID,
     number: 101,
+    numberFromSource: true,
     name: 'Mux Open Broadcast Test (HLS)',
     streamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
     formatHint: 'hls',
@@ -47,6 +48,7 @@ export const SAMPLE_CHANNELS: Channel[] = [
     id: 'sample_ch_2',
     sourceId: SAMPLE_SOURCE_ID,
     number: 102,
+    numberFromSource: true,
     name: 'Apple BipBop Reference (fMP4 HLS)',
     streamUrl:
       'https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8',
@@ -59,6 +61,7 @@ export const SAMPLE_CHANNELS: Channel[] = [
     id: 'sample_ch_3',
     sourceId: SAMPLE_SOURCE_ID,
     number: 103,
+    numberFromSource: true,
     name: 'DASH-IF Reference Live (MPEG-DASH)',
     streamUrl: 'https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd',
     formatHint: 'dash',
@@ -70,6 +73,7 @@ export const SAMPLE_CHANNELS: Channel[] = [
     id: 'sample_ch_4',
     sourceId: SAMPLE_SOURCE_ID,
     number: 104,
+    numberFromSource: true,
     name: 'Blender Cinema Showcase Loop',
     streamUrl:
       'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',

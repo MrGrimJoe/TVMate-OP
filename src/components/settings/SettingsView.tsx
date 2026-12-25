@@ -93,6 +93,38 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Profiles */}
+      {/* Appearance (experimental) */}
+      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-3">
+        <h2 className="text-sm font-semibold text-label">Appearance</h2>
+        <fieldset className="grid gap-2 sm:grid-cols-2">
+          <legend className="sr-only">Interface style</legend>
+          {(
+            [
+              ['standard', 'Standard', 'Clear panels and controls.'],
+              ['recede', 'Recede (experimental)', 'Controls and chrome fade into the background so your content is what you see.'],
+            ] as const
+          ).map(([value, label, hint]) => (
+            <label
+              key={value}
+              className={`cursor-pointer rounded-lg border p-3 text-xs transition-colors ${
+                settings.appearance === value ? 'border-accent-text bg-hover' : 'border-white/10 hover:bg-white/[0.04]'
+              }`}
+            >
+              <input
+                type="radio"
+                name="appearance"
+                value={value}
+                checked={settings.appearance === value}
+                onChange={() => void updateSettings({ appearance: value })}
+                className="sr-only"
+              />
+              <span className="block font-medium text-label">{label}</span>
+              <span className="mt-0.5 block text-label-2">{hint}</span>
+            </label>
+          ))}
+        </fieldset>
+      </section>
+
       <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
         <div className="flex items-center gap-2">
           <User className="h-4 w-4 text-accent-text" />

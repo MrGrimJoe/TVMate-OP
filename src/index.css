@@ -153,3 +153,5 @@ textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .invite-sheet, .invite-backdrop { animation: none; }
 }
+
+@import "./recede.css";

@@ -65,3 +65,33 @@ Status text on white: red 6.47, amber 5.02, green 5.48. A test asserts every pai
 - **Focus**: a visible 2 px ring on every focusable element (`accent-text`).
 - **Dialogs**: every modal has `role="dialog"`, `aria-modal` and a label.
 - **Names**: every icon-only button has an accessible name.
+
+## Recede (experimental appearance)
+
+An opt-in look, **Settings > Appearance > Recede**. The default stays Standard.
+
+The idea: the interface is not boxes on a background, it is the background. Panels, cards, outlines and button
+fills disappear; what is left is your content, text, icons, and the one thing you are touching.
+
+| Part | Standard | Recede |
+| --- | --- | --- |
+| Panels and cards | Filled, outlined | Same colour as the canvas, no outline |
+| Buttons | Filled or outlined | Plain label; the primary action is tinted text; a faint fill appears only on hover or focus |
+| Header | Bar with a border | A veil that dissolves; the featured banner runs underneath it |
+| Navigation (wide screens) | Full sidebar | Icons only; expands over the content on hover or focus |
+| Navigation (phones) | Bar with a border | Fades into the content |
+| Current page | Filled tile | Brighter label and accent-coloured icon |
+| Form fields | Boxed | One underline |
+| Dialogs and sheets | Outlined | Keep their outer hairline so they stay distinct from the page |
+| Sync | n/a | An ambient 1 px line at the very top, only while syncing (also in Standard) |
+
+Limits it keeps: text stays at 4.5:1 or better (header and tab-bar labels use `label-2` / `label-3` on a veil
+that is opaque where the text sits), the focus ring is unchanged, hit areas are unchanged, and reduced motion
+removes the rail animation and the sync animation.
+
+Known limits: header text over very bright artwork has only been checked against the sample hero; screens other
+than Home, Live TV and Settings have had no individual review; the player is untouched.
+
+Implementation: `src/recede.css`, keyed on `data-appearance="recede"` on `<html>`, plus `data-chrome`, `data-hero`
+and `data-card` hooks in the shell and Home. The theme redefines the surface tokens, so components keep using
+the same semantic classes.
