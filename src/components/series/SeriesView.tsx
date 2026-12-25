@@ -91,7 +91,7 @@ export const SeriesView: React.FC = () => {
               type="button"
               data-nav-focusable="true"
               onClick={() => setSelectedSeries(item)}
-              className="group text-left"
+              className="group block w-full min-w-0 text-left"
             >
               <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                 <MediaArtwork

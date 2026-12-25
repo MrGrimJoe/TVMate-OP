@@ -346,7 +346,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const firstContent = hasContent && !hadContentRef.current && landedRef.current;
     if (!landedRef.current || missing) {
       landedRef.current = true;
-      if (missing || section === 'home') setSection(navPlan.landing);
+      // Only move if nothing else (a deep link) changed the section in this same commit.
+      if (missing || section === 'home') setSection((cur) => (cur === section ? navPlan.landing : cur));
     } else if (firstContent && section === 'sources') {
       // The first source just finished syncing: take the user to what it brought.
       setSection(navPlan.landing);

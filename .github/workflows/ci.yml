@@ -42,4 +42,6 @@ jobs:
         with:
           node-version: 22
       # Runtime dependencies only; fails the run on anything moderate or worse.
+      # The repo commits bun.lock only, and npm audit needs an npm lockfile, so make a throwaway one.
+      - run: npm install --package-lock-only --ignore-scripts
       - run: npm audit --omit=dev --audit-level=moderate

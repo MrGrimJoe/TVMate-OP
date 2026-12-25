@@ -127,7 +127,7 @@ export const VodView: React.FC = () => {
                 type="button"
                 data-nav-focusable="true"
                 onClick={() => setSelectedVod(item)}
-                className="group text-left"
+                className="group block w-full min-w-0 text-left"
               >
                 <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
                   <MediaArtwork
@@ -347,7 +347,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                     key={rel.id}
                     type="button"
                     onClick={() => setSelectedVod(rel)}
-                    className="group text-left"
+                    className="group block w-full min-w-0 text-left"
                   >
                     <div className="aspect-[2/3] overflow-hidden rounded-md border border-white/10 bg-canvas">
                       <MediaArtwork
