@@ -107,6 +107,7 @@ export const PlayerOverlay: React.FC = () => {
       return;
     }
     engine.configure({
+      onNativeClosed: closePlayer,
       aspectRatio: settings.defaultAspectRatio,
       playbackRate: settings.defaultPlaybackSpeed,
     });
@@ -351,6 +352,7 @@ export const PlayerOverlay: React.FC = () => {
       onMouseMove={bumpHud}
       onTouchStart={bumpHud}
       data-force-dark="true"
+      data-tv-player
       className="safe-overlay fixed inset-0 z-50 flex flex-col bg-black text-label select-none"
     >
       {/* Hidden external subtitle file picker */}

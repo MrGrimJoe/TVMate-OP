@@ -1,0 +1,96 @@
+/**
+ * Contract between the web app and a native wrapper (see docs/NATIVE.md).
+ * A wrapper injects `window.tvmateNative`; in a plain browser it is absent and nothing here has any effect.
+ */
+export interface NativeBridge {
+  postMessage(message: string): void;
+  onmessage: ((event: { data: string }) => void) | null;
+}
+
+export interface NativePlayRequest {
+  url: string;
+  title: string;
+  isLive: boolean;
+  startSeconds?: number;
+}
+
+declare global {
+  interface Window {
+    tvmateNative?: NativeBridge;
+  }
+}
+
+type Reply = { id?: number; event?: string; ok?: boolean; data?: any; error?: string };
+
+const pending = new Map<number, { resolve: (d: any) => void; reject: (e: Error) => void }>();
+let nextId = 1;
+let onBack: (() => void) | null = null;
+
+const bridge = (): NativeBridge | undefined => (typeof window === 'undefined' ? undefined : window.tvmateNative);
+
+export const hasNativeHost = (): boolean => Boolean(bridge());
+
+function call<T>(type: string, payload: object = {}): Promise<T> {
+  const b = bridge();
+  if (!b) return Promise.reject(new Error('No native host'));
+  const id = nextId++;
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    b.postMessage(JSON.stringify({ ...payload, id, type }));
+  });
+}
+
+/** Resolves when the native player is closed. */
+export const nativePlay = (request: NativePlayRequest) => call<void>('play', request);
+export const nativeExit = () => bridge()?.postMessage(JSON.stringify({ type: 'exit' }));
+
+const decode = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+/** Routes cross-origin requests through the wrapper, so CORS and plain-HTTP limits no longer apply. */
+function installFetch(): void {
+  const webFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const req = new Request(input, init);
+    const url = new URL(req.url);
+    if (!/^https?:$/.test(url.protocol) || url.origin === window.location.origin) return webFetch(input, init);
+    req.signal.throwIfAborted();
+    const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.text();
+    const aborted = new Promise<never>((_, reject) =>
+      req.signal.addEventListener('abort', () => reject(req.signal.reason), { once: true })
+    );
+    const res = await Promise.race([
+      call<{ status: number; headers: Record<string, string>; body: string; url: string }>('fetch', {
+        url: req.url,
+        method: req.method,
+        headers: Object.fromEntries(req.headers),
+        body,
+      }),
+      aborted,
+    ]);
+    const empty = [204, 205, 304].includes(res.status) || req.method === 'HEAD';
+    const response = new Response(empty ? null : decode(res.body), { status: res.status, headers: res.headers });
+    Object.defineProperty(response, 'url', { value: res.url });
+    return response;
+  };
+}
+
+export function setBackHandler(handler: () => void): void {
+  onBack = handler;
+}
+
+/** Call once at startup. Returns what the wrapper says about the device. */
+export async function initNativeHost(): Promise<{ isTv: boolean }> {
+  const b = bridge();
+  if (!b) return { isTv: false };
+  b.onmessage = ({ data }) => {
+    const msg = JSON.parse(data) as Reply;
+    if (msg.event === 'back') return onBack?.();
+    const waiter = msg.id === undefined ? undefined : pending.get(msg.id);
+    if (!waiter) return;
+    pending.delete(msg.id!);
+    if (msg.ok) waiter.resolve(msg.data);
+    else waiter.reject(new TypeError(msg.error || 'Native request failed'));
+  };
+  installFetch();
+  return call<{ isTv: boolean }>('hello');
+}

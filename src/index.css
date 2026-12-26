@@ -155,3 +155,12 @@ textarea:focus-visible {
 }
 
 @import "./recede.css";
+
+/* TV mode: a focus ring readable from the sofa, and room for overscan. */
+html[data-tv='true'] :focus {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+html[data-tv='true'] body {
+  padding-inline: 2.5vw;
+}

@@ -2,6 +2,7 @@ import type * as DashJs from 'dashjs';
 import type Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 import { classifyMediaUrl } from '../media/urlClassifier';
+import { hasNativeHost, nativePlay } from '../platform/host';
 import { redactUrl } from '../security/cryptoVault';
 import type { AspectRatioMode, DrmConfig, MediaFormat, PlaybackTarget } from '../types/media';
 import {
@@ -104,6 +105,8 @@ export class PlaybackEngine {
   private reconnectTimer: number | null = null;
   private autoReconnectEnabled = true;
   private preferLowLatency = false;
+  /** Set only by the main player: previews and camera tiles must never open a full-screen player. */
+  private onNativeClosed: (() => void) | null = null;
   private destroyed = false;
   /** Incremented on every load/stop so slow async work from a previous stream can bail out. */
   private loadToken = 0;
@@ -156,7 +159,9 @@ export class PlaybackEngine {
     preferLowLatency?: boolean;
     aspectRatio?: AspectRatioMode;
     playbackRate?: number;
+    onNativeClosed?: () => void;
   }): void {
+    if (opts.onNativeClosed) this.onNativeClosed = opts.onNativeClosed;
     if (opts.autoReconnect !== undefined) this.autoReconnectEnabled = opts.autoReconnect;
     if (opts.preferLowLatency !== undefined) this.preferLowLatency = opts.preferLowLatency;
     if (opts.aspectRatio !== undefined) this.emit({ aspectRatio: opts.aspectRatio });
@@ -320,6 +325,17 @@ export class PlaybackEngine {
     if (target.preflightError) {
       this.emit({ status: 'failed', errorMessage: target.preflightError, stats: { engineName: 'None' } });
       return;
+    }
+
+    // Transports a browser cannot open, raw TS, and links carrying custom headers go straight to the wrapper.
+    if (
+      this.canUseNative(target) &&
+      (/^(rtsp|rtsps|rtp|udp|rtmp|rtmps|srt|mms):/i.test(target.streamUrl) ||
+        target.streamUrl.includes('|') ||
+        target.formatHint === 'mpegts' ||
+        /\.(ts|mkv|avi)(\?|$)/i.test(target.streamUrl))
+    ) {
+      return this.playNative(target);
     }
 
     const classification = classifyMediaUrl(target.streamUrl);
@@ -504,6 +520,30 @@ export class PlaybackEngine {
     }
   }
 
+  private canUseNative(target: PlaybackTarget): boolean {
+    // DRM stays in the WebView, which has the device's content decryption module.
+    return Boolean(this.onNativeClosed) && hasNativeHost() && !target.drm?.length;
+  }
+
+  private async playNative(target: PlaybackTarget): Promise<void> {
+    const token = ++this.loadToken;
+    this.teardownAdapters();
+    this.emit({ status: 'paused', errorMessage: undefined, stats: { engineName: 'None', formatLabel: 'Native' } });
+    try {
+      await nativePlay({
+        url: target.streamUrl,
+        title: target.title,
+        isLive: target.isLive,
+        startSeconds: target.isLive ? undefined : target.resumePositionSeconds,
+      });
+      if (token === this.loadToken) this.onNativeClosed?.();
+    } catch (err) {
+      if (token === this.loadToken) {
+        this.emit({ status: 'failed', errorMessage: err instanceof Error ? err.message : 'Native playback failed.' });
+      }
+    }
+  }
+
   /** The narrow view of this engine that the HLS and DASH loaders are given. */
   private readonly host: EngineHost = (() => {
     const engine = this;
@@ -580,6 +620,11 @@ export class PlaybackEngine {
 
   private handlePlaybackFailure(reason: string, opts?: { retriable?: boolean }): void {
     if (this.destroyed || !this.currentTarget) return;
+    // Whatever the web engines could not play (CORS, codec, mixed content) gets the native player.
+    if (this.canUseNative(this.currentTarget)) {
+      void this.playNative(this.currentTarget);
+      return;
+    }
     // A burst of error events must not stack reconnect timers.
     if (this.snapshot.status === 'reconnecting' && this.reconnectTimer !== null) return;
     const attempt = this.snapshot.reconnectAttempt + 1;

@@ -1,0 +1,222 @@
+package app.tvmate.op
+
+import android.app.UiModeManager
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Bundle
+import android.util.Base64
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.*
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+private const val ORIGIN = "https://appassets.androidplatform.net"
+private const val MAX_BODY = 48 * 1024 * 1024
+
+class MainActivity : ComponentActivity() {
+    private lateinit var web: WebView
+    private val io = Executors.newFixedThreadPool(4)
+    private var reply: JavaScriptReplyProxy? = null
+    private var playId: Int? = null
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+
+    private val player = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = playId ?: return@registerForActivityResult
+        playId = null
+        val error = result.data?.getStringExtra("error")
+        respond(id, error == null, JSONObject(), error)
+    }
+    private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        fileCallback?.onReceiveValue(uri?.let { arrayOf(it) } ?: emptyArray())
+        fileCallback = null
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        web = WebView(this)
+        val root = FrameLayout(this).apply { addView(web) }
+        setContentView(root)
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            allowFileAccess = false
+        }
+        // Serving the bundle over https gives a secure context (crypto, IndexedDB, DRM).
+        val assets = WebViewAssetLoader.Builder()
+            .addPathHandler("/") { path ->
+                val name = path.ifEmpty { "index.html" }
+                val file = runCatching { this.assets.open("www/$name") }.getOrNull()
+                val served = if (file != null) name else "index.html"
+                val mime = when (served.substringAfterLast('.')) {
+                    "js", "mjs" -> "text/javascript"
+                    "css" -> "text/css"
+                    "html" -> "text/html"
+                    "json", "webmanifest" -> "application/json"
+                    "svg" -> "image/svg+xml"
+                    "png" -> "image/png"
+                    "jpg" -> "image/jpeg"
+                    else -> "application/octet-stream"
+                }
+                WebResourceResponse(mime, null, file ?: this.assets.open("www/index.html"))
+            }.build()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
+                assets.shouldInterceptRequest(request.url)
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame || request.url.toString().startsWith(ORIGIN)) return false
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            private var custom: View? = null
+            override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                custom = view
+                root.addView(view, ViewGroup.LayoutParams(-1, -1))
+            }
+            override fun onHideCustomView() {
+                custom?.let { root.removeView(it) }
+                custom = null
+            }
+            override fun onPermissionRequest(request: PermissionRequest) {
+                // Only the app itself may use the DRM module; embedded pages get nothing.
+                val drm = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                if (request.origin.toString().startsWith(ORIGIN) && drm in request.resources) {
+                    request.grant(arrayOf(drm))
+                } else request.deny()
+            }
+            override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(emptyArray())
+                fileCallback = cb
+                picker.launch("*/*")
+                return true
+            }
+        }
+
+        check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { "Update Android System WebView" }
+        // Restricted to our origin and main frame, so an embedded page cannot use native fetch.
+        WebViewCompat.addWebMessageListener(web, "tvmateNative", setOf(ORIGIN)) { _, message, _, isMainFrame, proxy ->
+            if (!isMainFrame) return@addWebMessageListener
+            reply = proxy
+            handle(JSONObject(message.data ?: return@addWebMessageListener))
+        }
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                reply?.postMessage("""{"event":"back"}""") ?: finish()
+            }
+        })
+        web.loadUrl("$ORIGIN/index.html")
+        web.requestFocus()
+    }
+
+    private fun handle(msg: JSONObject) {
+        val id = msg.optInt("id")
+        when (msg.getString("type")) {
+            "hello" -> {
+                val mode = (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType
+                respond(id, true, JSONObject().put("isTv", mode == Configuration.UI_MODE_TYPE_TELEVISION))
+            }
+            "exit" -> finish()
+            "play" -> {
+                if (playId != null) return respond(id, false, null, "A stream is already open")
+                playId = id
+                player.launch(
+                    Intent(this, PlayerActivity::class.java)
+                        .putExtra("url", msg.getString("url"))
+                        .putExtra("title", msg.optString("title"))
+                        .putExtra("start", msg.optDouble("startSeconds", 0.0))
+                )
+            }
+            "fetch" -> io.execute {
+                runCatching { fetch(msg) }
+                    .onSuccess { respond(id, true, it) }
+                    // The exception text can contain the URL with its credentials, so only the type is sent.
+                    .onFailure { respond(id, false, null, "Network request failed (${it.javaClass.simpleName})") }
+            }
+        }
+    }
+
+    private fun respond(id: Int, ok: Boolean, data: JSONObject?, error: String? = null) {
+        val out = JSONObject().put("id", id).put("ok", ok).put("data", data).put("error", error).toString()
+        runOnUiThread { reply?.postMessage(out) }
+    }
+
+    /** Redirects are followed by hand because HttpURLConnection will not cross between http and https. */
+    private fun fetch(msg: JSONObject): JSONObject {
+        var url = URL(msg.getString("url"))
+        var method = msg.getString("method")
+        var body = if (msg.has("body")) msg.getString("body") else null
+        val headers = msg.getJSONObject("headers")
+        val firstHost = url.host
+        repeat(6) {
+            require(url.protocol == "http" || url.protocol == "https")
+            val c = url.openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
+            c.connectTimeout = 20_000
+            c.readTimeout = 60_000
+            c.requestMethod = method
+            for (key in headers.keys()) {
+                // Never carry credentials to another host.
+                if (url.host != firstHost && key.equals("authorization", true)) continue
+                c.setRequestProperty(key, headers.getString(key))
+            }
+            body?.let { b ->
+                c.doOutput = true
+                c.outputStream.use { it.write(b.toByteArray()) }
+            }
+            val status = c.responseCode
+            val next = c.getHeaderField("Location")
+            if (status in listOf(301, 302, 303, 307, 308) && next != null) {
+                url = URL(url, next)
+                if (status <= 303 && method == "POST") { method = "GET"; body = null }
+                c.disconnect()
+                return@repeat
+            }
+            val bytes = ByteArrayOutputStream()
+            (if (status >= 400) c.errorStream else c.inputStream)?.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    bytes.write(buffer, 0, n)
+                    check(bytes.size() <= MAX_BODY) { "Response too large" }
+                }
+            }
+            val out = JSONObject()
+            c.headerFields.forEach { (k, v) ->
+                // The body is already decompressed, so these two would no longer be true.
+                if (k != null && k.lowercase() !in listOf("content-encoding", "content-length", "set-cookie")) {
+                    out.put(k.lowercase(), v.joinToString(", "))
+                }
+            }
+            return JSONObject().put("status", status).put("headers", out).put("url", url.toString())
+                .put("body", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP))
+        }
+        error("Too many redirects")
+    }
+
+    override fun onDestroy() {
+        io.shutdownNow()
+        web.destroy()
+        super.onDestroy()
+    }
+}

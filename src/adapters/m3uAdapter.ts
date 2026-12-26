@@ -1,3 +1,4 @@
+import { hasNativeHost } from '../platform/host';
 import { parseKodiLicense } from '../player/drm';
 import { sanitizeText, sanitizeUrl } from '../security/cryptoVault';
 import type { Channel, DrmConfig, MediaFormat, VodItem } from '../types/media';
@@ -93,6 +94,7 @@ export function parseM3uPlaylist(
 
   // #KODIPROP lines can appear before or after #EXTINF, so they are collected separately.
   let pendingKodi: Record<string, string> = {};
+  let pendingHeaders: string[] = [];
   let drmWarnings = 0;
   let drmEntries = 0;
 
@@ -144,6 +146,12 @@ export function parseM3uPlaylist(
       continue;
     }
 
+    if (line.startsWith('#EXTVLCOPT:')) {
+      const m = /^#EXTVLCOPT:http-(user-agent|referrer)=(.+)$/i.exec(line);
+      if (m) pendingHeaders.push(`${m[1].toLowerCase() === 'referrer' ? 'Referer' : 'User-Agent'}=${encodeURIComponent(m[2].trim())}`);
+      continue;
+    }
+
     if (line.startsWith('#')) {
       // Safely ignore #EXTVLCOPT / comments without executing anything
       continue;
@@ -171,6 +179,11 @@ export function parseM3uPlaylist(
       }
     }
     pendingKodi = {};
+    // Only a native wrapper can send these headers; it reads them from a "url|Name=value" suffix.
+    if (hasNativeHost() && pendingHeaders.length && !drm && !urlCheck.url.includes('|')) {
+      urlCheck.url += `|${pendingHeaders.join('&')}`;
+    }
+    pendingHeaders = [];
 
     const attrs = pendingMeta?.attrs || {};
     const group =
@@ -185,7 +198,7 @@ export function parseM3uPlaylist(
 
     // Only entries that look like single files are treated as VOD; a "Movies" group of live
     // streams (common in IPTV lists) must stay in Live TV.
-    const isVodEntry = VOD_EXTENSION_RE.test(urlCheck.url);
+    const isVodEntry = VOD_EXTENSION_RE.test(urlCheck.url.split('|')[0]);
 
     if (isVodEntry) {
       vod.push({

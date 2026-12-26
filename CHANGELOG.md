@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Native Android app (`native/android`) with libVLC playback and CORS-free source fetching, for phones and TVs.
+- TV mode with remote navigation.
+- `#EXTVLCOPT` user agent and referrer are honoured inside native wrappers.
+- See `docs/NATIVE.md`.
+
 ## 0.2.0
 
 ### Added

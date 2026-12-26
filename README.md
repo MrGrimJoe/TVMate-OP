@@ -65,3 +65,7 @@ persisted in history. The app makes no network requests to third parties (no web
 ### Deploying
 
 Pull requests and branches run `.github/workflows/ci.yml` (type check, tests, build, dependency audit). Pushing to `main` runs `.github/workflows/deploy.yml` (lint, tests, build, Cloudflare Pages deploy). Add these under the repo's Settings > Secrets and variables > Actions: secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variable `CF_PAGES_PROJECT`; optional variables `TVMATE_API_URL`, `ANDROID_PACKAGE_NAME`, `ANDROID_SHA256_CERT_FINGERPRINTS`. To deploy from your own machine instead: `CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... CF_PAGES_PROJECT=... bun run deploy`.
+
+## Android and TV
+
+A native Android / Android TV app lives in `native/android`. See [docs/NATIVE.md](docs/NATIVE.md).

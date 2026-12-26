@@ -2,17 +2,20 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+import { hasNativeHost, initNativeHost } from './platform/host';
+import { initTv, looksLikeTv } from './platform/tv';
 import { captureInvitationFromLocation } from './provider/invite';
 
 // Invitation links only stash their token here; nothing is sent anywhere until the user taps Accept.
 captureInvitationFromLocation();
 
-// Register service worker with automatic update check
-registerSW({
-  immediate: true,
-  onOfflineReady() {
-    // Offline application shell is cached and ready
-  },
-});
+// A wrapper ships the files itself, so only the browser needs the service worker.
+if (!hasNativeHost()) registerSW({ immediate: true });
 
-createRoot(document.getElementById('root')!).render(<App />);
+// The wrapper has to be connected before the first render, because sources sync on mount.
+void initNativeHost()
+  .catch(() => ({ isTv: false }))
+  .then(({ isTv }) => {
+    initTv(isTv || looksLikeTv(navigator.userAgent, location.search));
+    createRoot(document.getElementById('root')!).render(<App />);
+  });
