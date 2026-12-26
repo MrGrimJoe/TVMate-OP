@@ -3,6 +3,7 @@ export type AppSection =
   | 'live'
   | 'vod'
   | 'series'
+  | 'guide'
   | 'cameras'
   | 'camera-setup'
   | 'recordings'
@@ -132,6 +133,8 @@ export interface Channel {
   supportsCatchup?: boolean;
   catchupDays?: number;
   catchupTemplate?: string;
+  /** M3U `catchup` attribute, such as "shift" or "append". */
+  catchupMode?: string;
   drm?: DrmConfig[];
   isSample?: boolean;
   locked?: boolean;

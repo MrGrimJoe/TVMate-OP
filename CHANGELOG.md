@@ -8,6 +8,7 @@
 - Desktop installers, LG and Samsung TV packages, and Android signing script.
 - Faster native fetch decoding; no blur or transitions in TV mode.
 - Installer scripts that add only the missing parts, and per-CPU Android APKs.
+- TV Guide grid, M3U catch-up, scheduled recording, and Stalker cookies in the Android and desktop apps.
 - See `docs/NATIVE.md`.
 
 ## 0.2.0

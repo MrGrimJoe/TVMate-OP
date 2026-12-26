@@ -7,6 +7,8 @@ import { firstUrlIn, setLinkDraft } from './nav/drafts';
 import { ProviderProvider, useProvider } from './provider/ProviderContext';
 import { ThemeManager } from './components/layout/ThemeManager';
 import { RecordingProvider } from './recording/RecordingContext';
+import { Scheduler } from './recording/Scheduler';
+import { GuideView } from './components/live/GuideView';
 
 // Everything except the home screen loads on demand so first paint only pays for what it shows.
 const named = <T extends Record<string, React.ComponentType<any>>, K extends keyof T>(
@@ -71,7 +73,7 @@ const MainRouter: React.FC = () => {
     }
 
     const wanted = params.get('section');
-    const valid = ['home', 'live', 'vod', 'series', 'cameras', 'recordings', 'add', 'favorites', 'sources', 'settings'] as const;
+    const valid = ['home', 'live', 'guide', 'vod', 'series', 'cameras', 'recordings', 'add', 'favorites', 'sources', 'settings'] as const;
     if (wanted && (valid as readonly string[]).includes(wanted)) {
       setSection(wanted as (typeof valid)[number]);
       window.history.replaceState(null, '', base);
@@ -91,6 +93,7 @@ const MainRouter: React.FC = () => {
       <Suspense fallback={<ViewFallback />}>
       {section === 'home' && <HomeView />}
       {section === 'live' && <LiveTvView />}
+      {section === 'guide' && <GuideView />}
       {section === 'vod' && <VodView />}
       {section === 'series' && <SeriesView />}
       {section === 'cameras' && <CamerasView />}
@@ -126,6 +129,7 @@ export default function App() {
       <ProviderProvider>
         <RecordingProvider>
           <ThemeManager />
+          <Scheduler />
           <MainRouter />
         </RecordingProvider>
       </ProviderProvider>

@@ -51,6 +51,14 @@ The builds are not code signed, so Windows and macOS will warn on first launch.
 The webOS and Tizen builds are untested on hardware. The styling (Tailwind 4) expects Chromium 111 or newer,
 so expect broken layout on many TVs made before 2025.
 
+## Guide, catch-up, Stalker and scheduled recording
+
+- **TV Guide** shows programmes for channels with EPG data: play, replay, or schedule a recording.
+- **M3U catch-up** supports `default`, `append`, `shift`, `flussonic` and `xc`.
+- **Stalker** cookies and the MAG user agent are sent by the Android and desktop apps. Re-add is not needed; sync again.
+- **Scheduled recording** works only while the app is open, one at a time, and only for streams the web player
+  can play (not ones handed to a native player). Locked and DRM channels are skipped.
+
 ## Installer
 
 Until the app is in the stores, install from GitHub Releases (push a `v*` tag first). The installer detects the

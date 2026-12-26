@@ -1,4 +1,5 @@
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
+import { hasNativeFetch } from '../platform/host';
 import { sanitizeText, sanitizeUrl } from '../security/cryptoVault';
 import type { Channel } from '../types/media';
 
@@ -122,6 +123,11 @@ async function callRaw(
 
   const headers: Record<string, string> = { ...STB_HEADERS };
   if (token) headers.Authorization = `Bearer ${token}`;
+  // Portals identify the box by cookie and agent, which only a native wrapper can send.
+  if (hasNativeFetch()) {
+    headers.Cookie = `mac=${encodeURIComponent(mac)}; stb_lang=en; timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+    headers['User-Agent'] = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
+  }
 
   let res: Response;
   try {

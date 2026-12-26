@@ -1,4 +1,5 @@
 import type { Channel, EpgProgram } from '../types/media';
+import { m3uCatchupUrl } from './templates';
 
 /**
  * Catch-up TV for Xtream providers: past programmes replayed through the provider's timeshift address,
@@ -26,8 +27,13 @@ export function archiveDays(raw: number | undefined): number | undefined {
   return raw > 31 ? Math.max(1, Math.round(raw / 24)) : Math.round(raw);
 }
 
-export function canCatchUp(channel: Pick<Channel, 'supportsCatchup' | 'streamUrl'>): boolean {
-  return Boolean(channel.supportsCatchup) && /\/live\/[^/]+\/[^/]+\/[^/]+/.test(channel.streamUrl);
+type CatchupChannel = Pick<Channel, 'supportsCatchup' | 'streamUrl' | 'catchupMode' | 'catchupTemplate'>;
+const XTREAM_MODES = [undefined, 'xc'];
+
+export function canCatchUp(channel: CatchupChannel): boolean {
+  if (!channel.supportsCatchup) return false;
+  if (!XTREAM_MODES.includes(channel.catchupMode)) return m3uCatchupUrl(channel.streamUrl, channel.catchupMode!, channel.catchupTemplate, 0, 60_000, 120_000) !== null;
+  return /\/live\/[^/]+\/[^/]+\/[^/]+/.test(channel.streamUrl);
 }
 
 /** Programmes that have finished, are inside the archive window, and are newest first. */
@@ -40,9 +46,12 @@ export function pastPrograms(list: readonly EpgProgram[], channel: Pick<Channel,
     .slice(0, limit);
 }
 
-export function catchupUrlFor(channel: Pick<Channel, 'supportsCatchup' | 'streamUrl' | 'catchupDays'>, program: Pick<EpgProgram, 'start' | 'end'>, now = Date.now()): string | null {
+export function catchupUrlFor(channel: CatchupChannel & Pick<Channel, 'catchupDays'>, program: Pick<EpgProgram, 'start' | 'end'>, now = Date.now()): string | null {
   if (!canCatchUp(channel)) return null;
   const earliest = now - (channel.catchupDays ?? 1) * 86_400_000;
   if (program.end > now || program.start < earliest) return null;
+  if (!XTREAM_MODES.includes(channel.catchupMode)) {
+    return m3uCatchupUrl(channel.streamUrl, channel.catchupMode!, channel.catchupTemplate, program.start, program.end, now);
+  }
   return xtreamTimeshiftUrl(channel.streamUrl, program.start, (program.end - program.start) / 60_000);
 }

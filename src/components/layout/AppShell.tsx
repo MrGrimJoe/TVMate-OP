@@ -29,6 +29,7 @@ interface NavMeta {
 const NAV_META: Record<AppSection, NavMeta> = {
   home: { label: 'Home', icon: Home },
   live: { label: 'Live TV', icon: Tv },
+  guide: { label: 'TV Guide', icon: Tv },
   vod: { label: 'Movies', icon: Film },
   series: { label: 'Series', icon: Layers },
   cameras: { label: 'Cameras', icon: Camera },

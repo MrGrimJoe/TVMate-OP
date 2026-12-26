@@ -83,12 +83,13 @@ export interface NavExtras {
 export function planNavigation(cap: Capabilities, extras: NavExtras = {}): NavPlan {
   const content: SectionId[] = [];
   if (cap.channels > 0) content.push('live');
+  if (cap.channels > 0 && cap.hasEpg) content.push('guide');
   if (cap.movies > 0) content.push('vod');
   if (cap.series > 0) content.push('series');
   if (cap.cameras > 0) content.push('cameras');
 
   // Home earns its place only when it can show more than a single list.
-  const homeUseful = content.length >= 2 || cap.history > 0 || cap.favorites > 0;
+  const homeUseful = content.filter((id) => id !== 'guide').length >= 2 || cap.history > 0 || cap.favorites > 0;
   const primary: SectionId[] = [];
   if (homeUseful) primary.push('home');
   primary.push(...content);

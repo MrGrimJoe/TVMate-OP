@@ -233,6 +233,7 @@ export function parseM3uPlaylist(
         group,
         epgId,
         supportsCatchup,
+        catchupMode: supportsCatchup ? catchupAttr : undefined,
         catchupDays: Number.isFinite(catchupDays) && catchupDays > 0 ? catchupDays : undefined,
         catchupTemplate: attrs['catchup-source'] || undefined,
         ...(drm ? { drm } : {}),

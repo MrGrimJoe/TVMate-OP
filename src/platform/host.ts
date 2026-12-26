@@ -28,6 +28,9 @@ let onBack: (() => void) | null = null;
 
 const bridge = (): NativeBridge | undefined => (typeof window === 'undefined' ? undefined : window.tvmateNative);
 
+let nativeFetch = false;
+/** True where requests leave through the wrapper, which may send headers a browser cannot. */
+export const hasNativeFetch = (): boolean => nativeFetch;
 export const hasNativeHost = (): boolean => Boolean(bridge());
 
 function call<T>(type: string, payload: object = {}): Promise<T> {
@@ -68,7 +71,8 @@ function installFetch(): void {
       call<{ status: number; headers: Record<string, string>; body: string; url: string }>('fetch', {
         url: req.url,
         method: req.method,
-        headers: Object.fromEntries(req.headers),
+        // A Request silently drops Cookie and User-Agent, so the caller's own headers are added back.
+        headers: { ...Object.fromEntries(req.headers), ...Object.fromEntries(new Headers(init?.headers)) },
         body,
       }),
       aborted,
@@ -98,6 +102,7 @@ export async function initNativeHost(): Promise<{ isTv: boolean }> {
     else waiter.reject(new TypeError(msg.error || 'Native request failed'));
   };
   const info = await call<{ isTv: boolean; fetch?: boolean }>('hello');
-  if (info.fetch !== false) installFetch();
+  nativeFetch = info.fetch !== false;
+  if (nativeFetch) installFetch();
   return info;
 }

@@ -176,7 +176,7 @@ class MainActivity : ComponentActivity() {
             c.requestMethod = method
             for (key in headers.keys()) {
                 // Never carry credentials to another host.
-                if (url.host != firstHost && key.equals("authorization", true)) continue
+                if (url.host != firstHost && (key.equals("authorization", true) || key.equals("cookie", true))) continue
                 c.setRequestProperty(key, headers.getString(key))
             }
             body?.let { b ->
