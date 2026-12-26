@@ -1,0 +1,21 @@
+{
+  "name": "tvmate-op-desktop",
+  "productName": "TVmate OP",
+  "version": "0.2.0",
+  "description": "TVmate OP for desktop",
+  "author": "MrMIB <166515188+MrGrimJoe@users.noreply.github.com>",
+  "homepage": "https://github.com/MrGrimJoe/TVMate-OP",
+  "main": "main.cjs",
+  "scripts": { "dist": "electron-builder --publish never" },
+  "devDependencies": { "electron": "44.0.0", "electron-builder": "26.0.12" },
+  "build": {
+    "appId": "app.tvmate.op",
+    "files": ["main.cjs", "preload.cjs", "www/**"],
+    "directories": { "output": "release" },
+    "artifactName": "tvmate-op-${os}-${arch}.${ext}",
+    "icon": "../../public/pwa-512x512.png",
+    "win": { "target": ["nsis"] },
+    "mac": { "target": ["dmg"], "identity": null },
+    "linux": { "target": ["AppImage", "deb"], "category": "AudioVideo" }
+  }
+}

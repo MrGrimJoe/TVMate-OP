@@ -3,6 +3,7 @@ import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 import { hasNativeHost, initNativeHost } from './platform/host';
+import { installTvHost } from './platform/tvHost';
 import { initTv, looksLikeTv } from './platform/tv';
 import { captureInvitationFromLocation } from './provider/invite';
 
@@ -10,7 +11,8 @@ import { captureInvitationFromLocation } from './provider/invite';
 captureInvitationFromLocation();
 
 // A wrapper ships the files itself, so only the browser needs the service worker.
-if (!hasNativeHost()) registerSW({ immediate: true });
+installTvHost();
+if (!hasNativeHost() && location.protocol.startsWith('http')) registerSW({ immediate: true });
 
 // The wrapper has to be connected before the first render, because sources sync on mount.
 void initNativeHost()

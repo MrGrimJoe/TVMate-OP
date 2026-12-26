@@ -1,0 +1,2 @@
+{ "id": "app.tvmate.op", "version": "0.2.0", "vendor": "MrMIB", "type": "web", "main": "index.html",
+  "title": "TVmate OP", "icon": "icon.png", "largeIcon": "icon.png", "disableBackHistoryAPI": true }

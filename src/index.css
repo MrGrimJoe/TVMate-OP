@@ -161,6 +161,11 @@ html[data-tv='true'] :focus {
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
+/* TV GPUs are weak: blur and animation are what make menus stutter. */
+html[data-tv='true'] * {
+  backdrop-filter: none !important;
+  transition-duration: 0s !important;
+}
 html[data-tv='true'] body {
   padding-inline: 2.5vw;
 }

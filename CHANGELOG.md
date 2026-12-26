@@ -5,6 +5,8 @@
 - Native Android app (`native/android`) with libVLC playback and CORS-free source fetching, for phones and TVs.
 - TV mode with remote navigation.
 - `#EXTVLCOPT` user agent and referrer are honoured inside native wrappers.
+- Desktop installers, LG and Samsung TV packages, and Android signing script.
+- Faster native fetch decoding; no blur or transitions in TV mode.
 - See `docs/NATIVE.md`.
 
 ## 0.2.0

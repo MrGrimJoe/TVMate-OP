@@ -38,8 +38,11 @@ function assetLinksPlugin() {
   };
 }
 
-export default defineConfig(() => {
+export default defineConfig(({mode}) => {
+  // Packaged TV apps load from local files and run older Chromium: one classic script, relative paths.
+  const tv = mode === 'tv';
   return {
+    base: tv ? './' : '/',
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
     },
@@ -162,7 +165,9 @@ export default defineConfig(() => {
       },
     },
     build: {
-      target: 'es2022',
+      target: tv ? 'chrome68' : 'es2022',
+      outDir: tv ? 'dist-tv' : 'dist',
+      ...(tv ? {rolldownOptions: {output: {format: 'iife' as const, codeSplitting: false}}, modulePreload: false} : {}),
       cssCodeSplit: true,
       // hls.js and dash.js are loaded on demand when something plays, so their size does not affect startup.
       chunkSizeWarningLimit: 900,

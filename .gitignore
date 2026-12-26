@@ -22,3 +22,10 @@ scripts/e2e/certs/
 scripts/e2e/out/
 scripts/e2e/node_modules/
 scripts/e2e/package*.json
+
+.signing/
+native/desktop/www/
+native/desktop/release/
+native/desktop/node_modules/
+dist-tv/
+out/

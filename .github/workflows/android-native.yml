@@ -1,4 +1,4 @@
-name: Build native Android app
+name: Build installables
 on:
   workflow_dispatch:
   push:
@@ -49,8 +49,60 @@ jobs:
           name: tvmate-op-installables
           path: out/
           if-no-files-found: error
-      - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+        env:
+          VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
+      - run: node -e "require('fs').cpSync('dist','native/desktop/www',{recursive:true})"
+      - run: npm install && npm run dist
+        working-directory: native/desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ runner.os }}
+          path: |
+            native/desktop/release/*.exe
+            native/desktop/release/*.dmg
+            native/desktop/release/*.AppImage
+            native/desktop/release/*.deb
+
+  tv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bunx vite build --mode tv && node native/tv/package.mjs
+        env:
+          VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
+      - run: |
+          npx --yes -p @webos-tools/cli@3.2.1 ares-package out/tv/webos -o out/pkg --no-minify
+          (cd out/tv/tizen && zip -qr ../../pkg/tvmate-op-tizen-unsigned.wgt .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv-packages
+          path: out/pkg/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [apk, desktop, tv]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" out/* --generate-notes --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --generate-notes

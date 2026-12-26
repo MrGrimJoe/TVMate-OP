@@ -44,7 +44,13 @@ function call<T>(type: string, payload: object = {}): Promise<T> {
 export const nativePlay = (request: NativePlayRequest) => call<void>('play', request);
 export const nativeExit = () => bridge()?.postMessage(JSON.stringify({ type: 'exit' }));
 
-const decode = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+// A plain loop: playlists run to tens of megabytes, where a per-byte callback is noticeably slow.
+const decode = (b64: string) => {
+  const raw = atob(b64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+};
 
 /** Routes cross-origin requests through the wrapper, so CORS and plain-HTTP limits no longer apply. */
 function installFetch(): void {
@@ -91,6 +97,7 @@ export async function initNativeHost(): Promise<{ isTv: boolean }> {
     if (msg.ok) waiter.resolve(msg.data);
     else waiter.reject(new TypeError(msg.error || 'Native request failed'));
   };
-  installFetch();
-  return call<{ isTv: boolean }>('hello');
+  const info = await call<{ isTv: boolean; fetch?: boolean }>('hello');
+  if (info.fetch !== false) installFetch();
+  return info;
 }

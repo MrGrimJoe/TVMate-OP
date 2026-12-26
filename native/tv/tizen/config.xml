@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://github.com/MrGrimJoe/TVMate-OP" version="0.2.0">
+  <tizen:application id="tvmateOP001.TVmateOP" package="tvmateOP001" required_version="5.5"/>
+  <name>TVmate OP</name>
+  <icon src="icon.png"/>
+  <content src="index.html"/>
+  <access origin="*" subdomains="true"/>
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:profile name="tv-samsung"/>
+</widget>

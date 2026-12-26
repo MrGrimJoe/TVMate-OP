@@ -4,7 +4,7 @@ The web app is the UI everywhere. A wrapper serves `dist/` and adds what a brows
 
 ## Android (phones, tablets, Android TV, Fire TV)
 
-`native/android`. The **Build native Android app** workflow produces `tvmate-op-installables`: release APK, debug APK, AAB and a
+`native/android`. The **Build installables** workflow produces `tvmate-op-installables`: release APK, debug APK, AAB and a
 zip of the web build. Pushing a `v*` tag also attaches them to a GitHub Release. For stable signing, set the secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Or build locally
 (JDK 17, Android SDK, Gradle 8.10.2): `bun run build && gradle -p native/android assembleDebug`.
@@ -31,6 +31,32 @@ libVLC is LGPL-2.1: ship its licence notice with any release.
 
 On automatically for TVs, or with `?tv=1`. Arrows move focus, OK selects, Back closes the top layer,
 then goes home; twice on home exits. In the player, left/right seek until a control is selected.
+
+## Desktop (Windows, macOS, Linux)
+
+`native/desktop` (Electron). Installers: `.exe`, `.dmg`, AppImage and `.deb`. Streams the web player cannot open
+go to an installed **mpv or VLC**, which must be installed separately. `--tv` starts full screen in TV mode.
+The builds are not code signed, so Windows and macOS will warn on first launch.
+
+## TVs
+
+| Brand | Package | Notes |
+| --- | --- | --- |
+| Android TV, Google TV, Fire TV | the Android APK | libVLC |
+| LG (webOS) | `.ipk` | Install with Developer Mode and `ares-install`. TV's own player as fallback |
+| Samsung (Tizen) | unsigned `.wgt` | Must be signed with your Samsung certificate (Tizen Studio, Certificate Manager). AVPlay as fallback |
+| Hisense (Vidaa), Philips (Titan OS) | none | Hosted web app only; use `?tv=1` |
+| Roku, Apple TV | none | Cannot run this web app; each needs a separate native rewrite |
+
+The webOS and Tizen builds are untested on hardware. The styling (Tailwind 4) expects Chromium 111 or newer,
+so expect broken layout on many TVs made before 2025.
+
+## Signing
+
+`node scripts/signing.mjs temp` installs a throwaway Android key in your repo secrets.
+`node scripts/signing.mjs replace` swaps in your permanent key before the first Play upload;
+`remove` deletes the secrets. Needs a JDK and `gh auth login`. Back up `.signing/` and never commit it.
+An app installed with the temporary key must be uninstalled before the permanent one will install.
 
 ## Adding a wrapper (Tizen, webOS, desktop)
 

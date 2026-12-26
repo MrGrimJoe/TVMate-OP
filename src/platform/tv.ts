@@ -39,6 +39,11 @@ const topLayer = (): HTMLElement =>
   Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"],[data-tv-player]')).pop() ?? document.body;
 
 function onKey(e: KeyboardEvent): void {
+  if (document.documentElement.dataset.tvPlaying) return;
+  if (e.keyCode === 10009 || e.keyCode === 461) {
+    e.preventDefault();
+    return back();
+  }
   if (!e.key.startsWith('Arrow')) return;
   const dir = e.key as Direction;
   const layer = topLayer();
