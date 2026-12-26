@@ -41,8 +41,11 @@ function assetLinksPlugin() {
 export default defineConfig(({mode}) => {
   // Packaged TV apps load from local files and run older Chromium: one classic script, relative paths.
   const tv = mode === 'tv';
+  // Hosted under a sub-path of another site (the MIB Works site serves the app at /play/).
+  const site = mode === 'site';
+  const root = site ? '/play/' : '/';
   return {
-    base: tv ? './' : '/',
+    base: tv ? './' : root,
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
     },
@@ -56,7 +59,7 @@ export default defineConfig(({mode}) => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
-          id: '/',
+          id: root,
           name: 'TVmate OP',
           short_name: 'TVmate OP',
           description:
@@ -65,8 +68,8 @@ export default defineConfig(({mode}) => {
           background_color: '#0b0d10',
           display: 'standalone',
           orientation: 'any',
-          start_url: '/',
-          scope: '/',
+          start_url: root,
+          scope: root,
           lang: 'en',
           categories: ['entertainment', 'video', 'multimedia'],
           display_override: ['standalone', 'minimal-ui'],
@@ -74,29 +77,29 @@ export default defineConfig(({mode}) => {
           // Keep invitation links inside the one open window instead of spawning another.
           launch_handler: {client_mode: ['navigate-existing', 'auto']},
           // Lets a link be shared into the app from the Android share sheet; /share opens Add link with it filled in.
-          share_target: {action: '/share', method: 'GET', params: {title: 'title', text: 'text', url: 'url'}},
+          share_target: {action: `${root}share`, method: 'GET', params: {title: 'title', text: 'text', url: 'url'}},
           shortcuts: [
-            {name: 'Live TV', short_name: 'Live', url: '/?section=live', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
-            {name: 'Cameras', short_name: 'Cameras', url: '/?section=cameras', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
-            {name: 'Sources', short_name: 'Sources', url: '/?section=sources', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
-            {name: 'Add link', short_name: 'Add link', url: '/?section=add', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
-            {name: 'Recordings', short_name: 'Recordings', url: '/?section=recordings', icons: [{src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png'}]},
+            {name: 'Live TV', short_name: 'Live', url: `${root}?section=live`, icons: [{src: `${root}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}]},
+            {name: 'Cameras', short_name: 'Cameras', url: `${root}?section=cameras`, icons: [{src: `${root}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}]},
+            {name: 'Sources', short_name: 'Sources', url: `${root}?section=sources`, icons: [{src: `${root}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}]},
+            {name: 'Add link', short_name: 'Add link', url: `${root}?section=add`, icons: [{src: `${root}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}]},
+            {name: 'Recordings', short_name: 'Recordings', url: `${root}?section=recordings`, icons: [{src: `${root}pwa-192x192.png`, sizes: '192x192', type: 'image/png'}]},
           ],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${root}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${root}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${root}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -108,9 +111,9 @@ export default defineConfig(({mode}) => {
           // so installing the app is a ~0.5 MB download instead of 7 MB.
           globPatterns: ['**/*.{js,css,html,ico,svg,woff2}', '*.png'],
           globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', '**/assets/mpegts-*.js', '**/assets/jsQR-*.js', 'src/assets/**'],
-          navigateFallback: '/index.html',
+          navigateFallback: `${root}index.html`,
           // /oauth/ is the Google sign-in return page: it must load as itself, not as the app shell.
-          navigateFallbackDenylist: [/^\/\.well-known\//, /^\/v1\//, /^\/oauth\//],
+          navigateFallbackDenylist: [/\/\.well-known\//, /\/v1\//, /\/oauth\//],
           cleanupOutdatedCaches: true,
           navigationPreload: true,
           clientsClaim: true,
@@ -148,7 +151,7 @@ export default defineConfig(({mode}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const distDir = path.resolve(import.meta.dirname, tv ? 'dist-tv' : site ? 'dist-site' : 'dist');
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
@@ -168,7 +171,7 @@ export default defineConfig(({mode}) => {
     },
     build: {
       target: tv ? 'chrome68' : 'es2022',
-      outDir: tv ? 'dist-tv' : 'dist',
+      outDir: tv ? 'dist-tv' : site ? 'dist-site' : 'dist',
       ...(tv ? {rolldownOptions: {output: {format: 'iife' as const, codeSplitting: false}}, modulePreload: false} : {}),
       cssCodeSplit: true,
       // hls.js and dash.js are loaded on demand when something plays, so their size does not affect startup.

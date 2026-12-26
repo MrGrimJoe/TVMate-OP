@@ -1,0 +1,41 @@
+name: Publish to site
+# Builds the app for https://<your site>/play/ and commits it to the site repo, which Cloudflare then deploys.
+# Needs a secret SITE_REPO_TOKEN (fine-grained token with Contents: read and write on MrGrimJoe/Site-).
+# Without the secret this workflow does nothing, so it never fails a push.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      SITE_REPO_TOKEN: ${{ secrets.SITE_REPO_TOKEN }}
+    steps:
+      - name: Check for the token
+        id: gate
+        run: |
+          if [ -z "$SITE_REPO_TOKEN" ]; then echo "SITE_REPO_TOKEN is not set; skipping."; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+      - uses: oven-sh/setup-bun@v2
+        if: steps.gate.outputs.go == 'true'
+      - name: Build for /play/
+        if: steps.gate.outputs.go == 'true'
+        run: bun install --frozen-lockfile && bun run build:site
+        env:
+          VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
+      - name: Commit to the site repo
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          git clone --depth 1 "https://x-access-token:${SITE_REPO_TOKEN}@github.com/MrGrimJoe/Site-.git" site
+          rm -rf site/public/play && mkdir -p site/public/play
+          cp -r dist-site/. site/public/play/
+          cd site
+          git config user.name "MrMIB"
+          git config user.email "166515188+MrGrimJoe@users.noreply.github.com"
+          git add -A public/play
+          if git diff --cached --quiet; then echo "Site already up to date."; else
+            git commit -q -m "Update TVmate OP web app to ${GITHUB_SHA::7}"
+            git push
+          fi

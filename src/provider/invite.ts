@@ -34,7 +34,8 @@ export function extractInvitationToken(input: string): string | null {
     return null;
   }
 
-  const fromPath = /^\/i\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  // The optional /play prefix is the sub-path the MIB Works site serves the app from.
+  const fromPath = /^(?:\/play)?\/i\/([A-Za-z0-9_-]+)\/?$/.exec(path);
   if (fromPath && isPlausibleToken(fromPath[1])) return fromPath[1];
 
   const fromHash = /^#invite=([A-Za-z0-9_-]+)$/.exec(hash);

@@ -1,3 +1,9 @@
+/** Bundled sample artwork is served from /src/assets; behind a sub-path (the site's /play/) that path needs the prefix. */
+const asset = (path: string): string => {
+  const base = import.meta.env.BASE_URL;
+  return base.startsWith('/') ? base.replace(/\/$/, '') + path : path;
+};
+
 import type {
   CameraSource,
   Channel,
@@ -92,8 +98,8 @@ export const SAMPLE_VOD: VodItem[] = [
     streamUrl:
       'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
     formatHint: 'mp4',
-    poster: '/src/assets/images/hero_featured_cinema_1797586490929.jpg',
-    backdrop: '/src/assets/images/hero_featured_cinema_1797586490929.jpg',
+    poster: asset('/src/assets/images/hero_featured_cinema_1797586490929.jpg'),
+    backdrop: asset('/src/assets/images/hero_featured_cinema_1797586490929.jpg'),
     description:
       'In a futuristic Amsterdam, a group of warriors and scientists gather at the Oude Kerk to stage a desperate stand against an army of cybernetic machines. Public Creative Commons film by Blender Foundation.',
     year: '2012',
@@ -111,8 +117,8 @@ export const SAMPLE_VOD: VodItem[] = [
     streamUrl:
       'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
     formatHint: 'mp4',
-    poster: '/src/assets/images/poster_sintel_fantasy_1797586489615.jpg',
-    backdrop: '/src/assets/images/poster_sintel_fantasy_1797586489615.jpg',
+    poster: asset('/src/assets/images/poster_sintel_fantasy_1797586489615.jpg'),
+    backdrop: asset('/src/assets/images/poster_sintel_fantasy_1797586489615.jpg'),
     description:
       'A wandering warrior searches across frozen peaks and ancient ruins for a young dragon she once rescued. Public Creative Commons film by Blender Foundation.',
     year: '2010',
@@ -130,8 +136,8 @@ export const SAMPLE_VOD: VodItem[] = [
     streamUrl:
       'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
     formatHint: 'mp4',
-    poster: '/src/assets/images/poster_cosmos_scifi_1797586489713.jpg',
-    backdrop: '/src/assets/images/poster_cosmos_scifi_1797586489713.jpg',
+    poster: asset('/src/assets/images/poster_cosmos_scifi_1797586489713.jpg'),
+    backdrop: asset('/src/assets/images/poster_cosmos_scifi_1797586489713.jpg'),
     description:
       'Open-source animated featurette produced by Blender Institute, commonly used as a high-motion reference stream across adaptive media players.',
     year: '2008',
@@ -149,8 +155,8 @@ export const SAMPLE_VOD: VodItem[] = [
     streamUrl:
       'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
     formatHint: 'mp4',
-    poster: '/src/assets/images/poster_elephants_dream_1797586491052.jpg',
-    backdrop: '/src/assets/images/poster_elephants_dream_1797586491052.jpg',
+    poster: asset('/src/assets/images/poster_elephants_dream_1797586491052.jpg'),
+    backdrop: asset('/src/assets/images/poster_elephants_dream_1797586491052.jpg'),
     description:
       'Proog and Emo navigate a vast, shifting mechanical architecture in the world’s first open-source 3D animated short film.',
     year: '2006',
@@ -168,8 +174,8 @@ export const SAMPLE_SERIES: SeriesItem[] = [
     id: 'sample_series_harbor',
     sourceId: SAMPLE_SOURCE_ID,
     title: 'Open Cinema Anthology (Sample Series)',
-    poster: '/src/assets/images/poster_noir_series_1797586492002.jpg',
-    backdrop: '/src/assets/images/hero_featured_cinema_1797586490929.jpg',
+    poster: asset('/src/assets/images/poster_noir_series_1797586492002.jpg'),
+    backdrop: asset('/src/assets/images/hero_featured_cinema_1797586490929.jpg'),
     description:
       'A multi-episode demonstration collection showcasing season navigation, episode progress tracking, and continuous next-episode playback using verified public streams.',
     year: '2026',
@@ -188,7 +194,7 @@ export const SAMPLE_SERIES: SeriesItem[] = [
             episodeNumber: 1,
             title: 'For Bigger Blazes (Test Reel)',
             description: 'First demonstration episode using a public MP4 stream.',
-            thumbnail: '/src/assets/images/hero_featured_cinema_1797586490929.jpg',
+            thumbnail: asset('/src/assets/images/hero_featured_cinema_1797586490929.jpg'),
             streamUrl:
               'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
             formatHint: 'mp4',
@@ -200,7 +206,7 @@ export const SAMPLE_SERIES: SeriesItem[] = [
             episodeNumber: 2,
             title: 'For Bigger Escape (Test Reel)',
             description: 'Second demonstration episode verifying resume and next-up transitions.',
-            thumbnail: '/src/assets/images/poster_noir_series_1797586492002.jpg',
+            thumbnail: asset('/src/assets/images/poster_noir_series_1797586492002.jpg'),
             streamUrl:
               'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
             formatHint: 'mp4',
@@ -212,7 +218,7 @@ export const SAMPLE_SERIES: SeriesItem[] = [
             episodeNumber: 3,
             title: 'For Bigger Joyrides (Test Reel)',
             description: 'Third demonstration episode verifying multi-episode scrubbing.',
-            thumbnail: '/src/assets/images/poster_cosmos_scifi_1797586489713.jpg',
+            thumbnail: asset('/src/assets/images/poster_cosmos_scifi_1797586489713.jpg'),
             streamUrl:
               'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4',
             formatHint: 'mp4',
@@ -230,7 +236,7 @@ export const SAMPLE_SERIES: SeriesItem[] = [
             episodeNumber: 1,
             title: 'Adaptive HLS Reference Stream',
             description: 'Demonstrates adaptive bitrate switching inside a series episode.',
-            thumbnail: '/src/assets/images/poster_sintel_fantasy_1797586489615.jpg',
+            thumbnail: asset('/src/assets/images/poster_sintel_fantasy_1797586489615.jpg'),
             streamUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
             formatHint: 'hls',
             runtimeMinutes: 10,
@@ -248,7 +254,7 @@ export const SAMPLE_CAMERAS: CameraSource[] = [
     address: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
     connectionType: 'hls',
     description: 'Sample HLS camera slot demonstrating on-demand connection and multi-grid layout.',
-    previewImage: '/src/assets/images/cam_lobby_preview_1797586490891.jpg',
+    previewImage: asset('/src/assets/images/cam_lobby_preview_1797586490891.jpg'),
     favorite: true,
     order: 0,
     status: 'idle',
@@ -261,7 +267,7 @@ export const SAMPLE_CAMERAS: CameraSource[] = [
     connectionType: 'rtsp_gateway',
     description:
       'Example RTSP camera slot showing honest gateway requirement detection when no WebRTC/HLS bridge is configured.',
-    previewImage: '/src/assets/images/cam_lobby_preview_1797586490891.jpg',
+    previewImage: asset('/src/assets/images/cam_lobby_preview_1797586490891.jpg'),
     favorite: false,
     order: 1,
     status: 'gateway_required',

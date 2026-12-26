@@ -61,11 +61,12 @@ const MainRouter: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
 
     // A link shared into the app from the Android share sheet (the manifest's share_target) lands on /share.
-    if (window.location.pathname === '/share') {
+    const base = import.meta.env.BASE_URL;
+    if (window.location.pathname === `${base}share`) {
       const shared = params.get('url') || params.get('text') || params.get('title') || '';
       if (shared) setLinkDraft(firstUrlIn(shared));
       setSection('add');
-      window.history.replaceState(null, '', '/');
+      window.history.replaceState(null, '', base);
       return;
     }
 

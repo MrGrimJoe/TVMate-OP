@@ -29,3 +29,4 @@ native/desktop/release/
 native/desktop/node_modules/
 dist-tv/
 out/
+dist-site/

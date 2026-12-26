@@ -22,7 +22,10 @@ export class AuthError extends Error {
 }
 
 export function redirectUri(origin: string = location.origin): string {
-  return `${origin}/oauth/google.html`;
+  // When the app is served from a sub-path (/play/ on the MIB Works site) the return page lives under it too.
+  const base = import.meta.env.BASE_URL;
+  const prefix = base.startsWith('/') ? base.replace(/\/$/, '') : '';
+  return `${origin}${prefix}/oauth/google.html`;
 }
 
 export function buildAuthUrl(clientId: string, redirect: string, state: string): string {
