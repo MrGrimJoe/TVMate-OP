@@ -30,7 +30,9 @@ jobs:
           else
             echo "::warning::No signing key: release files use a temporary debug key (no in-place updates, not accepted by Play)."
           fi
-      - run: gradle -p native/android assembleDebug assembleRelease bundleRelease
+      - run: |
+          gradle -p native/android assembleDebug assembleRelease
+          gradle -p native/android bundleRelease -PnoSplits
         env:
           VERSION_CODE: ${{ github.run_number }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -40,8 +42,9 @@ jobs:
         run: |
           mkdir out
           O=native/android/app/build/outputs
-          cp $O/apk/debug/app-debug.apk out/tvmate-op-debug.apk
-          cp $O/apk/release/app-release.apk out/tvmate-op.apk
+          cp $O/apk/debug/app-universal-debug.apk out/tvmate-op-debug.apk
+          cp $O/apk/release/app-universal-release.apk out/tvmate-op.apk
+          for abi in arm64-v8a armeabi-v7a; do cp $O/apk/release/app-$abi-release.apk out/tvmate-op-$abi.apk; done
           cp $O/bundle/release/app-release.aab out/tvmate-op.aab
           (cd dist && zip -qr ../out/tvmate-op-web.zip .)
       - uses: actions/upload-artifact@v4
@@ -64,7 +67,7 @@ jobs:
         env:
           VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
       - run: node -e "require('fs').cpSync('dist','native/desktop/www',{recursive:true})"
-      - run: npm install && npm run dist
+      - run: npm install && npm run dist -- ${{ runner.os == 'Windows' && '--x64' || '--x64 --arm64' }}
         working-directory: native/desktop
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +89,7 @@ jobs:
           VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
       - run: |
           npx --yes -p @webos-tools/cli@3.2.1 ares-package out/tv/webos -o out/pkg --no-minify
+          mv out/pkg/*.ipk out/pkg/tvmate-op-webos.ipk
           (cd out/tv/tizen && zip -qr ../../pkg/tvmate-op-tizen-unsigned.wgt .)
       - uses: actions/upload-artifact@v4
         with:
@@ -103,6 +107,10 @@ jobs:
         with:
           path: out
           merge-multiple: true
+      - run: |
+          cp_dir="$(mktemp -d)"; git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" "$cp_dir"
+          cp "$cp_dir"/install/install.* out/
+          (cd out && sha256sum * > ../SHA256SUMS) && mv SHA256SUMS out/
       - run: gh release create "$GITHUB_REF_NAME" out/* --generate-notes --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}

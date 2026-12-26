@@ -7,6 +7,7 @@
 - `#EXTVLCOPT` user agent and referrer are honoured inside native wrappers.
 - Desktop installers, LG and Samsung TV packages, and Android signing script.
 - Faster native fetch decoding; no blur or transitions in TV mode.
+- Installer scripts that add only the missing parts, and per-CPU Android APKs.
 - See `docs/NATIVE.md`.
 
 ## 0.2.0

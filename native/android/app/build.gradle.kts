@@ -12,7 +12,6 @@ android {
         targetSdk = 35
         versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
         versionName = "0.2.0"
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") } // most TV boxes are 32-bit
     }
     // Without a keystore the release build is signed with the debug key, so it still installs.
     val keystore = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotEmpty() }
@@ -27,6 +26,16 @@ android {
     buildTypes {
         release { signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug") }
     }
+    // One small APK per CPU plus a universal one. The Play bundle is built with -PnoSplits.
+    splits {
+        abi {
+            isEnable = !project.hasProperty("noSplits")
+            reset()
+            include("armeabi-v7a", "arm64-v8a") // most TV boxes are 32-bit
+            isUniversalApk = true
+        }
+    }
+    if (project.hasProperty("noSplits")) defaultConfig.ndk.abiFilters += listOf("armeabi-v7a", "arm64-v8a")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

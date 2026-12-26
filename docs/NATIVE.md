@@ -51,6 +51,24 @@ The builds are not code signed, so Windows and macOS will warn on first launch.
 The webOS and Tizen builds are untested on hardware. The styling (Tailwind 4) expects Chromium 111 or newer,
 so expect broken layout on many TVs made before 2025.
 
+## Installer
+
+Until the app is in the stores, install from GitHub Releases (push a `v*` tag first). The installer detects the
+target, lists what it needs, installs only missing parts and verifies downloads against `SHA256SUMS`.
+(The checksum file comes from the same release, so it catches damaged downloads, not a compromised repository.)
+
+```
+# macOS / Linux (add --plan to preview)
+curl -fsSLO https://github.com/MrGrimJoe/TVMate-OP/releases/latest/download/install.sh && bash install.sh
+bash install.sh android 192.168.1.20
+bash install.sh lg my-tv
+bash install.sh samsung 192.168.1.30 my-profile
+# Windows, after downloading install.ps1 from the release
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+TV installs run from a macOS or Linux computer (or WSL).
+
 ## Signing
 
 `node scripts/signing.mjs temp` installs a throwaway Android key in your repo secrets.
