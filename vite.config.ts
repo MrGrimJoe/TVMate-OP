@@ -51,6 +51,8 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       assetLinksPlugin(),
       VitePWA({
+        // Packaged TV apps ship their files and are one 2.5 MB script, over the 2 MiB precache limit.
+        disable: tv,
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
