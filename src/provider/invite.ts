@@ -95,7 +95,8 @@ export function captureInvitationFromLocation(): boolean {
   if (!token) return false;
   savePendingInvitation(token);
   try {
-    window.history.replaceState(null, '', '/');
+    // Back to the app's own root (/ normally, /play/ when hosted under the MIB Works site).
+    window.history.replaceState(null, '', import.meta.env.BASE_URL.startsWith('/') ? import.meta.env.BASE_URL : '/');
   } catch {
     // ignore
   }

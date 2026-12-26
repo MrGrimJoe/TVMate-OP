@@ -74,7 +74,7 @@ const MainRouter: React.FC = () => {
     const valid = ['home', 'live', 'vod', 'series', 'cameras', 'recordings', 'add', 'favorites', 'sources', 'settings'] as const;
     if (wanted && (valid as readonly string[]).includes(wanted)) {
       setSection(wanted as (typeof valid)[number]);
-      window.history.replaceState(null, '', '/');
+      window.history.replaceState(null, '', base);
     }
   }, [ready, setSection]);
 
