@@ -24,6 +24,8 @@ permissions:
 
 jobs:
   deploy:
+    # Skipped (not failed) until CF_PAGES_PROJECT is set. The MIB Works site already serves the app at /play/.
+    if: ${{ vars.CF_PAGES_PROJECT != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
