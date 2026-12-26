@@ -2,10 +2,13 @@ name: Build native Android app
 on:
   workflow_dispatch:
   push:
-    paths: ["native/**", "src/**", ".github/workflows/android-native.yml"]
+    branches: ["**"]
+    tags: ["v*"]
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -17,8 +20,37 @@ jobs:
       - run: bun install --frozen-lockfile && bun run build
         env:
           VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
-      - run: gradle -p native/android assembleDebug
+      - name: Restore signing key (optional)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No signing key: release files use a temporary debug key (no in-place updates, not accepted by Play)."
+          fi
+      - run: gradle -p native/android assembleDebug assembleRelease bundleRelease
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      - name: Collect installables
+        run: |
+          mkdir out
+          O=native/android/app/build/outputs
+          cp $O/apk/debug/app-debug.apk out/tvmate-op-debug.apk
+          cp $O/apk/release/app-release.apk out/tvmate-op.apk
+          cp $O/bundle/release/app-release.aab out/tvmate-op.aab
+          (cd dist && zip -qr ../out/tvmate-op-web.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: tvmate-op-debug-apk
-          path: native/android/app/build/outputs/apk/debug/app-debug.apk
+          name: tvmate-op-installables
+          path: out/
+          if-no-files-found: error
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --generate-notes

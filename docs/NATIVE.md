@@ -4,7 +4,9 @@ The web app is the UI everywhere. A wrapper serves `dist/` and adds what a brows
 
 ## Android (phones, tablets, Android TV, Fire TV)
 
-`native/android`. Download the APK from the **Build native Android app** workflow run, or build locally
+`native/android`. The **Build native Android app** workflow produces `tvmate-op-installables`: release APK, debug APK, AAB and a
+zip of the web build. Pushing a `v*` tag also attaches them to a GitHub Release. For stable signing, set the secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Or build locally
 (JDK 17, Android SDK, Gradle 8.10.2): `bun run build && gradle -p native/android assembleDebug`.
 Sideload with `adb install -r app-debug.apk`.
 
