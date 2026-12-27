@@ -89,7 +89,7 @@ Limits it keeps: text stays at 4.5:1 or better (header and tab-bar labels use `l
 that is opaque where the text sits), the focus ring is unchanged, hit areas are unchanged, and reduced motion
 removes the rail animation and the sync animation.
 
-Known limits: header text over very bright artwork has only been checked against the sample hero; screens other
+Known limits: header text over very bright artwork has only been checked against bright test artwork; screens other
 than Home, Live TV and Settings have had no individual review; the player is untouched.
 
 Implementation: `src/recede.css`, keyed on `data-appearance="recede"` on `<html>`, plus `data-chrome`, `data-hero`

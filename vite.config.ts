@@ -110,7 +110,7 @@ export default defineConfig(({mode}) => {
           // Precache only the app shell. The HLS/DASH engines and photos are fetched when first needed,
           // so installing the app is a ~0.5 MB download instead of 7 MB.
           globPatterns: ['**/*.{js,css,html,ico,svg,woff2}', '*.png'],
-          globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', '**/assets/mpegts-*.js', '**/assets/jsQR-*.js', 'src/assets/**'],
+          globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', '**/assets/mpegts-*.js', '**/assets/jsQR-*.js'],
           navigateFallback: `${root}index.html`,
           // /oauth/ is the Google sign-in return page: it must load as itself, not as the app shell.
           navigateFallbackDenylist: [/\/\.well-known\//, /\/v1\//, /\/oauth\//],
@@ -141,24 +141,6 @@ export default defineConfig(({mode}) => {
           enabled: false,
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
-      {
-        name: 'copy-unbundled-src-assets',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(import.meta.dirname, tv ? 'dist-tv' : site ? 'dist-site' : 'dist');
-          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-        },
-      },
     ],
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react', 'hls.js', 'dashjs'],

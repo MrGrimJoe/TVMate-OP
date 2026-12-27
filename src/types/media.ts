@@ -91,7 +91,6 @@ export interface MediaSource {
   enabled: boolean;
   isDefault: boolean;
   profileIds: string[];
-  isSamplePack?: boolean;
   url?: string;
   username?: string;
   macAddress?: string;
@@ -136,7 +135,6 @@ export interface Channel {
   /** M3U `catchup` attribute, such as "shift" or "append". */
   catchupMode?: string;
   drm?: DrmConfig[];
-  isSample?: boolean;
   locked?: boolean;
 }
 
@@ -167,7 +165,6 @@ export interface VodItem {
   rating?: string;
   addedAt?: number;
   drm?: DrmConfig[];
-  isSample?: boolean;
   locked?: boolean;
 }
 
@@ -202,7 +199,6 @@ export interface SeriesItem {
   category: string;
   rating?: string;
   seasons: Season[];
-  isSample?: boolean;
 }
 
 export type CameraConnectionType = 'hls' | 'webrtc' | 'mjpeg' | 'snapshot' | 'mpegts' | 'rtsp_gateway';
@@ -224,7 +220,6 @@ export interface CameraSource {
   order: number;
   status: 'idle' | 'connecting' | 'live' | 'error' | 'gateway_required';
   statusMessage?: string;
-  isSample?: boolean;
 }
 
 export interface FavoriteItem {
@@ -279,7 +274,6 @@ export interface PlaybackTarget {
   drm?: DrmConfig[];
   /** Set when something prevented the stream URL from being prepared (e.g. a locked vault). Shown by the player. */
   preflightError?: string;
-  isSample?: boolean;
 }
 
 export type ThemeSetting = 'dark' | 'light' | 'system';
@@ -302,7 +296,6 @@ export interface AppSettings {
   autoReconnect: boolean;
   preferLowLatencyHls: boolean;
   cameraDefaultLayout: 1 | 2 | 4 | 9 | 16;
-  showSamplePack: boolean;
   vaultEnabled: boolean;
 }
 

@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
-import { takeLinkDraft } from '../../nav/drafts';
+import { takeLinkDraft, takeSourceDraft } from '../../nav/drafts';
 import { classifyMediaUrl } from '../../media/urlClassifier';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
@@ -33,7 +33,6 @@ export const SourceManagerView: React.FC = () => {
     syncSource,
     testSource,
     setSection,
-    toggleSamplePack,
     settings,
   } = useApp();
 
@@ -93,8 +92,11 @@ export const SourceManagerView: React.FC = () => {
   // A provider address sent over from Add link opens the form with what could be read from it filled in.
   useEffect(() => {
     const draft = takeLinkDraft();
-    if (!draft) return;
+    const kind = takeSourceDraft();
+    if (!draft && !kind) return;
     openEditor();
+    if (kind) setSourceType(kind);
+    if (!draft) return;
     const c = classifyMediaUrl(draft);
     if (!c.isValid) return;
     try {
@@ -295,12 +297,6 @@ export const SourceManagerView: React.FC = () => {
                         <span className="font-medium text-accent-text">Default</span>
                       </>
                     )}
-                    {src.isSamplePack && (
-                      <>
-                        <span className="text-label-3">·</span>
-                        <span className="text-label-2">Built-in Demo Pack</span>
-                      </>
-                    )}
                   </div>
 
                   {src.url && (
@@ -382,8 +378,7 @@ export const SourceManagerView: React.FC = () => {
                     <Star className={`h-3.5 w-3.5 ${src.isDefault ? 'fill-amber-400 text-amber-400' : ''}`} />
                   </button>
 
-                  {!src.isSamplePack && (
-                    <button
+                  <button
                       type="button"
                       onClick={() => openEditor(src)}
                       aria-label={`Edit ${src.name}`}
@@ -391,17 +386,10 @@ export const SourceManagerView: React.FC = () => {
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
-                  )}
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (src.isSamplePack) {
-                        void toggleSamplePack(false);
-                      } else {
-                        void deleteSource(src.id);
-                      }
-                    }}
+                    onClick={() => void deleteSource(src.id)}
                     aria-label={`Remove ${src.name}`}
                     className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:bg-red-500/15 hover:text-red-400"
                   >

@@ -7,6 +7,8 @@ watch. It can record a feed and back it up to your own Google Drive in batches, 
 
 The full product specification is in [`docs/SPEC.md`](docs/SPEC.md).
 
+A new install starts empty, on a welcome screen; pages appear as your links add content.
+
 ## Run it
 
 ```bash

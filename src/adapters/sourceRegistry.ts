@@ -92,10 +92,6 @@ export async function testSourceConnection(
   source: MediaSource,
   overrideSecret?: string
 ): Promise<{ ok: boolean; message: string }> {
-  if (source.isSamplePack) {
-    return { ok: true, message: 'Built-in Public Open-Media Starter Pack ready.' };
-  }
-
   if (source.type === 'xtream') {
     const password = overrideSecret ?? (await resolveSourceSecret(source));
     if (!source.url || !source.username || !password) {

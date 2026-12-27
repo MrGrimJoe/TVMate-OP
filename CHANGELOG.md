@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New installs open on a welcome screen: paste a link, sign in to a provider, open a playlist file or set up a camera.
+- The demo channels, films, series, cameras and artwork are gone. Demo data left by older builds is removed on the
+  next start; anything you added or repointed is kept.
+- Pages follow your content. An IPTV list no longer offers Cameras or Recordings. Recordings appears once you have a
+  camera or a recording; Settings can always open it, and can add a camera.
 - Native Android app (`native/android`) with libVLC playback and CORS-free source fetching, for phones and TVs.
 - TV mode with remote navigation.
 - `#EXTVLCOPT` user agent and referrer are honoured inside native wrappers.

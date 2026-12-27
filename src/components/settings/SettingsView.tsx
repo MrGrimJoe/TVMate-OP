@@ -11,10 +11,10 @@ export const SettingsView: React.FC = () => {
     settings,
     profiles,
     updateSettings,
+    setSection,
     setParentalPin,
     saveProfile,
     deleteProfile,
-    toggleSamplePack,
     resetAllAppData,
     vaultUnlocked,
     unlockVault,
@@ -242,15 +242,14 @@ export const SettingsView: React.FC = () => {
               className="accent-accent-text"
             />
           </label>
-          <label className="flex items-center justify-between gap-4">
-            <span>Include Open Media Demo Pack (public HLS / DASH / Blender test streams)</span>
-            <input
-              type="checkbox"
-              checked={settings.showSamplePack}
-              onChange={(e) => void toggleSamplePack(e.target.checked)}
-              className="accent-accent-text"
-            />
-          </label>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <button type="button" onClick={() => setSection('camera-setup')} className="min-h-[44px] text-accent-text hover:underline">
+              Add a camera
+            </button>
+            <button type="button" onClick={() => setSection('recordings')} className="min-h-[44px] text-accent-text hover:underline">
+              Recordings and Drive backup
+            </button>
+          </div>
         </div>
       </section>
 

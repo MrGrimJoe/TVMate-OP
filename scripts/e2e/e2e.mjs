@@ -62,8 +62,7 @@ try {
   check('OAuth popup flow connects Drive and shows the account', await waitText('demo@example.com', 20000));
   await page.screenshot({ path: new URL('./out/s-',import.meta.url).pathname+'backup-connected.png' });
 
-  await clickText('nav button, aside button', 'Cameras');
-  await clickText('button', 'Add link');
+  await clickText('button', 'Add a link');
   await page.waitForSelector('#link-input');
   await page.type('#link-input', 'localhost:8080/video');
   await sleep(400);

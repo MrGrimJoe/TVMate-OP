@@ -2,7 +2,7 @@
 
 ```bash
 bun run lint     # type check, strict mode
-bun run test     # unit tests (vitest): 207 tests in 16 files
+bun run test     # unit tests (vitest): 228 tests in 20 files
 bun run build    # production build and PWA precache
 ```
 
@@ -24,6 +24,7 @@ failing change cannot be merged. The deploy workflow runs lint and tests again b
 | `virtual.test.ts` | Window maths for list and grid (bounded rows for any size), column breakpoints, catalogue ordering |
 | `catchup.test.ts` | Timeshift address building, archive length units, eligibility |
 | `theme.test.ts` | Light stylesheet is generated and up to date, covers every white-alpha utility used, contrast ≥ 4.5:1 |
+| `legacy-demo.test.ts` | Demo data from older builds is removed; your own sources and repointed cameras stay |
 | `headers.test.ts` | CSP directives, no inline scripts or handlers in `index.html` |
 
 The engine tests were mutation-checked: raising the reconnect cap, ignoring the stale-load token, and never resetting

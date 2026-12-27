@@ -89,7 +89,8 @@ export function planNavigation(cap: Capabilities, extras: NavExtras = {}): NavPl
   if (cap.cameras > 0) content.push('cameras');
 
   // Home earns its place only when it can show more than a single list.
-  const homeUseful = content.filter((id) => id !== 'guide').length >= 2 || cap.history > 0 || cap.favorites > 0;
+  const homeUseful =
+    content.filter((id) => id !== 'guide').length >= 2 || (content.length > 0 && (cap.history > 0 || cap.favorites > 0));
   const primary: SectionId[] = [];
   if (homeUseful) primary.push('home');
   primary.push(...content);
@@ -97,13 +98,12 @@ export function planNavigation(cap: Capabilities, extras: NavExtras = {}): NavPl
   const hasRecordings = (extras.recordings ?? 0) > 0;
   if (hasRecordings) primary.push('recordings');
 
-  const landing: SectionId = homeUseful ? 'home' : content[0] ?? 'sources';
+  const landing: SectionId = homeUseful ? 'home' : content[0] ?? 'home';
   return {
     primary,
-    // Features with nothing in them yet stay reachable from the menu, so the first camera or recording can be made.
+    // A page exists only once there is something for it. Camera users also get Recordings, to set up backup first.
     secondary: [
-      ...(cap.cameras > 0 ? [] : (['cameras'] as SectionId[])),
-      ...(hasRecordings ? [] : (['recordings'] as SectionId[])),
+      ...(cap.cameras > 0 && !hasRecordings ? (['recordings'] as SectionId[]) : []),
       'sources',
       'settings',
     ],

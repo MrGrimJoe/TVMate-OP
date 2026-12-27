@@ -59,7 +59,7 @@ describe('capabilities and navigation', () => {
     expect(nav.primary).toEqual(['live']);
     expect(nav.showNavigation).toBe(false);
     expect(nav.landing).toBe('live');
-    expect(nav.secondary).toEqual(['cameras', 'recordings', 'sources', 'settings']);
+    expect(nav.secondary).toEqual(['sources', 'settings']);
   });
 
   it('shows only the sections that have content', () => {
@@ -89,8 +89,15 @@ describe('capabilities and navigation', () => {
     expect(withRec.secondary).not.toContain('recordings');
   });
 
-  it('with no content at all, lands on Sources', () => {
-    expect(planNavigation(deriveCapabilities(empty)).landing).toBe('sources');
+  it('with no content at all, lands on the welcome screen with no empty pages', () => {
+    const nav = planNavigation(deriveCapabilities({ ...empty, history: [{ id: 'h' }] }));
+    expect(nav.landing).toBe('home');
+    expect(nav.primary).toEqual([]);
+  });
+
+  it('offers Recordings to camera users only', () => {
+    const cap = deriveCapabilities({ ...empty, cameras: [{ id: 'c' }] });
+    expect(planNavigation(cap).secondary).toContain('recordings');
   });
 });
 

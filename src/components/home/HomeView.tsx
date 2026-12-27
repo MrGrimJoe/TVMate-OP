@@ -5,6 +5,8 @@ import { channelNumberLabel, channelTarget } from '../../media/channels';
 import { resolveHomeWidgets, type HomeLayout, type HomeWidgetId } from '../../media/homeLayout';
 import { MediaArtwork } from '../ui/MediaArtwork';
 import { CustomizeHome } from './CustomizeHome';
+import { WelcomeView } from '../welcome/WelcomeView';
+import { useRecording } from '../../recording/RecordingContext';
 
 interface RailProps {
   title: string;
@@ -36,6 +38,7 @@ const posterCard = 'group w-32 shrink-0 text-left sm:w-36';
 
 export const HomeView: React.FC = () => {
   const {
+    sources,
     channels,
     vod,
     series,
@@ -53,6 +56,7 @@ export const HomeView: React.FC = () => {
     setSelectedSeries,
   } = useApp();
   const [customizing, setCustomizing] = useState(false);
+  const { sessions } = useRecording();
 
   // A banner only when there is artwork to show. A name on a blank panel is not a banner.
   const featuredVod = useMemo(() => vod.find((v) => v.backdrop || v.poster) ?? null, [vod]);
@@ -100,6 +104,8 @@ export const HomeView: React.FC = () => {
   const visible = widgets.filter((w) => !w.hidden);
 
   const saveLayout = (layout: HomeLayout | undefined) => void updateSettings({ homeWidgets: layout });
+
+  if (sources.length === 0 && cameras.length === 0 && sessions.length === 0) return <WelcomeView />;
 
   if (capabilities.contentSections === 0) {
     return (
@@ -168,7 +174,6 @@ export const HomeView: React.FC = () => {
                           formatHint: featuredVod.formatHint,
                           poster: featuredVod.poster,
                           isLive: false,
-                          isSample: featuredVod.isSample,
                           drm: featuredVod.drm,
                         })
                       }

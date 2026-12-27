@@ -1,5 +1,12 @@
 # TVmate OP user guide
 
+## First start and which pages you see
+
+A new install asks for a link. After that you only see pages that have something in them: Live TV, TV Guide (when
+there is guide data), Movies, Series and Cameras. Home appears when there is more than one of these, or you have
+history or favourites. Recordings appears once you have a camera or a recording. To set up Google Drive backup or add
+a camera before then, open Settings.
+
 ## Open or add anything from one place
 
 Press **Add link** (top right) and paste an address. Before anything happens TVmate shows what it is, how it will

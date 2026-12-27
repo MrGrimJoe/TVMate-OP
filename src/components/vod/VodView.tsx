@@ -191,7 +191,6 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
       poster: item.poster,
       isLive: false,
       resumePositionSeconds: resume && savedEntry ? savedEntry.positionSeconds : 0,
-      isSample: item.isSample,
     });
   };
 
@@ -238,12 +237,6 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
 
             <div className="flex-1 space-y-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-label-2">
-                {item.isSample && (
-                  <>
-                    <span className="font-medium text-accent-text">Sample Open Media</span>
-                    <span aria-hidden="true">·</span>
-                  </>
-                )}
                 <span>{item.category}</span>
                 {item.year && (
                   <>

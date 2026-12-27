@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { CameraConnectionType } from '../types/media';
+import type { CameraConnectionType, SourceType } from '../types/media';
 
 /**
  * Small hand-offs between screens: a link to fill into Add link (from the Android share sheet, a QR scan or
@@ -20,9 +20,10 @@ export interface CameraDraft {
 interface Drafts {
   link: string;
   camera: CameraDraft | null;
+  source: SourceType | null;
 }
 
-let state: Drafts = { link: '', camera: null };
+let state: Drafts = { link: '', camera: null, source: null };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -33,6 +34,18 @@ export function setLinkDraft(link: string): void {
 export function setCameraDraft(camera: CameraDraft | null): void {
   state = { ...state, camera };
   emit();
+}
+export function setSourceDraft(source: SourceType): void {
+  state = { ...state, source };
+  emit();
+}
+export function takeSourceDraft(): SourceType | null {
+  const source = state.source;
+  if (source) {
+    state = { ...state, source: null };
+    emit();
+  }
+  return source;
 }
 /** Reads and clears the link draft so it is used once. */
 export function takeLinkDraft(): string {

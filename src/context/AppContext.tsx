@@ -2,16 +2,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { deriveCapabilities, planNavigation, type Capabilities, type NavPlan } from '../media/capabilities';
 import { orderChannels } from '../media/channels';
 import { refreshSourceData, resolveStreamUrl, streamNeedsResolution, testSourceConnection } from '../adapters/sourceRegistry';
-import {
-  buildSampleEpg,
-  SAMPLE_CAMERAS,
-  SAMPLE_CHANNELS,
-  SAMPLE_SERIES,
-  SAMPLE_SOURCE,
-  SAMPLE_SOURCE_ID,
-  SAMPLE_VOD,
-} from '../data/samplePack';
 import { sortByTitle } from '../db/order';
+import { removeDemoContent } from '../db/legacyDemo';
 import { localDb } from '../db/indexedDb';
 import { credentialVault, redactUrl } from '../security/cryptoVault';
 import { useParental, useVault } from './security';
@@ -52,7 +44,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoReconnect: true,
   preferLowLatencyHls: false,
   cameraDefaultLayout: 4,
-  showSamplePack: true,
   vaultEnabled: false,
 };
 
@@ -112,7 +103,6 @@ interface AppContextValue {
   reorderCameras: (orderedIds: string[]) => Promise<void>;
   saveProfile: (profile: UserProfile) => Promise<void>;
   deleteProfile: (profileId: string) => Promise<void>;
-  toggleSamplePack: (enabled: boolean) => Promise<void>;
   resetAllAppData: () => Promise<void>;
   vaultUnlocked: boolean;
   unlockVault: (passphrase: string) => Promise<boolean>;
@@ -169,6 +159,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const loadAllFromDb = useCallback(async () => {
     try {
+      await removeDemoContent().catch(() => {});
       const [
         dbSources,
         dbChannels,
@@ -200,34 +191,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await localDb.saveProfile(DEFAULT_PROFILE);
       }
 
-      // First run initialization: seed Open Media Demo Pack if enabled & empty
-      let nextSources = dbSources;
-      let nextChannels = dbChannels;
-      let nextVod = dbVod;
-      let nextSeries = dbSeries;
-      let nextEpg = dbEpg;
-      let nextCameras = dbCameras;
-
-      // Seed the demo pack on the very first run only. Deleting every source later must not bring it back.
-      if (!dbSettings && dbSources.length === 0 && resolvedSettings.showSamplePack) {
-        const sampleEpg = buildSampleEpg();
-        await Promise.all([
-          localDb.saveSource(SAMPLE_SOURCE),
-          localDb.replaceSourceChannels(SAMPLE_SOURCE_ID, SAMPLE_CHANNELS),
-          localDb.replaceSourceVod(SAMPLE_SOURCE_ID, SAMPLE_VOD),
-          localDb.replaceSourceSeries(SAMPLE_SOURCE_ID, SAMPLE_SERIES),
-          localDb.replaceSourceEpg(SAMPLE_SOURCE_ID, sampleEpg),
-          ...SAMPLE_CAMERAS.map((c) => localDb.saveCamera(c)),
-          localDb.saveSettings(resolvedSettings),
-        ]);
-        nextSources = [SAMPLE_SOURCE];
-        nextChannels = SAMPLE_CHANNELS;
-        nextVod = SAMPLE_VOD;
-        nextSeries = SAMPLE_SERIES;
-        nextEpg = sampleEpg;
-        nextCameras = SAMPLE_CAMERAS;
-      }
-
       // Scrub stream URLs that older builds stored for catalog items (they can embed credentials).
       const scrubbedHistory = dbHistory.map((h) =>
         h.kind !== 'direct' && h.streamUrl ? { ...h, streamUrl: '' } : h
@@ -237,25 +200,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ).catch(() => {});
 
       settingsRef.current = resolvedSettings;
-      setSources(nextSources);
+      setSources(dbSources);
       // IndexedDB hands records back in key order (text), so restore the provider's own order.
-      setChannels(orderChannels(nextChannels, nextSources));
-      setVod(sortByTitle(nextVod));
-      setSeries(sortByTitle(nextSeries));
-      setEpg(nextEpg);
-      setCameras([...nextCameras].sort((a, b) => a.order - b.order));
+      setChannels(orderChannels(dbChannels, dbSources));
+      setVod(sortByTitle(dbVod));
+      setSeries(sortByTitle(dbSeries));
+      setEpg(dbEpg);
+      setCameras([...dbCameras].sort((a, b) => a.order - b.order));
       setFavorites(dbFavorites.sort((a, b) => b.addedAt - a.addedAt));
       setHistory(scrubbedHistory.sort((a, b) => b.updatedAt - a.updatedAt));
       setProfiles(resolvedProfiles);
       setSettings(resolvedSettings);
     } catch {
-      // Fallback to in-memory sample pack if IndexedDB is blocked in private mode
-      setSources([SAMPLE_SOURCE]);
-      setChannels(SAMPLE_CHANNELS);
-      setVod(SAMPLE_VOD);
-      setSeries(SAMPLE_SERIES);
-      setEpg(buildSampleEpg());
-      setCameras(SAMPLE_CAMERAS);
+      // IndexedDB is blocked (some private modes): start empty.
     } finally {
       setReady(true);
     }
@@ -340,7 +297,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const hadContentRef = useRef(false);
   useEffect(() => {
     if (!ready) return;
-    const contentSections: AppSection[] = ['home', 'live', 'vod', 'series', 'favorites'];
+    const contentSections: AppSection[] = ['home', 'live', 'guide', 'vod', 'series', 'favorites'];
     const hasContent = capabilities.contentSections > 0;
     const missing = contentSections.includes(section) && !navPlan.primary.includes(section);
     const firstContent = hasContent && !hadContentRef.current && landedRef.current;
@@ -731,13 +688,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (sourceId: string) => {
       const target = sources.find((s) => s.id === sourceId);
       if (!target) return { ok: false, message: 'Source not found.' };
-      if (target.isSamplePack) {
-        const sampleEpg = buildSampleEpg();
-        await localDb.replaceSourceEpg(SAMPLE_SOURCE_ID, sampleEpg);
-        await loadAllFromDb();
-        return { ok: true, message: 'Open Media Demo Pack refreshed.' };
-      }
-
       try {
         const outcome = await trackSync(refreshSourceData(target));
         await loadAllFromDb();
@@ -845,30 +795,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [updateSettings, refreshProfiles]
   );
 
-  const toggleSamplePack = useCallback(
-    async (enabled: boolean) => {
-      await updateSettings({ showSamplePack: enabled });
-      if (enabled) {
-        const sampleEpg = buildSampleEpg();
-        await Promise.all([
-          localDb.saveSource(SAMPLE_SOURCE),
-          localDb.replaceSourceChannels(SAMPLE_SOURCE_ID, SAMPLE_CHANNELS),
-          localDb.replaceSourceVod(SAMPLE_SOURCE_ID, SAMPLE_VOD),
-          localDb.replaceSourceSeries(SAMPLE_SOURCE_ID, SAMPLE_SERIES),
-          localDb.replaceSourceEpg(SAMPLE_SOURCE_ID, sampleEpg),
-          ...SAMPLE_CAMERAS.map((c) => localDb.saveCamera(c)),
-        ]);
-      } else {
-        await localDb.deleteSourceAndCatalog(SAMPLE_SOURCE_ID);
-        await Promise.all(
-          cameras.filter((c) => c.isSample).map((c) => localDb.deleteCamera(c.id))
-        );
-      }
-      await loadAllFromDb();
-    },
-    [updateSettings, loadAllFromDb, cameras]
-  );
-
   const resetAllAppData = useCallback(async () => {
     lockVault();
     await localDb.clearAllData();
@@ -924,7 +850,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     reorderCameras,
     saveProfile,
     deleteProfile,
-    toggleSamplePack,
     resetAllAppData,
     vaultUnlocked,
     unlockVault,
@@ -935,7 +860,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     selectedSeries, searchOpen, parentalUnlocked, verifyParentalPin, lockParental,
     setParentalPin, updateSettings, toggleFavorite, isFavorite, recordPlaybackProgress, clearWatchHistory,
     saveSource, deleteSource, toggleSourceEnabled, setDefaultSource, syncSource, testSource, saveCamera,
-    deleteCamera, reorderCameras, saveProfile, deleteProfile, toggleSamplePack, resetAllAppData,
+    deleteCamera, reorderCameras, saveProfile, deleteProfile, resetAllAppData,
     vaultUnlocked, unlockVault, lockVault,
   ]);
 

@@ -76,7 +76,7 @@ export const SeriesView: React.FC = () => {
           <Layers className="mx-auto h-8 w-8 text-label-3" />
           <p className="mt-3 text-sm font-medium text-label">No series found</p>
           <p className="mt-1 text-xs text-label-2">
-            Add an Xtream Codes source with series catalogs or enable the Open Media Demo Pack.
+            Add a provider or playlist that has series.
           </p>
         </div>
       ) : (
@@ -206,7 +206,6 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
       seriesId: item.id,
       seasonNumber: ep.seasonNumber,
       episodeNumber: ep.episodeNumber,
-      isSample: item.isSample,
     };
     onClose();
     playMedia(target);
@@ -246,12 +245,6 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
 
           <div className="flex-1 space-y-2.5 pr-8">
             <div className="flex flex-wrap items-center gap-2 text-xs text-label-2">
-              {item.isSample && (
-                <>
-                  <span className="font-medium text-accent-text">Sample Open Media</span>
-                  <span aria-hidden="true">·</span>
-                </>
-              )}
               <span>{item.category}</span>
               {item.year && (
                 <>

@@ -109,6 +109,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const tabs = primary.slice(0, 4);
   const overflow = [...primary.slice(4), ...secondary];
   const headerHidden = useAutoHideHeader(!menuOpen);
+  // The welcome screen has its own link box and nothing to search.
+  const welcome = section === 'home' && sources.length === 0 && capabilities.cameras === 0 && sessions.length === 0;
 
   // A modal sheet must close on Escape.
   useEffect(() => {
@@ -207,6 +209,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {!welcome && (
+            <>
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
@@ -227,6 +231,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <Link2 className="h-4 w-4 text-accent-text sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Add link</span>
           </button>
+            </>
+          )}
 
           {/* With a single kind of content there is no sidebar or tab bar, so the utilities live here. */}
           {!showNavigation && (
