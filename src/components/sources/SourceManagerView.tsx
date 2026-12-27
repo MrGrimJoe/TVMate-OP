@@ -230,27 +230,14 @@ export const SourceManagerView: React.FC = () => {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-label">Source Manager</h1>
-          <p className="mt-0.5 text-xs text-label-2">
-            Manage independent IPTV portals, M3U playlists, XMLTV guides, and direct stream adapters.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setSection('add')}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-3.5 py-2 text-xs font-medium text-label hover:bg-elevated"
-          >
-            <Link2 className="h-3.5 w-3.5 text-accent-text" />
-            <span>Open / Classify URL</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => openEditor()}
             className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
           >
-            <FolderPlus className="h-4 w-4" />
             <span>Add Source</span>
           </button>
         </div>
@@ -315,22 +302,8 @@ export const SourceManagerView: React.FC = () => {
                           : 'text-label-2'
                       }`}
                     >
-                      {src.status.state === 'connected' ? (
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      ) : src.status.state === 'error' ? (
-                        <AlertCircle className="h-3.5 w-3.5" />
-                      ) : (
-                        <Wifi className="h-3.5 w-3.5" />
-                      )}
                       <span>{src.status.message || 'Configured'}</span>
                     </span>
-
-                    {src.itemCounts && (
-                      <span className="font-[var(--font-mono)] text-[11px] text-label-2 tabular-nums">
-                        {src.itemCounts.live} Live · {src.itemCounts.vod} Movies ·{' '}
-                        {src.itemCounts.series} Series · {src.itemCounts.epg} EPG
-                      </span>
-                    )}
                   </div>
                 </div>
 
@@ -339,20 +312,9 @@ export const SourceManagerView: React.FC = () => {
                   <button
                     type="button"
                     disabled={isBusy}
-                    onClick={() => void handleTest(src.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-elevated px-2.5 text-xs font-medium text-label hover:bg-hover disabled:opacity-50"
-                  >
-                    {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
-                    <span>Test</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isBusy}
                     onClick={() => void handleSync(src.id)}
                     className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-elevated px-2.5 text-xs font-medium text-label hover:bg-hover disabled:opacity-50"
                   >
-                    <RefreshCw className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`} />
                     <span>Refresh</span>
                   </button>
 
@@ -367,15 +329,6 @@ export const SourceManagerView: React.FC = () => {
                     }`}
                   >
                     <Power className="h-3.5 w-3.5" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void setDefaultSource(src.id)}
-                    title="Set as default source"
-                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:text-amber-400"
-                  >
-                    <Star className={`h-3.5 w-3.5 ${src.isDefault ? 'fill-amber-400 text-amber-400' : ''}`} />
                   </button>
 
                   <button
@@ -400,24 +353,6 @@ export const SourceManagerView: React.FC = () => {
             </div>
           );
         })}
-      </div>
-
-      {/* Specialized Token Adapter Extension Point Card */}
-      <div className="rounded-xl border border-white/[0.07] bg-surface p-4">
-        <div className="flex items-start gap-3">
-          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-accent-text" />
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-label">
-              Token Adapter Extension Layer
-            </h2>
-            <p className="text-xs leading-relaxed text-label-2">
-              TVmate OP includes a typed <code className="font-[var(--font-mono)] text-label">TokenAdapter</code> registry for future specialized authentication and source-resolution tokens.
-              {registeredTokenAdapters.length === 0
-                ? ' No custom token adapters are currently loaded; unknown tokens remain untouched.'
-                : ` ${registeredTokenAdapters.length} adapter(s) registered.`}
-            </p>
-          </div>
-        </div>
       </div>
 
       {/* Add / Edit Source Modal */}

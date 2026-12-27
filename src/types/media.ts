@@ -289,8 +289,6 @@ export interface AppSettings {
   hiddenGroups: string[];
   /** Which Home widgets to show and in what order. Unset means the defaults. */
   homeWidgets?: { order: string[]; hidden: string[] };
-  /** 'recede' is an experimental look where chrome fades into the background. */
-  appearance: 'standard' | 'recede';
   defaultAspectRatio: AspectRatioMode;
   defaultPlaybackSpeed: number;
   autoReconnect: boolean;

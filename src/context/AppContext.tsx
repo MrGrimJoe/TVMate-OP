@@ -38,7 +38,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   lockedGroups: [],
   lockedChannelIds: [],
   hiddenGroups: [],
-  appearance: 'standard',
   defaultAspectRatio: 'fit',
   defaultPlaybackSpeed: 1,
   autoReconnect: true,

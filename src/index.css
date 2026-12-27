@@ -154,7 +154,6 @@ textarea:focus-visible {
   .invite-sheet, .invite-backdrop { animation: none; }
 }
 
-@import "./recede.css";
 
 /* TV mode: a focus ring readable from the sofa, and room for overscan. */
 html[data-tv='true'] :focus {

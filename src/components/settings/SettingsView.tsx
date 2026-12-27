@@ -64,13 +64,10 @@ export const SettingsView: React.FC = () => {
     <div className="mx-auto max-w-4xl space-y-6 p-4 lg:p-6">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-label">Settings</h1>
-        <p className="mt-0.5 text-xs text-label-2">
-          Playback defaults, profiles, security vault, PWA installation, and browser compatibility.
-        </p>
       </div>
 
       {/* Appearance */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-3" aria-labelledby="appearance-heading">
+      <section className="border-t border-white/[0.08] pt-5 space-y-3" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading" className="text-sm font-semibold text-label">Appearance</h2>
         <div role="radiogroup" aria-label="Appearance" className="inline-flex rounded-md border border-white/10 bg-canvas p-0.5">
           {([['dark', 'Dark'], ['light', 'Light'], ['system', 'Match device']] as const).map(([value, label]) => {
@@ -89,45 +86,11 @@ export const SettingsView: React.FC = () => {
             );
           })}
         </div>
-        <p className="text-xs text-label-2">Video players stay dark in every appearance.</p>
       </section>
 
       {/* Profiles */}
-      {/* Appearance (experimental) */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-label">Appearance</h2>
-        <fieldset className="grid gap-2 sm:grid-cols-2">
-          <legend className="sr-only">Interface style</legend>
-          {(
-            [
-              ['standard', 'Standard', 'Clear panels and controls.'],
-              ['recede', 'Recede (experimental)', 'Controls and chrome fade into the background so your content is what you see.'],
-            ] as const
-          ).map(([value, label, hint]) => (
-            <label
-              key={value}
-              className={`cursor-pointer rounded-lg border p-3 text-xs transition-colors ${
-                settings.appearance === value ? 'border-accent-text bg-hover' : 'border-white/10 hover:bg-white/[0.04]'
-              }`}
-            >
-              <input
-                type="radio"
-                name="appearance"
-                value={value}
-                checked={settings.appearance === value}
-                onChange={() => void updateSettings({ appearance: value })}
-                className="sr-only"
-              />
-              <span className="block font-medium text-label">{label}</span>
-              <span className="mt-0.5 block text-label-2">{hint}</span>
-            </label>
-          ))}
-        </fieldset>
-      </section>
-
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
+      <section className="border-t border-white/[0.08] pt-5 space-y-4">
         <div className="flex items-center gap-2">
-          <User className="h-4 w-4 text-accent-text" />
           <h2 className="text-sm font-semibold text-label">Profiles</h2>
         </div>
 
@@ -174,14 +137,13 @@ export const SettingsView: React.FC = () => {
             type="submit"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-elevated px-3 text-xs font-medium text-label hover:bg-hover"
           >
-            <Plus className="h-3.5 w-3.5" />
             <span>Add Profile</span>
           </button>
         </form>
       </section>
 
       {/* Playback & Library Preferences */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
+      <section className="border-t border-white/[0.08] pt-5 space-y-4">
         <h2 className="text-sm font-semibold text-label">Playback &amp; Library</h2>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -254,28 +216,23 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Security, Encrypted Vault & Parental Controls */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-5">
+      <section className="border-t border-white/[0.08] pt-5 space-y-5">
         <div className="flex items-center gap-2">
-          <Shield className="h-4 w-4 text-accent-text" />
           <h2 className="text-sm font-semibold text-label">
-            Security Vault &amp; Parental Controls
+            Passwords and parental PIN
           </h2>
         </div>
 
         {/* Web Crypto Encrypted Vault */}
-        <div className="rounded-lg border border-white/[0.07] bg-inset p-4 space-y-3">
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-label">
-              <KeyRound className="h-3.5 w-3.5 text-accent-text" />
-              Web Crypto AES-GCM Credential Vault
+              Password vault
             </span>
             <span className="text-xs text-label-2">
               {vaultUnlocked ? 'Unlocked' : settings.vaultEnabled ? 'Locked' : 'Session-only secrets'}
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-label-2">
-            Enable vault encryption with a passphrase to persist provider passwords in IndexedDB using PBKDF2 + AES-GCM. Note: Browser-side encryption protects stored records at rest against casual inspection, but does not make a compromised device or origin completely secure.
-          </p>
 
           {vaultUnlocked ? (
             <button
@@ -283,7 +240,6 @@ export const SettingsView: React.FC = () => {
               onClick={lockVault}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-elevated px-3 py-1.5 text-xs font-medium text-label hover:bg-hover"
             >
-              <Lock className="h-3.5 w-3.5" />
               <span>Lock Vault</span>
             </button>
           ) : (
@@ -299,7 +255,6 @@ export const SettingsView: React.FC = () => {
                 type="submit"
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-medium text-white hover:bg-accent-pressed"
               >
-                <Unlock className="h-3.5 w-3.5" />
                 <span>Unlock Vault</span>
               </button>
             </form>
@@ -333,41 +288,8 @@ export const SettingsView: React.FC = () => {
       </section>
 
       {/* Browser Compatibility & PWA Installation */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-label">
-              Progressive Web App &amp; Protocol Compatibility
-            </h2>
-            <p className="mt-0.5 text-xs text-label-2">
-              Honest browser engine capability matrix for this device.
-            </p>
-          </div>
-          <PWAInstallButton variant="settings" />
-        </div>
-
-        <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-inset text-xs">
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">HLS (.m3u8)</span>
-            <span className="text-emerald-400">Supported (HLS.js MSE / Native Safari)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">MPEG-DASH (.mpd)</span>
-            <span className="text-emerald-400">Supported (dash.js MSE)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">MP4 / WebM / MP3 / AAC / WAV</span>
-            <span className="text-emerald-400">Supported (HTML5 Media API)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">WebRTC (WHEP) &amp; MJPEG Cameras</span>
-            <span className="text-emerald-400">Supported (CORS / signaling permitting)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">RTSP / RTP / Raw UDP</span>
-            <span className="text-amber-400">Requires HLS or WebRTC Gateway Bridge</span>
-          </div>
-        </div>
+      <section className="border-t border-white/[0.08] pt-5 space-y-4">
+        <PWAInstallButton variant="settings" />
 
         <div className="flex items-center justify-between border-t border-white/[0.07] pt-4">
           <span className="text-xs text-label-2">

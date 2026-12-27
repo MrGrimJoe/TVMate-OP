@@ -55,21 +55,17 @@ export const VodView: React.FC = () => {
       {/* Header & Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-label">Movies / VOD</h1>
-          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
-            {filtered.length} titles available across enabled sources
-          </p>
+          <h1 className="text-xl font-bold tracking-tight text-label">Movies</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 sm:w-64 sm:flex-none">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-label-3" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search movies, genres, year..."
-              className="h-9 w-full rounded-lg border border-white/10 bg-surface pl-9 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
+              placeholder="Search movies"
+              className="h-9 w-full rounded-lg border border-white/10 bg-surface px-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
             />
           </div>
 
@@ -88,7 +84,7 @@ export const VodView: React.FC = () => {
 
       {/* Category Filter Tabs */}
       <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] pb-3">
-        {categories.map((cat) => (
+        {categories.length > 2 && categories.map((cat) => (
           <button
             key={cat}
             type="button"

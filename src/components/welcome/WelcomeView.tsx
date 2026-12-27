@@ -1,4 +1,3 @@
-import { Camera, ChevronRight, FileText, KeyRound } from 'lucide-react';
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { firstUrlIn, setLinkDraft, setSourceDraft } from '../../nav/drafts';
@@ -16,17 +15,14 @@ export const WelcomeView: React.FC = () => {
   };
 
   const choices = [
-    { icon: KeyRound, title: 'Sign in to a provider', text: 'Xtream or Stalker account from your IPTV service', go: () => { setSourceDraft('xtream'); setSection('sources'); } },
-    { icon: FileText, title: 'Open a playlist file', text: 'An M3U file saved on this device', go: () => { setSourceDraft('m3u'); setSection('sources'); } },
-    { icon: Camera, title: 'Set up a camera', text: 'A phone or network camera on your Wi-Fi', go: () => setSection('camera-setup') },
+    { title: 'Sign in to a provider', go: () => { setSourceDraft('xtream'); setSection('sources'); } },
+    { title: 'Open a playlist file', go: () => { setSourceDraft('m3u'); setSection('sources'); } },
+    { title: 'Set up a camera', go: () => setSection('camera-setup') },
   ];
 
   return (
     <div className="mx-auto w-full max-w-xl px-5 py-10 sm:py-20">
       <h1 className="text-3xl font-bold tracking-tight text-label sm:text-4xl">What do you want to watch?</h1>
-      <p className="mt-3 text-sm leading-relaxed text-label-2">
-        Paste your link. TVmate then shows only the pages that link has something for.
-      </p>
 
       <form onSubmit={submit} className="mt-6 flex flex-col gap-2 sm:flex-row">
         <label htmlFor="welcome-link" className="sr-only">Your link</label>
@@ -45,15 +41,12 @@ export const WelcomeView: React.FC = () => {
       </form>
 
       <ul className="mt-10 divide-y divide-white/[0.08] border-y border-white/[0.08]">
-        {choices.map(({ icon: Icon, title, text, go }) => (
+        {choices.map(({ title, go }) => (
           <li key={title}>
-            <button type="button" data-nav-focusable="true" onClick={go} className="flex min-h-[64px] w-full items-center gap-4 px-1 py-3 text-left hover:bg-white/[0.03]">
-              <Icon className="h-5 w-5 shrink-0 text-accent-text" aria-hidden="true" />
+            <button type="button" data-nav-focusable="true" onClick={go} className="flex min-h-[52px] w-full items-center gap-4 px-1 py-3 text-left hover:bg-white/[0.03]">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-medium text-label">{title}</span>
-                <span className="block text-xs text-label-2">{text}</span>
               </span>
-              <ChevronRight className="h-4 w-4 shrink-0 text-label-3" aria-hidden="true" />
             </button>
           </li>
         ))}

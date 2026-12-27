@@ -43,13 +43,6 @@ export const RecordingsView: React.FC = () => {
     <div className="mx-auto max-w-5xl space-y-5 p-4 pb-10 lg:p-6">
       <PageHeader
         title="Recordings"
-        description="Camera and stream recordings, and their backup to Google Drive."
-        actions={
-          <span className="inline-flex items-center gap-2 rounded-md border border-white/[0.07] bg-surface px-3 py-2 text-sm text-label-2">
-            <StateDot tone={rec.drive.connected ? 'good' : 'idle'} />
-            {rec.drive.connected ? `Drive: ${rec.drive.email ?? 'connected'}` : 'Drive not connected'}
-          </span>
-        }
       />
 
       {!rec.supported && <Notice level="warning" title="This browser cannot record video">Recording needs MediaRecorder. Chrome, Edge and Firefox on a computer or Android support it. Safari on iPhone and iPad does not.</Notice>}
@@ -66,7 +59,7 @@ export const RecordingsView: React.FC = () => {
         ]}
       />
 
-      {tab === 'recordings' && <RecordingsTab onBackup={() => setTab('backup')} goCameras={() => setSection('cameras')} now={now} />}
+      {tab === 'recordings' && <RecordingsTab onBackup={() => setTab('backup')} now={now} />}
       {tab === 'uploads' && <UploadsTab now={now} onBackup={() => setTab('backup')} />}
       {tab === 'activity' && <ActivityTab />}
       {tab === 'backup' && <BackupTab />}
@@ -76,7 +69,7 @@ export const RecordingsView: React.FC = () => {
 
 // ------------------------------------------------------------------ recordings
 
-const RecordingsTab: React.FC<{ now: number; onBackup: () => void; goCameras: () => void }> = ({ now, goCameras }) => {
+const RecordingsTab: React.FC<{ now: number; onBackup: () => void }> = ({ now }) => {
   const rec = useRecording();
   const [open, setOpen] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -89,7 +82,6 @@ const RecordingsTab: React.FC<{ now: number; onBackup: () => void; goCameras: ()
           <p className="mt-2 text-sm leading-relaxed text-label-2">
             Open a camera or a stream and press Record. Pieces are saved here, and sent to Google Drive if you connect it on the Backup tab.
           </p>
-          <div className="mt-5 flex justify-center"><Button onClick={goCameras}>Go to Cameras</Button></div>
         </div>
       </Panel>
     );
