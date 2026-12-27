@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { AlertTriangle, Check, Info, X } from 'lucide-react';
 import React from 'react';
 
 /** Shared building blocks for the link, camera and recording screens, so they all look and behave alike. */
@@ -8,6 +8,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
         <h1 className="text-xl font-semibold tracking-tight text-label">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-label-2">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -16,14 +17,14 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function Panel({ title, description, children, className = '' }: { title?: string; description?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`${className}`}>
+    <section className={`rounded-lg border border-white/[0.07] bg-surface ${className}`}>
       {(title || description) && (
-        <header className="pb-2">
+        <header className="border-b border-white/[0.06] px-4 py-3">
           {title && <h2 className="text-sm font-medium text-label">{title}</h2>}
           {description && <p className="mt-0.5 text-xs leading-relaxed text-label-2">{description}</p>}
         </header>
       )}
-      <div>{children}</div>
+      <div className="p-4">{children}</div>
     </section>
   );
 }
@@ -46,7 +47,8 @@ export const Button = React.forwardRef<
     className={`inline-flex min-h-[40px] items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed ${BUTTON_STYLES[variant]} ${className}`}
     {...rest}
   >
-    {children ?? icon}
+    {icon}
+    {children}
   </button>
 ));
 Button.displayName = 'Button';
@@ -67,10 +69,12 @@ export const inputClass =
   'h-10 w-full rounded-md border border-white/10 bg-canvas px-3 text-sm text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none disabled:opacity-60';
 
 export function Notice({ level = 'info', title, children }: { level?: 'info' | 'warning' | 'error' | 'success'; title?: string; children?: React.ReactNode }) {
+  const Icon = level === 'error' ? X : level === 'warning' ? AlertTriangle : level === 'success' ? Check : Info;
   const tone =
     level === 'error' ? 'text-red-300' : level === 'warning' ? 'text-amber-300' : level === 'success' ? 'text-emerald-300' : 'text-accent-text';
   return (
-    <div role={level === 'error' ? 'alert' : 'status'} className={`border-l-2 border-current pl-3 ${tone}`}>
+    <div role={level === 'error' ? 'alert' : 'status'} className="flex gap-3 rounded-md border border-white/[0.07] bg-canvas p-3">
+      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone}`} aria-hidden="true" />
       <div className="min-w-0 text-sm leading-relaxed text-label-2">
         {title && <p className="font-medium text-label">{title}</p>}
         {children}

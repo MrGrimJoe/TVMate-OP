@@ -1,4 +1,19 @@
-import { ChevronDown, Menu, Search, X } from 'lucide-react';
+import {
+  Camera,
+  ChevronDown,
+  CircleDot,
+  Film,
+  FolderCog,
+  Heart,
+  Home,
+  Layers,
+  Link2,
+  Menu,
+  Search,
+  Settings,
+  Tv,
+  X,
+} from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { planNavigation } from '../../media/capabilities';
@@ -6,19 +21,24 @@ import { useRecording } from '../../recording/RecordingContext';
 import type { AppSection } from '../../types/media';
 import { PWAInstallButton } from '../pwa/PWAInstallButton';
 
-const NAV_META: Record<AppSection, { label: string }> = {
-  home: { label: 'Home' },
-  live: { label: 'Live TV' },
-  guide: { label: 'TV Guide' },
-  vod: { label: 'Movies' },
-  series: { label: 'Series' },
-  cameras: { label: 'Cameras' },
-  recordings: { label: 'Recordings' },
-  favorites: { label: 'Favorites' },
-  sources: { label: 'Sources' },
-  settings: { label: 'Settings' },
-  add: { label: 'Add link' },
-  'camera-setup': { label: 'Camera setup' },
+interface NavMeta {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const NAV_META: Record<AppSection, NavMeta> = {
+  home: { label: 'Home', icon: Home },
+  live: { label: 'Live TV', icon: Tv },
+  guide: { label: 'TV Guide', icon: Tv },
+  vod: { label: 'Movies', icon: Film },
+  series: { label: 'Series', icon: Layers },
+  cameras: { label: 'Cameras', icon: Camera },
+  recordings: { label: 'Recordings', icon: CircleDot },
+  favorites: { label: 'Favorites', icon: Heart },
+  sources: { label: 'Sources', icon: FolderCog },
+  settings: { label: 'Settings', icon: Settings },
+  add: { label: 'Add link', icon: Link2 },
+  'camera-setup': { label: 'Camera setup', icon: Camera },
 };
 
 /** Camera setup is part of Cameras, so Cameras stays highlighted while it is open. */
@@ -102,12 +122,17 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return () => window.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
+  useEffect(() => {
+    document.documentElement.dataset.appearance = settings.appearance;
+  }, [settings.appearance]);
+
   const go = (id: AppSection) => {
     setSection(id);
     setMenuOpen(false);
     window.scrollTo({ top: 0 });
   };
 
+  const title = NAV_META[section]?.label ?? 'TVmate OP';
   const multipleSources = enabledSources.length >= 2;
 
   return (
@@ -133,10 +158,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <span className="flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-surface">
               <span className="ml-0.5 h-0 w-0 border-y-[5px] border-y-transparent border-l-[8px] border-l-accent-text" />
             </span>
-            <span className="font-[var(--font-display)] text-base font-bold tracking-tight text-label">
+            <span className="hidden font-[var(--font-display)] text-base font-bold tracking-tight text-label sm:inline">
               TVmate OP
             </span>
           </button>
+
+          {/* On a phone the header says where you are instead of repeating the brand. */}
+          <h1 className="truncate text-base font-semibold text-label sm:hidden">{title}</h1>
 
           {/* Only worth a control when there is something to choose between. */}
           {(multipleSources || profiles.length > 1) && (
@@ -191,6 +219,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           >
             <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Search</span>
+            <kbd className="hidden font-[var(--font-mono)] text-[11px] text-label-3 md:inline">Ctrl K</kbd>
           </button>
 
           <button
@@ -199,7 +228,8 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             aria-label="Add a link"
             className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-label transition-colors hover:bg-hover sm:border sm:border-white/10 sm:bg-elevated sm:px-3"
           >
-            <span>Add link</span>
+            <Link2 className="h-4 w-4 text-accent-text sm:h-3.5 sm:w-3.5" />
+            <span className="hidden sm:inline">Add link</span>
           </button>
             </>
           )}
@@ -257,7 +287,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           className="fixed bottom-0 left-0 right-0 z-30 box-content flex h-16 border-t border-white/[0.08] bg-inset/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
         >
           {tabs.map((id) => {
-            const { label } = NAV_META[id];
+            const { label, icon: Icon } = NAV_META[id];
             const active = isActive(id, section);
             return (
               <button
@@ -269,6 +299,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   active ? 'text-accent-text' : 'text-label-2'
                 }`}
               >
+                <Icon className="h-5 w-5" />
                 <span className="truncate">{label}</span>
               </button>
             );
@@ -281,6 +312,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               menuOpen || overflow.some((id) => isActive(id, section)) || section === 'add' ? 'text-accent-text' : 'text-label-2'
             }`}
           >
+            <Menu className="h-5 w-5" />
             <span>More</span>
           </button>
         </nav>
@@ -312,7 +344,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
             <div className="grid grid-cols-2 gap-2">
               {(showNavigation ? overflow : [...primary, ...secondary]).map((id) => {
-                const { label } = NAV_META[id];
+                const { label, icon: Icon } = NAV_META[id];
                 const active = isActive(id, section);
                 return (
                   <button
@@ -323,6 +355,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                       active ? 'border-accent-text/50 bg-hover text-white' : 'border-white/[0.07] bg-elevated text-label-2'
                     }`}
                   >
+                    <Icon className="h-4 w-4 shrink-0" />
                     <span>{label}</span>
                   </button>
                 );
@@ -386,7 +419,7 @@ const RailItem: React.FC<{ id: AppSection; active: boolean; onSelect: (id: AppSe
   onSelect,
   subtle,
 }) => {
-  const { label } = NAV_META[id];
+  const { label, icon: Icon } = NAV_META[id];
   return (
     <button
       type="button"
@@ -399,6 +432,7 @@ const RailItem: React.FC<{ id: AppSection; active: boolean; onSelect: (id: AppSe
           : `border-transparent hover:bg-white/[0.04] hover:text-label ${subtle ? 'text-label-3' : 'text-label-2'}`
       }`}
     >
+      <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-accent-text' : 'text-label-3'}`} />
       <span>{label}</span>
     </button>
   );

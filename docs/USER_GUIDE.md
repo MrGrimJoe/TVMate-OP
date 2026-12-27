@@ -13,12 +13,13 @@ Press **Add link** (top right) and paste an address. Before anything happens TVm
 open, what it needs, and whether it can be recorded.
 
 - **A stream or a file**: press **Play**.
-- **A camera app or IP camera**: press **Save as camera** to keep it in your Cameras grid.
+- **A camera app or IP camera**: press **Save as camera** to keep it in your Cameras grid, or **Just watch it once**.
 - **A playlist (M3U, PLS, XSPF, ASX) or a guide (XMLTV)**: press **Import**; it becomes a source.
 - **A YouTube, Twitch or Vimeo link**: plays in that site's own player (it cannot be recorded).
 - **A provider address (Xtream or Stalker)**: **Continue to Sources** opens the form with what could be read from the
   address filled in. Enter your username and password there.
-- **Something blocks it?** Add a link says what, under the address.
+- **Not sure it will work?** Press **Check connection**. It tells you whether the server is down, whether it blocks
+  browsers (CORS), whether the address is blocked as `http://` on a secure page, and if the `https://` twin answers.
 
 Shortcuts: **Paste** reads the clipboard, **Scan** reads a QR code with the camera, and on Android you can share a
 link to TVmate from any app's share menu (install TVmate first).
@@ -31,7 +32,8 @@ If TVmate cannot tell what a link is, open *Not right? Choose the format yoursel
 **Cameras → Add Camera** (or *Save as camera* from Add link). The page has three parts: the address, the details,
 and an optional check.
 
-1. Paste the address. Known apps and brands are recognised and the connection type is filled in.
+1. Paste the address. Known apps and brands are recognised and the connection type is filled in. The *Camera guides*
+   column beside the form shows the usual address and where to find it for each brand.
 2. Give it a name. Add a username and password if the camera wants them and they are not in the address.
 3. Press **Show preview** for MJPEG and snapshot cameras to see the picture, and **Check connection** for the rest.
 4. **Save camera**. In the grid, press the power button to connect it.

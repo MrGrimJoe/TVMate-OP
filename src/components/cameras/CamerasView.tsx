@@ -149,6 +149,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
                 snap?.status === 'gateway_required' ||
                 snap?.status === 'unsupported') && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/85 p-4 text-center">
+                  <AlertTriangle className="h-5 w-5 text-amber-400" />
                   <p className="mt-2 text-xs font-medium text-label">
                     {snap.status === 'gateway_required'
                       ? 'RTSP Gateway Required'
@@ -172,6 +173,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/55 p-3 text-center">
               {isRtspWithoutGateway ? (
                 <>
+                  <AlertTriangle className="h-5 w-5 text-amber-400" />
                   <p className="mt-1.5 text-xs font-medium text-label">
                     RTSP requires HLS / WebRTC gateway
                   </p>
@@ -189,6 +191,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
                   onClick={onToggleConnect}
                   className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
                 >
+                  <Play className="h-3.5 w-3.5 fill-current" />
                   <span>Connect Stream</span>
                 </button>
               )}
@@ -252,6 +255,14 @@ const CameraTile: React.FC<CameraTileProps> = ({
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={onToggleFavorite}
+            aria-label="Toggle favorite"
+            className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-white/5 hover:text-amber-400"
+          >
+            <Heart className={`h-3.5 w-3.5 ${camera.favorite ? 'fill-amber-400 text-amber-400' : ''}`} />
+          </button>
           {active && (
             <RecordButton
               title={camera.name}
@@ -288,7 +299,14 @@ const CameraTile: React.FC<CameraTileProps> = ({
           >
             {active ? <Square className="h-3 w-3 fill-current" /> : <Power className="h-3.5 w-3.5" />}
           </button>
-          
+          <button
+            type="button"
+            onClick={onFullscreenPlayer}
+            title="Open in full VLC player"
+            className="flex h-7 w-7 items-center justify-center rounded text-label-2 hover:bg-white/5 hover:text-white"
+          >
+            <Play className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={onEdit}
@@ -377,9 +395,34 @@ export const CamerasView: React.FC = () => {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-label">Cameras</h1>
+          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
+            {cameras.length} configured · {activeCameraIds.size} active stream
+            {activeCameraIds.size === 1 ? '' : 's'}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {/* Grid Layout Selector */}
+          <div className="flex items-center rounded-lg border border-white/10 bg-surface p-0.5">
+            {([1, 2, 4, 9, 16] as GridLayout[]).map((count) => (
+              <button
+                key={count}
+                type="button"
+                onClick={() => {
+                  setFocusedCameraId(null);
+                  setLayout(count);
+                }}
+                className={`rounded-md px-2.5 py-1.5 font-[var(--font-mono)] text-xs font-medium tabular-nums transition-colors ${
+                  !focusedCameraId && layout === count
+                    ? 'bg-accent text-white'
+                    : 'text-label-2 hover:text-white'
+                } ${count === 16 ? 'hidden md:inline-block' : ''}`}
+              >
+                {count}x
+              </button>
+            ))}
+          </div>
+
           {focusedCameraId && (
             <button
               type="button"
@@ -390,21 +433,40 @@ export const CamerasView: React.FC = () => {
             </button>
           )}
 
-
+          {cameras.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={activeCameraIds.size > 0 ? disconnectAll : connectVisible}
+                className="rounded-lg border border-white/10 bg-surface px-3 py-2 text-xs font-medium text-label hover:bg-elevated"
+              >
+                {activeCameraIds.size > 0 ? 'Disconnect All' : 'Connect Visible'}
+              </button>
+            </>
+          )}
 
           <button
             type="button"
             onClick={() => openEditor()}
             className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
           >
+            <Plus className="h-3.5 w-3.5" />
             <span>Add Camera</span>
           </button>
         </div>
       </div>
 
+      {/* Resource & Protocol Notice */}
+      <div className="flex items-start gap-2.5 rounded-lg border border-white/[0.07] bg-surface px-4 py-3 text-xs text-label-2">
+        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
+        <span>
+          Camera streams connect on demand to protect device CPU and bandwidth. HLS, WebRTC (WHEP), MJPEG, snapshot and MPEG-TS cameras play directly in the browser. RTSP feeds need a gateway such as go2rtc or MediaMTX to convert them first.
+        </span>
+      </div>
+
       {cameras.length === 0 ? (
         <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
-          
+          <Camera className="mx-auto h-8 w-8 text-label-3" />
           <p className="mt-3 text-sm font-medium text-label">No cameras configured</p>
           <p className="mt-1 text-xs text-label-2">
             Add a phone camera app, an IP camera, or a feed from a gateway. Paste the address and TVmate picks the connection.

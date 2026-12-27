@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
+import { Camera, ChevronRight, FolderPlus, Play, SlidersHorizontal, Tv } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { channelNumberLabel, channelTarget } from '../../media/channels';
 import { resolveHomeWidgets, type HomeLayout, type HomeWidgetId } from '../../media/homeLayout';
 import { MediaArtwork } from '../ui/MediaArtwork';
+import { CustomizeHome } from './CustomizeHome';
 import { WelcomeView } from '../welcome/WelcomeView';
 import { useRecording } from '../../recording/RecordingContext';
 
@@ -24,6 +26,7 @@ const ContentRail: React.FC<RailProps> = ({ title, actionLabel, onAction, childr
           className="inline-flex min-h-[44px] items-center gap-1 text-xs font-medium whitespace-nowrap text-label-2 transition-colors hover:text-label"
         >
           <span>{actionLabel}</span>
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
       )}
     </div>
@@ -52,6 +55,7 @@ export const HomeView: React.FC = () => {
     setSelectedVod,
     setSelectedSeries,
   } = useApp();
+  const [customizing, setCustomizing] = useState(false);
   const { sessions } = useRecording();
 
   // A banner only when there is artwork to show. A name on a blank panel is not a banner.
@@ -99,12 +103,16 @@ export const HomeView: React.FC = () => {
   const widgets = resolveHomeWidgets(available, settings.homeWidgets);
   const visible = widgets.filter((w) => !w.hidden);
 
+  const saveLayout = (layout: HomeLayout | undefined) => void updateSettings({ homeWidgets: layout });
 
   if (sources.length === 0 && cameras.length === 0 && sessions.length === 0) return <WelcomeView />;
 
   if (capabilities.contentSections === 0) {
     return (
       <div className="mx-auto max-w-2xl px-6 py-20 text-center">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-white/10 bg-surface">
+          <Tv className="h-7 w-7 text-accent-text" />
+        </div>
         <h1 className="mt-5 text-2xl font-bold tracking-tight text-label">Nothing to show yet</h1>
         <p className="mt-2 text-sm leading-relaxed text-label-2">
           TVmate OP plays what you give it. Add a playlist, a provider account or a single link to get started.
@@ -115,6 +123,7 @@ export const HomeView: React.FC = () => {
             onClick={() => setSection('add')}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-pressed"
           >
+            <FolderPlus className="h-4 w-4" />
             Add a link
           </button>
           <button
@@ -169,7 +178,8 @@ export const HomeView: React.FC = () => {
                         })
                       }
                       className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
-                    > Play
+                    >
+                      <Play className="h-4 w-4" /> Play
                     </button>
                     <button
                       type="button"
@@ -327,6 +337,7 @@ export const HomeView: React.FC = () => {
                 onClick={() => setSection('cameras')}
                 className="flex w-48 shrink-0 items-center gap-3 rounded-lg px-1 py-2 text-left hover:bg-white/[0.03]"
               >
+                <Camera className="h-4 w-4 shrink-0 text-label-3" aria-hidden="true" />
                 <span className="truncate text-sm font-medium text-label">{c.name}</span>
               </button>
             ))}
@@ -345,6 +356,20 @@ export const HomeView: React.FC = () => {
         <p className="px-6 pt-12 text-center text-sm text-label-2">Everything on Home is hidden.</p>
       )}
 
+      {/* Only offered when there is something to arrange. */}
+      {widgets.length >= 2 || (widgets.length > 0 && visible.length === 0) ? (
+        <div className="flex justify-center px-4">
+          <button
+            type="button"
+            onClick={() => setCustomizing(true)}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm text-label-2 transition-colors hover:bg-white/5 hover:text-label"
+          >
+            <SlidersHorizontal className="h-4 w-4" /> Customize Home
+          </button>
+        </div>
+      ) : null}
+
+      {customizing && <CustomizeHome widgets={widgets} onChange={saveLayout} onClose={() => setCustomizing(false)} />}
     </div>
   );
 };

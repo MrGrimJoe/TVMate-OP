@@ -126,9 +126,10 @@ export const CameraSetupView: React.FC = () => {
   const brandPreset = detection.camera;
 
   return (
-    <form onSubmit={save} className="mx-auto max-w-xl space-y-6 p-4 pb-10 lg:p-6" noValidate>
+    <form onSubmit={save} className="mx-auto max-w-6xl space-y-6 p-4 pb-10 lg:p-6" noValidate>
       <div>
-        <button type="button" onClick={() => setSection('cameras')} className="mb-3 inline-flex items-center gap-1.5 text-sm text-label-2 hover:text-label"> Cameras
+        <button type="button" onClick={() => setSection('cameras')} className="mb-3 inline-flex items-center gap-1.5 text-sm text-label-2 hover:text-label">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Cameras
         </button>
         <PageHeader
           title={existing ? `Edit ${existing.name}` : 'Add a camera'}
@@ -136,9 +137,9 @@ export const CameraSetupView: React.FC = () => {
         />
       </div>
 
-      <div className="grid gap-6 ">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-5">
-          <Panel >
+          <Panel title="1. Address">
             <div className="space-y-4">
               <Field label="Camera address" htmlFor="cam-address">
                 <div className="flex gap-2">
@@ -151,10 +152,16 @@ export const CameraSetupView: React.FC = () => {
                     placeholder="http://192.168.1.20:8080/video"
                     className={`${inputClass} font-[var(--font-mono)] text-[13px]`}
                   />
-                  
-                  <Button onClick={() => setScanning(true)} aria-label="Scan a QR code" className="shrink-0 px-3">Scan QR</Button>
+                  <Button onClick={paste} aria-label="Paste from clipboard" icon={<ClipboardPaste className="h-4 w-4" />} className="shrink-0 px-3"><span className="hidden sm:inline">Paste</span></Button>
+                  <Button onClick={() => setScanning(true)} aria-label="Scan a QR code" icon={<QrCode className="h-4 w-4" />} className="shrink-0 px-3"><span className="hidden sm:inline">Scan</span></Button>
                 </div>
               </Field>
+
+              {detection.valid && detection.family === 'camera' && brandPreset && (
+                <Notice level="success" title={`Recognised: ${brandPreset.brand}`}>
+                  {detection.summary}
+                </Notice>
+              )}
               {detection.valid && detection.family !== 'camera' && !existing && address && (
                 <Notice level="info">This does not look like a camera address, but you can still save it. Pick the connection type below.</Notice>
               )}
@@ -180,7 +187,7 @@ export const CameraSetupView: React.FC = () => {
             </div>
           </Panel>
 
-          <Panel >
+          <Panel title="2. Details">
             <div className="space-y-4">
               <Field label="Name" htmlFor="cam-name">
                 <input id="cam-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Front door" className={inputClass} />
@@ -193,10 +200,13 @@ export const CameraSetupView: React.FC = () => {
                   <input id="cam-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" placeholder={existing?.hasEncryptedSecret ? 'Saved. Leave blank to keep it.' : ''} className={inputClass} />
                 </Field>
               </div>
+              <Field label="Notes" htmlFor="cam-notes">
+                <input id="cam-notes" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" className={inputClass} />
+              </Field>
             </div>
           </Panel>
 
-          <Panel >
+          <Panel title="3. Check it" description="Optional, but it catches most problems before you save.">
             <div className="space-y-4">
               <div className="flex flex-wrap gap-2">
                 {/^https?:/i.test(detection.url || address) || (needsGateway && gateway.trim()) ? (
@@ -237,6 +247,25 @@ export const CameraSetupView: React.FC = () => {
           </div>
         </div>
 
+        <aside className="min-w-0" aria-label="Camera guides">
+          <Panel title="Camera guides" description="Typical addresses and where to find them.">
+            <div className="space-y-1">
+              {Array.from(new Map(CAMERA_PRESETS.map((p) => [p.brand, p])).values()).map((p) => (
+                <details key={p.id} className="group rounded-md" open={brandPreset?.presetId === p.id}>
+                  <summary className="cursor-pointer rounded-md px-2 py-2 text-sm text-label hover:bg-white/5">{p.brand}</summary>
+                  <div className="space-y-2 px-2 pb-3 pt-1">
+                    <button type="button" onClick={() => onAddressChange(p.example)} className="block max-w-full break-all text-left font-[var(--font-mono)] text-xs text-accent-text hover:underline" title="Use this example">
+                      {p.example}
+                    </button>
+                    <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-label-2 marker:text-label-3">
+                      {p.steps.map((s, i) => <li key={i}>{s}</li>)}
+                    </ul>
+                  </div>
+                </details>
+              ))}
+            </div>
+          </Panel>
+        </aside>
       </div>
 
       {scanning && <QrScanner onResult={onScan} onClose={() => setScanning(false)} />}

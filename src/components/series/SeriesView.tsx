@@ -37,15 +37,19 @@ export const SeriesView: React.FC = () => {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-label">Series</h1>
+          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
+            {filtered.length} series available across enabled sources
+          </p>
         </div>
 
         <div className="relative sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-label-3" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search series..."
-            className="h-9 w-full rounded-lg border border-white/10 bg-surface px-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
+            className="h-9 w-full rounded-lg border border-white/10 bg-surface pl-9 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
           />
         </div>
       </div>

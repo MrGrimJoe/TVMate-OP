@@ -403,6 +403,9 @@ export const PlayerOverlay: React.FC = () => {
         {/* Audio-only deliberate visual state */}
         {snap?.isAudioOnly && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-canvas p-6 text-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl border border-white/10 bg-surface">
+              <Volume2 className="h-9 w-9 text-accent-text" />
+            </div>
             <p className="mt-4 text-lg font-semibold text-label">{activePlayback.title}</p>
             <p className="mt-1 text-xs text-label-2">
               Audio Stream · {snap.stats.formatLabel || 'Audio'}
@@ -437,6 +440,9 @@ export const PlayerOverlay: React.FC = () => {
           snap?.status === 'unsupported' ||
           snap?.status === 'gateway_required') && (
           <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-canvas/95 p-6 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10">
+              <AlertTriangle className="h-6 w-6 text-amber-400" />
+            </div>
             <h3 className="mt-4 text-lg font-semibold text-label">
               {snap.status === 'gateway_required'
                 ? 'Playback Gateway Required'
@@ -627,6 +633,23 @@ export const PlayerOverlay: React.FC = () => {
             }}
           />
 
+          <button
+            type="button"
+            onClick={() => setActiveDrawer(activeDrawer === 'stats' ? null : 'stats')}
+            aria-label="Stream technical info"
+            className="flex h-10 w-10 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-white/15"
+          >
+            <Info className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveDrawer(activeDrawer === 'shortcuts' ? null : 'shortcuts')}
+            aria-label="Keyboard shortcuts"
+            className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-white/15"
+          >
+            <Keyboard className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
@@ -1028,10 +1051,10 @@ export const PlayerOverlay: React.FC = () => {
                 activeDrawer === 'tracks' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
               }`}
             >
-              <span>Audio</span>
+              <Captions className="h-4 w-4" />
+              <span className="hidden md:inline">Audio / Sub</span>
             </button>
 
-            {(snap?.qualities.length ?? 0) > 1 && (
             <button
               type="button"
               onClick={() => setActiveDrawer(activeDrawer === 'quality' ? null : 'quality')}
@@ -1040,9 +1063,9 @@ export const PlayerOverlay: React.FC = () => {
                 activeDrawer === 'quality' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
               }`}
             >
-              <span>Quality</span>
+              <Settings2 className="h-4 w-4" />
+              <span className="hidden md:inline">Quality</span>
             </button>
-            )}
 
             {!activePlayback.isLive && (
               <button
@@ -1053,9 +1076,21 @@ export const PlayerOverlay: React.FC = () => {
                   activeDrawer === 'speed' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
                 }`}
               >
+                <Gauge className="h-4 w-4" />
                 <span>{snap?.playbackRate || 1}x</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setActiveDrawer(activeDrawer === 'aspect' ? null : 'aspect')}
+              title="Aspect Ratio"
+              className={`flex h-10 w-10 items-center justify-center rounded-lg ${
+                activeDrawer === 'aspect' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
+              }`}
+            >
+              <Ratio className="h-4 w-4" />
+            </button>
 
             {typeof document !== 'undefined' && document.pictureInPictureEnabled && (
               <button
