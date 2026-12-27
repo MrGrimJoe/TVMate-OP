@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: the Android app refused every http:// source and stream as mixed content.
 - New installs open on a welcome screen: paste a link, sign in to a provider, open a playlist file or set up a camera.
 - The demo channels, films, series, cameras and artwork are gone. Demo data left by older builds is removed on the
   next start; anything you added or repointed is kept.

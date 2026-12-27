@@ -1,3 +1,4 @@
+import { hasNativeFetch } from '../platform/host';
 import { redactUrl } from '../security/cryptoVault';
 
 /**
@@ -42,7 +43,8 @@ export function isLoopbackHost(hostname: string): boolean {
 }
 
 export function isMixedContent(url: string, protocolOfPage: string = pageProtocol()): boolean {
-  if (protocolOfPage !== 'https:') return false;
+  // A native wrapper serves the app over https but is not bound by the browser's mixed-content rule.
+  if (protocolOfPage !== 'https:' || hasNativeFetch()) return false;
   try {
     const u = new URL(url);
     return (u.protocol === 'http:' || u.protocol === 'ws:') && !isLoopbackHost(u.hostname);

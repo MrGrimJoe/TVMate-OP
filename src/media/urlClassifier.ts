@@ -1,3 +1,4 @@
+import { hasNativeFetch } from '../platform/host';
 import { sanitizeUrl } from '../security/cryptoVault';
 import type { MediaFormat, SourceType, UrlClassification } from '../types/media';
 
@@ -94,6 +95,7 @@ export function classifyMediaUrl(rawInput: string): UrlClassification {
   if (
     typeof window !== 'undefined' &&
     window.location.protocol === 'https:' &&
+    !hasNativeFetch() &&
     proto === 'http:'
   ) {
     notes.push(
