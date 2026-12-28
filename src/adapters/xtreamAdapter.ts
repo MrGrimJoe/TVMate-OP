@@ -223,7 +223,14 @@ export async function syncXtreamSource(
     ])
   );
 
-  const liveExt = config.preferHls !== false ? 'm3u8' : 'ts';
+  // Some accounts are not allowed HLS, and their .m3u8 addresses never play.
+  const account = await fetchJsonWithDiagnostics<{ user_info?: { allowed_output_formats?: unknown } }>(
+    `${base}/player_api.php?${creds}`,
+    'Account info'
+  ).catch(() => null);
+  const allowed = account?.user_info?.allowed_output_formats;
+  const hlsRefused = Array.isArray(allowed) && allowed.includes('ts') && !allowed.includes('m3u8');
+  const liveExt = config.preferHls !== false && !hlsRefused ? 'm3u8' : 'ts';
 
   const channels: Channel[] = (Array.isArray(liveStreams) ? liveStreams : []).map(
     (item, idx) => {

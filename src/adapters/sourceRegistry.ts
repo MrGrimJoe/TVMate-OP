@@ -181,7 +181,7 @@ async function syncGetPhpAsXtream(source: MediaSource, cause: unknown): Promise<
     portalUrl,
     username,
     password,
-    preferHls: url.searchParams.get('output') !== 'ts',
+    preferHls: !['ts', 'mpegts'].includes(url.searchParams.get('output') ?? ''),
   }).catch(() => null);
   if (!synced || (!synced.channels.length && !synced.vod.length)) return null;
 
