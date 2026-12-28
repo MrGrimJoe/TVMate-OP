@@ -13,6 +13,9 @@ export function sniffFormat(head: Uint8Array): MediaFormat | null {
   if (/<playlist[\s>]/.test(text)) return 'xspf_playlist';
   if (/<asx[\s>]/i.test(text)) return 'asx_playlist';
   if (/^<(!doctype html|html)/i.test(text)) return null;
+  // Camera feeds: a single JPEG, or an endless run of them (MJPEG).
+  if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return 'snapshot';
+  if (/^--[^\r\n]+\r?\n[\s\S]{0,200}?content-type:\s*image\/jpeg/i.test(text)) return 'mjpeg';
   const at = (offset: number, ascii: string) => [...ascii].every((c, i) => head[offset + i] === c.charCodeAt(0));
   if (at(4, 'ftyp')) return 'mp4';
   if (head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'webm';
