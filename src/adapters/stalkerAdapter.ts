@@ -108,6 +108,15 @@ export function clearStalkerSessions(): void {
   foundEndpoints.clear();
 }
 
+/** A short, safe summary of a reply that was not portal data. */
+function describeReply(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return 'empty reply';
+  const title = /<title[^>]*>([^<]*)/i.exec(trimmed)?.[1];
+  if (/^<|<html/i.test(trimmed)) return `web page${title?.trim() ? ` "${sanitizeText(title.trim(), 60)}"` : ''}`;
+  return `text "${sanitizeText(trimmed, 60)}"`;
+}
+
 async function callRaw(
   endpoint: string,
   params: Record<string, string>,
@@ -128,6 +137,9 @@ async function callRaw(
   if (hasNativeFetch()) {
     headers.Cookie = `mac=${encodeURIComponent(mac)}; stb_lang=en; timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
     headers['User-Agent'] = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
+    // Many portals answer only requests that look like they came from their own /c/ page.
+    headers['X-User-Agent'] = 'Model: MAG250; Link: WiFi';
+    headers.Referer = `${new URL(endpoint).origin}${new URL(endpoint).pathname.replace(/\/(server\/load|portal)\.php$/, '')}/c/`;
   }
 
   let res: Response;
@@ -145,10 +157,11 @@ async function callRaw(
   }
   if (!res.ok) throw httpStatusProblem(label, res.status);
   let body: unknown;
+  let text = '';
   try {
-    body = await res.json();
+    body = JSON.parse((text = await res.text()));
   } catch {
-    throw new NetworkProblem('not_json', `${label} did not return JSON. The address may not be the portal's API.`);
+    throw new NetworkProblem('not_json', `${label} did not return JSON (${describeReply(text)}).`);
   }
   // Portals wrap the payload as { js: ... }; the payload itself may be an object or a bare array.
   const wrapped = asRecord(body);
@@ -225,6 +238,7 @@ export function stalkerEndpointCandidates(raw: string): string[] {
 async function connect(config: StalkerConfig): Promise<{ endpoint: string; token: string }> {
   const known = foundEndpoints.get(config.portalUrl);
   let firstError: unknown;
+  const tried: string[] = [];
   for (const endpoint of known ? [known] : stalkerEndpointCandidates(config.portalUrl)) {
     try {
       const token = await openSession(config, endpoint);
@@ -235,7 +249,11 @@ async function connect(config: StalkerConfig): Promise<{ endpoint: string; token
       // Only a wrong path is worth another try; an unreachable host is not.
       const wrongPath = err instanceof NetworkProblem && !['blocked_or_unreachable', 'timeout'].includes(err.code);
       if (!wrongPath) throw err;
+      tried.push(`${new URL(endpoint).pathname}: ${(err as Error).message.replace(/^The portal handshake /, '')}`);
     }
+  }
+  if (firstError instanceof NetworkProblem && tried.length > 1) {
+    throw new NetworkProblem(firstError.code, `No portal found. ${tried.join(' | ')}`);
   }
   throw firstError;
 }

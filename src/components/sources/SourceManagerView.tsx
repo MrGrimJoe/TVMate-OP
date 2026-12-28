@@ -402,23 +402,6 @@ export const SourceManagerView: React.FC = () => {
         })}
       </div>
 
-      {/* Specialized Token Adapter Extension Point Card */}
-      <div className="rounded-xl border border-white/[0.07] bg-surface p-4">
-        <div className="flex items-start gap-3">
-          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-accent-text" />
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-label">
-              Token Adapter Extension Layer
-            </h2>
-            <p className="text-xs leading-relaxed text-label-2">
-              TVmate OP includes a typed <code className="font-[var(--font-mono)] text-label">TokenAdapter</code> registry for future specialized authentication and source-resolution tokens.
-              {registeredTokenAdapters.length === 0
-                ? ' No custom token adapters are currently loaded; unknown tokens remain untouched.'
-                : ` ${registeredTokenAdapters.length} adapter(s) registered.`}
-            </p>
-          </div>
-        </div>
-      </div>
 
       {/* Add / Edit Source Modal */}
       {modalOpen && (

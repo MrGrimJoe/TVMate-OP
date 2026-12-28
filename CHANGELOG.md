@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Stalker sends the X-User-Agent and Referer headers in native apps, and reports what each portal address returned.
+- Removed the Token Adapter card from Sources.
+
+## Unreleased
+
 - Phones: Live TV opens first with a pinned player that resumes the last channel. Full screen: swipe up or down to change channel, and plain error messages.
 - The native apps no longer ask for a gateway for RTSP, RTP, UDP, RTMP or SRT links.
 - A refused get.php playlist is first retried with the other common type and output options.
