@@ -63,6 +63,8 @@ so expect broken layout on many TVs made before 2025.
 
 The Android and desktop apps send a VLC user agent unless the source sets its own.
 
+If a server refuses a `get.php` playlist, the same login is tried on the Xtream API (live and movies, no series).
+
 ## Installer
 
 Until the app is in the stores, install from GitHub Releases (push a `v*` tag first). The installer detects the

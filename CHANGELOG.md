@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The native apps no longer ask for a gateway for RTSP, RTP, UDP, RTMP or SRT links.
+- A refused get.php playlist is loaded through the Xtream API with the same login.
+
+## Unreleased
+
 - Stalker sources try the other common portal paths when the first one is not the API.
 - Native apps identify as VLC when fetching sources, for panels that reject other clients.
 - Fixed: the Android app refused every http:// source and stream as mixed content.

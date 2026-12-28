@@ -140,6 +140,57 @@ export async function testSourceConnection(
   return { ok: true, message: 'Source configured.' };
 }
 
+/** Some panels turn off playlist downloads (get.php) but still answer the Xtream API with the same login. */
+async function syncGetPhpAsXtream(source: MediaSource, cause: unknown): Promise<SourceSyncOutcome | null> {
+  if (!(cause instanceof NetworkProblem) || cause.code !== 'http_status' || !source.url) return null;
+  const url = new URL(source.url);
+  const username = url.searchParams.get('username');
+  const password = url.searchParams.get('password');
+  if (!url.pathname.endsWith('/get.php') || !username || !password) return null;
+
+  const portalUrl = url.origin + url.pathname.slice(0, -'/get.php'.length);
+  const synced = await syncXtreamSource(source.id, {
+    portalUrl,
+    username,
+    password,
+    preferHls: url.searchParams.get('output') !== 'ts',
+  }).catch(() => null);
+  if (!synced || (!synced.channels.length && !synced.vod.length)) return null;
+
+  // A playlist source keeps complete addresses, as the downloaded file would have.
+  const fill = (value: string) => fillXtreamCredentials(value, username, password);
+  const channels = synced.channels.map((c) => ({
+    ...c,
+    streamUrl: fill(c.streamUrl),
+    catchupTemplate: c.catchupTemplate && fill(c.catchupTemplate),
+  }));
+  const vod = synced.vod.map((v) => ({ ...v, streamUrl: fill(v.streamUrl) }));
+  await Promise.all([
+    localDb.replaceSourceChannels(source.id, channels),
+    localDb.replaceSourceVod(source.id, vod),
+    localDb.replaceSourceSeries(source.id, []),
+  ]);
+
+  const warnings = ['The playlist download was refused, so channels and movies were loaded through the Xtream API. Add it as an Xtream source to get series too.'];
+  let epg = 0;
+  try {
+    const parsed = parseXmltv(await fetchXtreamXmltv({ portalUrl, username, password }), source.id);
+    await localDb.replaceSourceEpg(source.id, parsed.programs);
+    epg = parsed.programs.length;
+  } catch {
+    warnings.push('The provider guide was not available.');
+  }
+
+  const updated: MediaSource = {
+    ...source,
+    lastSyncedAt: Date.now(),
+    status: { state: 'connected', message: 'Loaded through the Xtream API', checkedAt: Date.now() },
+    itemCounts: { live: channels.length, vod: vod.length, series: 0, epg },
+  };
+  await localDb.saveSource(updated);
+  return { source: updated, warnings };
+}
+
 export async function refreshSourceData(
   source: MediaSource,
   options?: { overrideSecret?: string; rawPlaylistText?: string; rawXmltvText?: string }
@@ -149,7 +200,13 @@ export async function refreshSourceData(
   if (source.type === 'm3u') {
     let text = options?.rawPlaylistText || '';
     if (!text && source.url) {
-      text = await fetchText(source.url, 'Playlist');
+      try {
+        text = await fetchText(source.url, 'Playlist');
+      } catch (err) {
+        const viaXtream = await syncGetPhpAsXtream(source, err);
+        if (viaXtream) return viaXtream;
+        throw err;
+      }
     }
     if (!text) {
       throw new Error('No playlist URL or imported M3U file content available to refresh.');

@@ -4,6 +4,7 @@ import { extractInvitationToken } from '../provider/invite';
 import { redactUrl } from '../security/cryptoVault';
 import type { MediaFormat } from '../types/media';
 import { isMixedContent } from '../net/diagnose';
+import { hasNativeFetch } from '../platform/host';
 import { matchCameraPreset, matchCloudBrand } from './cameraPresets';
 import { matchEmbed } from './embeds';
 import { rewriteKnownHost } from './rewrites';
@@ -50,6 +51,9 @@ export function normaliseTypedAddress(raw: string): { text: string; assumedHttp:
   return { text, assumedHttp: false };
 }
 
+/** The Android and desktop apps have their own player for these, so no gateway is involved. */
+const needsGatewayFor = (format: MediaFormat) => GATEWAY_FORMATS.has(format) && !hasNativeFetch();
+
 function recordability(
   family: LinkDetection['family'],
   format: MediaFormat,
@@ -58,6 +62,7 @@ function recordability(
   if (hasDrm) return { recordable: 'no', reason: 'Protected (DRM) video cannot be recorded.' };
   if (family === 'embed') return { recordable: 'no', reason: 'Embedded players belong to the other site, so TVmate cannot capture them.' };
   if (['playlist', 'guide', 'provider', 'invitation', 'token', 'unknown'].includes(family)) return { recordable: 'no', reason: 'Nothing to record.' };
+  if (GATEWAY_FORMATS.has(format) && hasNativeFetch()) return { recordable: 'no', reason: 'Plays in the built-in player, which cannot record.' };
   if (GATEWAY_FORMATS.has(format)) return { recordable: 'maybe', reason: 'Recordable once a gateway turns it into HLS or WebRTC.' };
   if (format === 'mjpeg' || format === 'snapshot') {
     return { recordable: 'maybe', reason: 'Recordable only if the camera sends CORS headers; browsers will not let a page capture an image from a site that does not.' };
@@ -225,7 +230,9 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
   const preset = matchCameraPreset(urlObj);
   if (preset) {
     const format: MediaFormat = preset.format;
-    const needsGateway = GATEWAY_FORMATS.has(format);
+    const needsGateway = needsGatewayFor(format);
+    // Camera tiles are web only, so a natively played feed opens once instead of joining the grid.
+    const nativeOnly = GATEWAY_FORMATS.has(format) && !needsGateway;
     addMixed();
     if (needsGateway) {
       requirements.push({
@@ -237,13 +244,15 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
     return {
       ...base,
       family: 'camera',
-      action: needsGateway ? 'needs_gateway' : 'add_camera',
+      action: needsGateway ? 'needs_gateway' : nativeOnly ? 'play' : 'add_camera',
       format,
       title: preset.brand,
       summary: needsGateway
         ? 'A camera address that needs a gateway before a browser can show it.'
+        : nativeOnly
+        ? 'A camera feed for the built-in player.'
         : `A live camera feed (${getFormatLabel(format)}). Save it as a camera to keep it in your grid.`,
-      engine: needsGateway ? 'Gateway required' : ENGINE_BY_FORMAT[format] ?? '',
+      engine: needsGateway ? 'Gateway required' : nativeOnly ? 'Built-in player' : ENGINE_BY_FORMAT[format] ?? '',
       confidence: 'high',
       requirements,
       camera: { presetId: preset.id, brand: preset.brand, transport: preset.transport, steps: preset.steps },
@@ -304,14 +313,15 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
     };
   }
 
-  const needsGateway = GATEWAY_FORMATS.has(format);
+  const needsGateway = needsGatewayFor(format);
+  const nativeOnly = GATEWAY_FORMATS.has(format) && !needsGateway;
   if (needsGateway) {
     requirements.push({
       level: 'blocker',
       text: `${format.toUpperCase()} cannot be decoded by a browser. Use a gateway (go2rtc, MediaMTX, ffmpeg) to republish it as HLS or WebRTC, then paste that address.`,
     });
   }
-  for (const note of c.compatibilityNotes) requirements.push({ level: 'info', text: note });
+  for (const note of nativeOnly ? [] : c.compatibilityNotes) requirements.push({ level: 'info', text: note });
 
   const family = AUDIO_FORMATS.has(format) ? 'audio' : format === 'mjpeg' || format === 'snapshot' || format === 'webrtc' ? 'camera' : format === 'unknown' ? 'unknown' : 'stream';
   const rec = recordability(family, format);
@@ -322,7 +332,7 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
     family,
     action,
     format,
-    title: format === 'unknown' ? 'Unrecognised link' : getFormatLabel(format),
+    title: format === 'unknown' ? 'Unrecognised link' : getFormatLabel(format).replace(nativeOnly ? ' (Gateway)' : '', ''),
     summary:
       format === 'unknown'
         ? 'TVmate could not tell what this is. Choose the format below, or try playing it and see.'
@@ -335,7 +345,7 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
               : LIVE_FORMATS.has(format)
                 ? 'A live stream. Opens in the player.'
                 : 'Opens in the player.',
-    engine: needsGateway ? 'Gateway required' : ENGINE_BY_FORMAT[format] ?? '',
+    engine: needsGateway ? 'Gateway required' : nativeOnly ? 'Built-in player' : ENGINE_BY_FORMAT[format] ?? '',
     confidence: c.confidence,
     requirements,
     recordable: rec.recordable,
@@ -353,7 +363,7 @@ function recordabilityPick(family: LinkDetection['family'], format: MediaFormat)
 export function actionForFormat(format: MediaFormat): LinkDetection['action'] {
   if (format === 'm3u_playlist' || format === 'pls_playlist' || format === 'xspf_playlist' || format === 'asx_playlist') return 'import_playlist';
   if (format === 'xmltv') return 'import_guide';
-  if (GATEWAY_FORMATS.has(format)) return 'needs_gateway';
+  if (GATEWAY_FORMATS.has(format)) return needsGatewayFor(format) ? 'needs_gateway' : 'play';
   if (format === 'mjpeg' || format === 'snapshot' || format === 'webrtc') return 'add_camera';
   if (format === 'embed') return 'embed';
   if (format === 'unknown') return 'choose';
