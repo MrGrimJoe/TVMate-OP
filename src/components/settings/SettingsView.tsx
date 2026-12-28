@@ -170,11 +170,11 @@ export const SettingsView: React.FC = () => {
             value={newProfileName}
             onChange={(e) => setNewProfileName(e.target.value)}
             placeholder="New profile name"
-            className="h-9 flex-1 max-w-xs rounded-lg border border-white/10 bg-canvas px-3 text-xs text-label"
+            className="h-9 min-w-0 flex-1 max-w-xs rounded-lg border border-white/10 bg-canvas px-3 text-xs text-label"
           />
           <button
             type="submit"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-elevated px-3 text-xs font-medium text-label hover:bg-hover"
+            className="inline-flex h-9 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-lg border border-white/10 bg-elevated px-3 text-xs font-medium text-label hover:bg-hover"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Add Profile</span>

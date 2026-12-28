@@ -1,3 +1,4 @@
+import { looksLikeTv } from '../platform/tv';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { deriveCapabilities, planNavigation, type Capabilities, type NavPlan } from '../media/capabilities';
 import { orderChannels } from '../media/channels';
@@ -292,6 +293,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const navPlan = useMemo(() => planNavigation(capabilities), [capabilities]);
 
+  // A phone opens straight on the picture; everything else opens where it did before.
+  const landing: AppSection =
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches &&
+    !looksLikeTv(navigator.userAgent, window.location.search) && navPlan.primary.includes('live')
+      ? 'live'
+      : navPlan.landing;
+
   // Land on a screen that has something in it, and leave one that no longer does.
   const landedRef = useRef(false);
   const hadContentRef = useRef(false);
@@ -304,13 +312,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!landedRef.current || missing) {
       landedRef.current = true;
       // Only move if nothing else (a deep link) changed the section in this same commit.
-      if (missing || section === 'home') setSection((cur) => (cur === section ? navPlan.landing : cur));
+      if (missing || section === 'home') setSection((cur) => (cur === section ? landing : cur));
     } else if (firstContent && section === 'sources') {
       // The first source just finished syncing: take the user to what it brought.
-      setSection(navPlan.landing);
+      setSection(landing);
     }
     hadContentRef.current = hasContent;
-  }, [ready, navPlan, section, capabilities.contentSections]);
+  }, [ready, navPlan, landing, section, capabilities.contentSections]);
 
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings>) => {

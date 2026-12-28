@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Phones: Live TV opens first with a pinned player that resumes the last channel. Full screen: swipe up or down to change channel, and plain error messages.
 - The native apps no longer ask for a gateway for RTSP, RTP, UDP, RTMP or SRT links.
 - A refused get.php playlist is first retried with the other common type and output options.
 - Android preview says to open full screen for streams it cannot preview; RTSP is allowed on Samsung.

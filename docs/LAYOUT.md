@@ -10,7 +10,7 @@ control or widget exists only when there is something behind it.
 | The first source to finish syncing takes you to what it brought | `AppContext` |
 | Channel numbers are shown only when the provider gave one (`tvg-chno`); the playlist's own order is kept | `m3uAdapter`, `orderChannels` |
 | Logos, programme lines and guide panels appear only if the source has them | `ChannelRow`, `ChannelDetail` |
-| Phones: one line per channel, tap plays, one options button; header tucks away on scroll | `LiveTvView` |
+| Phones and upright tablets: the picture stays on top, tap previews, second tap goes full screen; Live TV opens first | `LiveTvView` |
 | Wide screens: channels in columns; the detail pane opens only after a selection | `LiveTvView` |
 | Lists are windowed (20,000 channels = about 100 rows in the page) | `computeWindow` |
 | Home is optional widgets that exist only with data; the person can hide and reorder them | `HomeView`, `homeLayout.ts` |

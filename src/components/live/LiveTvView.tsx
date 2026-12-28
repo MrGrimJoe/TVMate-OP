@@ -1,8 +1,10 @@
-import { Tv } from 'lucide-react';
+import { Maximize, Tv } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canCatchUp, catchupUrlFor, pastPrograms } from '../../catchup/catchup';
 import { useApp } from '../../context/AppContext';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { resolveStreamUrl, streamNeedsResolution } from '../../adapters/sourceRegistry';
+import { looksLikeTv } from '../../platform/tv';
 import { channelTarget, summariseGroups } from '../../media/channels';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
 import type { Channel, EpgProgram } from '../../types/media';
@@ -21,6 +23,9 @@ const ROW_HEIGHT = 53;
 const COLUMN_MIN = 320;
 const COLUMN_GAP = 24;
 
+const LAST_KEY = 'tvmate.lastChannel';
+const readLast = () => { try { return localStorage.getItem(LAST_KEY); } catch { return null; } };
+
 type PinRequest = { title: string; hint: string; run: () => void } | null;
 
 export const LiveTvView: React.FC = () => {
@@ -33,6 +38,8 @@ export const LiveTvView: React.FC = () => {
     capabilities,
     updateSettings,
     playMedia,
+    activePlayback,
+    sources,
     toggleFavorite,
     isFavorite,
     parentalUnlocked,
@@ -41,12 +48,15 @@ export const LiveTvView: React.FC = () => {
 
   const isWide = useMediaQuery('(min-width: 1024px)');
 
+  // Phones and upright tablets keep the picture on screen while browsing. TVs keep the remote layout.
+  const docked = !isWide && !looksLikeTv(navigator.userAgent, window.location.search);
+
   const [active, setActive] = useState(ALL);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [actionsFor, setActionsFor] = useState<Channel | null>(null);
   const [managing, setManaging] = useState(false);
   const [pin, setPin] = useState<PinRequest>(null);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(!docked);
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -194,13 +204,13 @@ export const LiveTvView: React.FC = () => {
     requirePin(!locking, 'Unlock group', 'Enter your parental PIN to remove this lock.', apply);
   };
 
-  // Phones play on tap. Wide screens select first, so the detail pane can show a preview.
+  // First tap plays in the preview; on phones a second tap on the same channel goes full screen.
   const activate = (ch: Channel) => {
-    if (!isWide) return playFullscreen(ch);
+    if (!isWide && (!docked || ch.id === selectedId)) return playFullscreen(ch);
     requirePin(isLocked(ch), 'Locked channel', 'Enter your parental PIN to preview this channel.', () => setSelectedId(ch.id));
   };
 
-  const selected = isWide && selectedId ? channels.find((c) => c.id === selectedId) ?? null : null;
+  const selected = (isWide || docked) && selectedId ? channels.find((c) => c.id === selectedId) ?? null : null;
 
   // ---- windowing: only the rows near the viewport exist in the page -------------------------------
   // Wide screens scroll the channel column; phones scroll the page, which lets the header tuck away.
@@ -213,7 +223,7 @@ export const LiveTvView: React.FC = () => {
   const win = computeWindow({ scrollTop: view.scrollTop, viewport: view.viewport, rowHeight: ROW_HEIGHT, count: rows.length, overscan: 8 });
 
   useEffect(() => {
-    const scroller = isWide ? sectionRef.current : null;
+    const scroller = isWide || docked ? sectionRef.current : null;
     const target: HTMLElement | Window = scroller ?? window;
     let raf = 0;
     const measure = () => {
@@ -235,7 +245,7 @@ export const LiveTvView: React.FC = () => {
       window.removeEventListener('resize', schedule);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [isWide, rows.length, selected?.id]);
+  }, [isWide, docked, rows.length, selected?.id]);
 
   // A different group starts from the top.
   useEffect(() => {
@@ -255,7 +265,7 @@ export const LiveTvView: React.FC = () => {
 
   // ---- preview (wide screens only, created on first use) -----------------------------------------
   useEffect(() => {
-    if (!selected) {
+    if (!selected || activePlayback) {
       engineRef.current?.stop();
       return;
     }
@@ -269,10 +279,25 @@ export const LiveTvView: React.FC = () => {
     const engine = engineRef.current;
     engine.configure({ autoReconnect: settings.autoReconnect, preferLowLatency: settings.preferLowLatencyHls });
     engine.attachVideoElement(video);
-    void engine.load({ ...channelTarget(selected), resumePositionSeconds: undefined });
+    // Provider logins are filled in only now, in memory, the same way full screen does it.
+    let stale = false;
+    const target = { ...channelTarget(selected), resumePositionSeconds: undefined };
+    void (async () => {
+      try {
+        const streamUrl = streamNeedsResolution(target.streamUrl)
+          ? await resolveStreamUrl(target.streamUrl, target.sourceId, sources)
+          : target.streamUrl;
+        if (!stale) await engine.load({ ...target, streamUrl });
+      } catch (err) {
+        if (!stale) await engine.load({ ...target, preflightError: err instanceof Error ? err.message : 'Could not prepare this stream.' });
+      }
+    })();
+    return () => {
+      stale = true;
+    };
     // The preview restarts only when the selected channel changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+  }, [selected?.id, Boolean(activePlayback)]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -289,19 +314,72 @@ export const LiveTvView: React.FC = () => {
   );
 
   useEffect(() => {
-    if (!isWide) setSelectedId(null);
-  }, [isWide]);
+    if (!isWide && !docked) setSelectedId(null);
+  }, [isWide, docked]);
+
+  // Come back from full screen on whichever channel was being watched.
+  useEffect(() => {
+    if (!docked || activePlayback?.kind !== 'channel') return;
+    const ch = channels.find((c) => c.id === activePlayback.id);
+    if (ch && (!isLocked(ch) || parentalUnlocked)) setSelectedId(ch.id);
+  }, [docked, activePlayback, channels, isLocked, parentalUnlocked]);
+
+  // Open on the last channel. A locked channel never starts by itself.
+  useEffect(() => {
+    if (!docked || selectedId || channels.length === 0) return;
+    const open = channels.filter((c) => !isLocked(c) && !hiddenGroups.has(c.group));
+    const start = open.find((c) => c.id === readLast()) ?? open[0];
+    if (start) setSelectedId(start.id);
+  }, [docked, selectedId, channels, isLocked, hiddenGroups]);
+
+  useEffect(() => {
+    if (!docked || !selectedId) return;
+    try { localStorage.setItem(LAST_KEY, selectedId); } catch { /* private mode */ }
+  }, [docked, selectedId]);
 
   // ---- render ------------------------------------------------------------------------------------
   const showBar = chips.length > 1;
   const detail = selected ? guideFor(selected) : null;
 
   return (
-    <div className="lg:flex lg:h-[calc(100dvh-3.5rem-env(safe-area-inset-top))]">
+    <div
+      className={
+        docked
+          ? 'flex h-[var(--dock-height)] flex-col overflow-hidden short-landscape:flex-row'
+          : 'lg:flex lg:h-[calc(100dvh-3.5rem-env(safe-area-inset-top))]'
+      }
+    >
+      {docked && selected && (
+        <div data-dock className="shrink-0 short-landscape:flex short-landscape:w-[55%] short-landscape:flex-col">
+          <div data-force-dark="true" className="relative aspect-video max-h-[40dvh] w-full bg-black short-landscape:max-h-none short-landscape:min-h-0 short-landscape:flex-1">
+            <video ref={videoRef} playsInline className="absolute inset-0 h-full w-full object-contain" onClick={() => playFullscreen(selected)} />
+            {['failed', 'unsupported', 'gateway_required'].includes(snapshot?.status ?? '') ? (
+              <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black p-3 text-center">
+                <p className="text-sm font-semibold text-label">This channel isn’t responding</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button type="button" onClick={() => void engineRef.current?.retry()} className="h-11 rounded-lg bg-elevated px-4 text-sm font-medium text-label">Try again</button>
+                  <button type="button" onClick={() => setSelectedId(list[(list.findIndex((c) => c.id === selected.id) + 1) % list.length]?.id ?? selected.id)} className="h-11 rounded-lg bg-accent px-4 text-sm font-medium text-white">Next channel</button>
+                  <button type="button" onClick={() => playFullscreen(selected)} className="h-11 rounded-lg px-3 text-sm text-label-2">Full screen</button>
+                </div>
+              </div>
+            ) : (
+              <button type="button" aria-label="Full screen" onClick={() => playFullscreen(selected)} className="absolute bottom-1 right-1 flex h-11 w-11 items-center justify-center rounded-lg bg-black/50 text-white">
+                <Maximize className="h-5 w-5" />
+              </button>
+            )}
+          </div>
+          <div className="min-w-0 px-3 py-2">
+            <p className="truncate text-base font-semibold text-label">{selected.number ? `${selected.number} · ` : ''}{selected.name}</p>
+            {detail?.current && <p className="truncate text-xs text-label-2">{detail.current.title}</p>}
+          </div>
+        </div>
+      )}
       <section
         ref={sectionRef}
+        // The list scrolls by itself here, so its group bar sticks to its own top, not below the header.
+        style={docked ? ({ '--chrome-top': '0px' } as React.CSSProperties) : undefined}
         aria-label="Channels"
-        className={`min-w-0 lg:overflow-y-auto ${selected ? 'lg:w-[26rem] lg:flex-none lg:border-r lg:border-white/[0.07]' : 'lg:flex-1'}`}
+        className={`min-w-0 lg:overflow-y-auto ${docked ? 'min-h-0 flex-1 overflow-y-auto' : ''} ${selected && !docked ? 'lg:w-[26rem] lg:flex-none lg:border-r lg:border-white/[0.07]' : 'lg:flex-1'}`}
       >
         {showBar && (
           <GroupBar
@@ -354,7 +432,7 @@ export const LiveTvView: React.FC = () => {
         )}
       </section>
 
-      {selected && detail && (
+      {!docked && selected && detail && (
         <div className="hidden min-w-0 flex-1 lg:block lg:overflow-y-auto">
           <ChannelDetail
             channel={selected}

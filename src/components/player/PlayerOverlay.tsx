@@ -57,7 +57,9 @@ export const PlayerOverlay: React.FC = () => {
     recordPlaybackProgress,
     toggleFavorite,
     isFavorite,
+    parentalUnlocked,
   } = useApp();
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -165,10 +167,17 @@ export const PlayerOverlay: React.FC = () => {
   const adjacentTargets = useMemo(() => {
     if (!activePlayback) return { prev: null, next: null };
     if (activePlayback.kind === 'channel') {
-      const idx = channels.findIndex((c) => c.id === activePlayback.id);
+      const zappable = channels.filter(
+        (c) =>
+          c.id === activePlayback.id ||
+          (!settings.hiddenGroups.includes(c.group) &&
+            (parentalUnlocked || !settings.parentalPinHash ||
+              !(c.locked || settings.lockedChannelIds.includes(c.id) || settings.lockedGroups.includes(c.group))))
+      );
+      const idx = zappable.findIndex((c) => c.id === activePlayback.id);
       if (idx === -1) return { prev: null, next: null };
-      const prevCh = idx > 0 ? channels[idx - 1] : null;
-      const nextCh = idx < channels.length - 1 ? channels[idx + 1] : null;
+      const prevCh = idx > 0 ? zappable[idx - 1] : null;
+      const nextCh = idx < zappable.length - 1 ? zappable[idx + 1] : null;
       return {
         prev: prevCh
           ? {
@@ -233,7 +242,7 @@ export const PlayerOverlay: React.FC = () => {
       };
     }
     return { prev: null, next: null };
-  }, [activePlayback, channels, series]);
+  }, [activePlayback, channels, series, settings, parentalUnlocked]);
 
   const toggleFullscreen = async () => {
     if (!containerRef.current) return;
@@ -350,10 +359,23 @@ export const PlayerOverlay: React.FC = () => {
     <div
       ref={containerRef}
       onMouseMove={bumpHud}
-      onTouchStart={bumpHud}
+      onTouchStart={(e) => {
+        bumpHud();
+        const t = e.touches[0];
+        swipeStart.current = (e.target as HTMLElement).closest('video') ? { x: t.clientX, y: t.clientY } : null;
+      }}
+      onTouchEnd={(e) => {
+        const from = swipeStart.current;
+        swipeStart.current = null;
+        if (!from || activePlayback.kind !== 'channel') return;
+        const dy = e.changedTouches[0].clientY - from.y;
+        if (Math.abs(dy) < 70 || Math.abs(dy) < Math.abs(e.changedTouches[0].clientX - from.x) * 1.5) return;
+        const to = dy < 0 ? adjacentTargets.next : adjacentTargets.prev;
+        if (to) playMedia(to);
+      }}
       data-force-dark="true"
       data-tv-player
-      className="safe-overlay fixed inset-0 z-50 flex flex-col bg-black text-label select-none"
+      className="safe-overlay touch-none fixed inset-0 z-50 flex flex-col bg-black text-label select-none"
     >
       {/* Hidden external subtitle file picker */}
       <input
@@ -428,9 +450,9 @@ export const PlayerOverlay: React.FC = () => {
             <Loader2 className="h-9 w-9 animate-spin text-accent-text" />
             <p className="mt-3 text-sm font-medium text-label">
               {snap.status === 'reconnecting'
-                ? snap.errorMessage || 'Reconnecting to stream...'
+                ? 'Reconnecting…'
                 : snap.status === 'buffering'
-                ? 'Buffering media...'
+                ? 'Loading…'
                 : `Connecting to ${activePlayback.title}...`}
             </p>
           </div>
@@ -443,23 +465,8 @@ export const PlayerOverlay: React.FC = () => {
             <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10">
               <AlertTriangle className="h-6 w-6 text-amber-400" />
             </div>
-            <h3 className="mt-4 text-lg font-semibold text-label">
-              {snap.status === 'gateway_required'
-                ? 'Playback Gateway Required'
-                : snap.status === 'unsupported'
-                ? activePlayback.drm?.length
-                  ? 'Protected Content Not Supported'
-                  : 'Unsupported Media Format'
-                : snap.stats.drmSystem
-                ? 'Protected Stream Could Not Be Played'
-                : 'Stream Playback Failed'}
-            </h3>
-            <p className="mt-2 max-w-md text-sm leading-relaxed text-label-2">
-              {snap.errorMessage}
-            </p>
-            <p className="mt-2 font-[var(--font-mono)] text-xs text-label-3">
-              {redactUrl(activePlayback.streamUrl)}
-            </p>
+            <h3 className="mt-4 text-lg font-semibold text-label">This channel isn’t responding</h3>
+            {(activePlayback.kind !== 'channel' || activePlayback.preflightError) && <p className="mt-2 max-w-md text-sm text-label-2">{snap.errorMessage}</p>}
             <div className="mt-5 flex items-center gap-3">
               {!(snap.status === 'unsupported' && activePlayback.drm?.length) && (
                 <button
@@ -468,7 +475,12 @@ export const PlayerOverlay: React.FC = () => {
                   className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Retry Connection</span>
+                  <span>Try again</span>
+                </button>
+              )}
+              {activePlayback.kind === 'channel' && adjacentTargets.next && (
+                <button type="button" onClick={() => playMedia(adjacentTargets.next!)} className="rounded-lg border border-white/15 bg-surface px-4 py-2 text-xs font-medium text-label">
+                  Next channel
                 </button>
               )}
               <button
@@ -476,7 +488,7 @@ export const PlayerOverlay: React.FC = () => {
                 onClick={closePlayer}
                 className="rounded-lg border border-white/15 bg-surface px-4 py-2 text-xs font-medium text-label hover:bg-elevated"
               >
-                Exit Player
+                Back
               </button>
             </div>
           </div>
@@ -553,18 +565,6 @@ export const PlayerOverlay: React.FC = () => {
               )}
               {activePlayback.subtitle && (
                 <span className="truncate">{activePlayback.subtitle}</span>
-              )}
-              {snap?.stats.resolution && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-[var(--font-mono)] tabular-nums">{snap.stats.resolution}</span>
-                </>
-              )}
-              {snap?.stats.engineName && snap.stats.engineName !== 'None' && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{snap.stats.engineName}</span>
-                </>
               )}
               {snap?.stats.drmSystem && (
                 <>
@@ -943,7 +943,7 @@ export const PlayerOverlay: React.FC = () => {
             <div className="flex w-full items-center justify-between text-xs text-label-2">
               <span className="inline-flex items-center gap-1.5">
                 <Radio className="h-3.5 w-3.5 text-red-400" />
-                Live stream — live edge active (no provider timeshift)
+                Live
               </span>
               {snap?.currentTime ? (
                 <span className="font-[var(--font-mono)] tabular-nums">

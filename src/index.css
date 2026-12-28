@@ -2,6 +2,12 @@
 @import "./theme-light.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@custom-variant short-landscape (@media (orientation: landscape) and (max-height: 500px));
+
+/* Phone Live TV fills exactly the space between the header and the tab bar. */
+:root { --dock-height: calc(100dvh - 3rem - 1px - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+@media (min-width: 640px) { :root { --dock-height: calc(100dvh - 3.5rem - 1px - 5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); } }
+
 @theme {
   /* System fonts only: no network requests, works offline, matches the platform (typography.md › Using system fonts). */
   --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif;
