@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Stalker sources try the other common portal paths when the first one is not the API.
 - Native apps identify as VLC when fetching sources, for panels that reject other clients.
 
 ## Unreleased

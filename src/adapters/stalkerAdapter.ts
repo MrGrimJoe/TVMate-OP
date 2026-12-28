@@ -105,6 +105,7 @@ const sessions = new Map<string, Session>();
 
 export function clearStalkerSessions(): void {
   sessions.clear();
+  foundEndpoints.clear();
 }
 
 async function callRaw(
@@ -202,6 +203,43 @@ async function openSession(config: StalkerConfig, endpoint: string): Promise<str
   return token;
 }
 
+const foundEndpoints = new Map<string, string>();
+
+/** The addresses portals commonly answer on. An explicit .php address is used as typed. */
+export function stalkerEndpointCandidates(raw: string): string[] {
+  const first = normalizeStalkerEndpoint(raw);
+  const typed = new URL(sanitizeUrl(raw).url);
+  if (typed.pathname.endsWith('.php')) return [first];
+  // People usually paste the portal page (".../c/"); the API sits one level up.
+  const root = (typed.origin + typed.pathname).replace(/\/+$/, '').replace(/\/c$/, '');
+  return [...new Set([
+    `${root}/portal.php`,
+    `${root}/server/load.php`,
+    `${typed.origin}/stalker_portal/server/load.php`,
+    `${typed.origin}/portal.php`,
+    first,
+  ])];
+}
+
+/** Opens a session on the first candidate that speaks the portal API. */
+async function connect(config: StalkerConfig): Promise<{ endpoint: string; token: string }> {
+  const known = foundEndpoints.get(config.portalUrl);
+  let firstError: unknown;
+  for (const endpoint of known ? [known] : stalkerEndpointCandidates(config.portalUrl)) {
+    try {
+      const token = await openSession(config, endpoint);
+      foundEndpoints.set(config.portalUrl, endpoint);
+      return { endpoint, token };
+    } catch (err) {
+      firstError ??= err;
+      // Only a wrong path is worth another try; an unreachable host is not.
+      const wrongPath = err instanceof NetworkProblem && !['blocked_or_unreachable', 'timeout'].includes(err.code);
+      if (!wrongPath) throw err;
+    }
+  }
+  throw firstError;
+}
+
 export async function testStalkerConnection(config: StalkerConfig): Promise<{
   ok: boolean;
   message: string;
@@ -211,8 +249,7 @@ export async function testStalkerConnection(config: StalkerConfig): Promise<{
     return { ok: false, message: 'MAC address must follow AA:BB:CC:DD:EE:FF format.' };
   }
   try {
-    const endpoint = normalizeStalkerEndpoint(config.portalUrl);
-    const token = await openSession(config, endpoint);
+    const { token } = await connect(config);
     return { ok: true, message: 'Handshake and profile verified with the Stalker portal.', token };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : 'The portal could not be reached.' };
@@ -221,9 +258,8 @@ export async function testStalkerConnection(config: StalkerConfig): Promise<{
 
 export async function syncStalkerSource(sourceId: string, config: StalkerConfig): Promise<StalkerSyncResult> {
   if (!validateMacAddress(config.macAddress)) throw new Error('MAC address must follow AA:BB:CC:DD:EE:FF format.');
-  const endpoint = normalizeStalkerEndpoint(config.portalUrl);
   const mac = config.macAddress.trim();
-  const token = await openSession(config, endpoint);
+  const { endpoint, token } = await connect(config);
 
   const genres = new Map<string, string>();
   try {
@@ -279,9 +315,8 @@ export async function syncStalkerSource(sourceId: string, config: StalkerConfig)
 
 /** Asks the portal for the real, short-lived address behind a channel command. */
 export async function resolveStalkerStream(config: StalkerConfig, cmd: string): Promise<string> {
-  const endpoint = normalizeStalkerEndpoint(config.portalUrl);
   const mac = config.macAddress.trim();
-  const token = await openSession(config, endpoint);
+  const { endpoint, token } = await connect(config);
   const link = await call(
     endpoint,
     { type: 'itv', action: 'create_link', cmd, forced_storage: 'undefined', disable_ip_check: '0' },
