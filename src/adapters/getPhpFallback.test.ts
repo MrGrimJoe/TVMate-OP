@@ -28,3 +28,13 @@ describe('refused get.php playlist', () => {
     expect(saved.channels[0].streamUrl).toBe('https://p.example/live/u/p/7.m3u8');
   });
 });
+
+describe('get.php variants', () => {
+  it('keeps the typed address first and leaves other links alone', async () => {
+    const { getPhpVariants } = await import('./sourceRegistry');
+    const list = getPhpVariants('https://p.example/get.php?username=u&password=p');
+    expect(list[0]).toBe('https://p.example/get.php?username=u&password=p');
+    expect(list).toContain('https://p.example/get.php?username=u&password=p&type=m3u_plus&output=ts');
+    expect(getPhpVariants('https://p.example/a.m3u')).toEqual(['https://p.example/a.m3u']);
+  });
+});

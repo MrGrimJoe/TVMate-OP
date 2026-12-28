@@ -140,6 +140,34 @@ export async function testSourceConnection(
   return { ok: true, message: 'Source configured.' };
 }
 
+/** Panels differ in which get.php options they accept, so a refusal is retried with the other common ones. */
+export function getPhpVariants(raw: string): string[] {
+  const url = new URL(raw);
+  if (!url.pathname.endsWith('/get.php')) return [raw];
+  const options = [['m3u_plus', 'ts'], ['m3u_plus', 'm3u8'], ['m3u', 'ts'], [null, null]];
+  return [...new Set([raw, ...options.map(([type, output]) => {
+    const next = new URL(raw);
+    for (const [key, value] of [['type', type], ['output', output]] as const) {
+      if (value) next.searchParams.set(key, value);
+      else next.searchParams.delete(key);
+    }
+    return next.toString();
+  })])];
+}
+
+async function fetchPlaylist(raw: string): Promise<string> {
+  let firstError: unknown;
+  for (const candidate of getPhpVariants(raw)) {
+    try {
+      return await fetchText(candidate, 'Playlist');
+    } catch (err) {
+      firstError ??= err;
+      if (!(err instanceof NetworkProblem) || err.code !== 'http_status') throw err;
+    }
+  }
+  throw firstError;
+}
+
 /** Some panels turn off playlist downloads (get.php) but still answer the Xtream API with the same login. */
 async function syncGetPhpAsXtream(source: MediaSource, cause: unknown): Promise<SourceSyncOutcome | null> {
   if (!(cause instanceof NetworkProblem) || cause.code !== 'http_status' || !source.url) return null;
@@ -201,7 +229,7 @@ export async function refreshSourceData(
     let text = options?.rawPlaylistText || '';
     if (!text && source.url) {
       try {
-        text = await fetchText(source.url, 'Playlist');
+        text = await fetchPlaylist(source.url);
       } catch (err) {
         const viaXtream = await syncGetPhpAsXtream(source, err);
         if (viaXtream) return viaXtream;

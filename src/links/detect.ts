@@ -52,7 +52,9 @@ export function normaliseTypedAddress(raw: string): { text: string; assumedHttp:
 }
 
 /** The Android and desktop apps have their own player for these, so no gateway is involved. */
-const needsGatewayFor = (format: MediaFormat) => GATEWAY_FORMATS.has(format) && !hasNativeFetch();
+const needsGatewayFor = (format: MediaFormat) =>
+  GATEWAY_FORMATS.has(format) && !hasNativeFetch() && !(format === 'rtsp' && hasSamsungPlayer());
+const hasSamsungPlayer = () => typeof window !== 'undefined' && Boolean((window as any).webapis?.avplay);
 
 function recordability(
   family: LinkDetection['family'],

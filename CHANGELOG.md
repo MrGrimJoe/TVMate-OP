@@ -3,6 +3,8 @@
 ## Unreleased
 
 - The native apps no longer ask for a gateway for RTSP, RTP, UDP, RTMP or SRT links.
+- A refused get.php playlist is first retried with the other common type and output options.
+- Android preview says to open full screen for streams it cannot preview; RTSP is allowed on Samsung.
 - A refused get.php playlist is loaded through the Xtream API with the same login.
 
 ## Unreleased

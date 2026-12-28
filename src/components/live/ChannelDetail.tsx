@@ -1,3 +1,4 @@
+import { hasNativeHost } from '../../platform/host';
 import { Heart, Lock, Maximize2, Unlock, Volume2, VolumeX, X } from 'lucide-react';
 import React from 'react';
 import { channelNumberLabel } from '../../media/channels';
@@ -32,7 +33,9 @@ export const ChannelDetail: React.FC<{
   const status = snapshot?.status;
   const message =
     status === 'failed' || status === 'unsupported' || status === 'gateway_required'
-      ? snapshot?.errorMessage || 'This stream could not be played.'
+      ? status === 'gateway_required' && hasNativeHost()
+        ? 'No preview for this stream. Choose Full screen to play it.'
+        : snapshot?.errorMessage || 'This stream could not be played.'
       : status === 'loading' || status === 'reconnecting'
         ? 'Connecting…'
         : '';
