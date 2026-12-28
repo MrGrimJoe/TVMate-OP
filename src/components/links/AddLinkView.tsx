@@ -79,7 +79,7 @@ export const AddLinkView: React.FC = () => {
   // An address that says nothing about itself is identified by what the server actually sends.
   useEffect(() => {
     setOverride('auto');
-    if (detection.format !== 'unknown' || !detection.valid || !/^https?:/i.test(detection.url)) return;
+    if (detection.format !== 'unknown' || detection.family === 'provider' || !detection.valid || !/^https?:/i.test(detection.url)) return;
     let stale = false;
     const timer = window.setTimeout(() => {
       void nativePeek(detection.url)
@@ -93,7 +93,7 @@ export const AddLinkView: React.FC = () => {
       stale = true;
       window.clearTimeout(timer);
     };
-  }, [detection.url, detection.format, detection.valid]);
+  }, [detection.url, detection.format, detection.valid, detection.family]);
   const blockers = detection.requirements.filter((r) => r.level === 'blocker');
   const gatewayBlockers = action === 'needs_gateway' || detection.camera?.transport === 'cloud';
   const needsGatewayAddress = action === 'needs_gateway' && detection.camera?.transport !== 'cloud';

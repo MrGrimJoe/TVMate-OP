@@ -76,3 +76,8 @@ login. Check the bridge's own documentation for your model: support differs per 
   files). TVmate converts the link and warns; if it fails, host the file somewhere that serves video.
 - **Embeds** play in the other site's player. They cannot be recorded, queued, or shown in the camera grid.
 - **Not every URL is a video.** Unknown addresses are never guessed to be M3U playlists: you are asked to pick a format.
+
+## Bare provider addresses
+
+A domain with no path, such as `http://provider.example` or `provider.example:8080`, is treated as a provider server:
+**Continue to Sources**, then choose Xtream (username and password) or Stalker (MAC address). The address alone cannot say which.

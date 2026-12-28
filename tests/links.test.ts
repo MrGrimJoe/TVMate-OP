@@ -228,3 +228,15 @@ describe('PLS, XSPF and ASX parsing', () => {
     expect(m3u).toContain('https://ok.example/s');
   });
 });
+
+describe('a bare provider address', () => {
+  it('is offered as a sign-in, with or without the scheme or a port', () => {
+    for (const address of ['http://sony.example', 'gill.example', 'http://tv.example:8080/']) {
+      expect(d(address)).toMatchObject({ family: 'provider', action: 'add_provider' });
+    }
+  });
+  it('leaves camera-style IP addresses and real paths alone', () => {
+    expect(d('http://192.168.1.20:8080').family).not.toBe('provider');
+    expect(d('http://tv.example/watch').family).not.toBe('provider');
+  });
+});

@@ -315,6 +315,22 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
     };
   }
 
+  // A server name with nothing after it is how providers hand out their address. It is not a stream.
+  if (format === 'unknown' && isBareServer(urlObj)) {
+    return {
+      ...base,
+      family: 'provider',
+      action: 'add_provider',
+      format: 'unknown',
+      title: 'Provider server address',
+      summary: 'Sign in under Sources: Xtream if you were given a username and password, Stalker if you were given a MAC address.',
+      engine: 'Source manager',
+      confidence: 'medium',
+      requirements,
+      ...recordabilityPick('provider', 'unknown'),
+    };
+  }
+
   const needsGateway = needsGatewayFor(format);
   const nativeOnly = GATEWAY_FORMATS.has(format) && !needsGateway;
   if (needsGateway) {
@@ -354,6 +370,11 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
     recordableReason: rec.reason,
     isLive: LIVE_FORMATS.has(format) || format === 'hls',
   };
+}
+
+/** A domain name (not a bare IP, which is usually a camera) with no path, query or login. */
+function isBareServer(u: URL): boolean {
+  return /^https?:$/.test(u.protocol) && u.pathname === '/' && !u.search && !u.username && /\.[a-z]{2,}$/i.test(u.hostname);
 }
 
 function recordabilityPick(family: LinkDetection['family'], format: MediaFormat) {

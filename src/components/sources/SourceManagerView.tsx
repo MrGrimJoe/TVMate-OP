@@ -17,6 +17,7 @@ import {
 import React, { useEffect, useRef, useState } from 'react';
 import { takeLinkDraft, takeSourceDraft } from '../../nav/drafts';
 import { classifyMediaUrl } from '../../media/urlClassifier';
+import { detectLink } from '../../links/detect';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
 import { redactUrl, sanitizeUrl } from '../../security/cryptoVault';
@@ -101,7 +102,10 @@ export const SourceManagerView: React.FC = () => {
     if (!c.isValid) return;
     try {
       const u = new URL(c.sanitizedUrl);
-      const type: SourceType = c.likelySourceType === 'stalker' ? 'stalker' : c.likelySourceType === 'xtream' ? 'xtream' : 'm3u';
+      const type: SourceType =
+        c.likelySourceType === 'stalker' ? 'stalker'
+        : c.likelySourceType === 'xtream' || detectLink(draft).family === 'provider' ? 'xtream'
+        : 'm3u';
       setSourceType(type);
       const base = u.origin + u.pathname.replace(/\/(player_api|get|xmltv)\.php$/i, '').replace(/\/+$/, '');
       setUrl(type === 'm3u' ? c.sanitizedUrl : base);

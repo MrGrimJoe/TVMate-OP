@@ -14,6 +14,7 @@
   section did not load.
 - Provider replies with a PHP warning ahead of the data are read. Errors say what came back instead of data.
 - A playlist or portal-page address entered as an Xtream server is corrected.
+- A bare server address such as `http://provider.example` is recognised as a provider and opens the sign-in form.
 - Android and desktop identify unrecognised links from the first bytes the server sends.
 - Fixed: links with output=mpegts were given HLS addresses; accounts without HLS now get .ts.
 - Stalker sends the X-User-Agent and Referer headers in native apps, and reports what each portal address returned.
