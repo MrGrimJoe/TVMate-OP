@@ -28,6 +28,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
+import { hasNativeHost } from '../../platform/host';
 import { CaptureError, captureFromImage, captureFromVideo } from '../../recording/capture';
 import { LiveImage, type LiveImageHandle } from '../media/LiveImage';
 import { RecordButton } from '../recording/RecordButton';
@@ -158,10 +159,32 @@ export const PlayerOverlay: React.FC = () => {
   };
 
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    // Video is landscape: hold the screen that way for as long as full screen lasts.
+    // Browsers without orientation lock (iPhone, desktop) reject or lack it, which is fine.
+    const onFsChange = () => {
+      const full = Boolean(document.fullscreenElement);
+      setIsFullscreen(full);
+      const orientation = window.screen?.orientation as (ScreenOrientation & { lock?: (o: string) => Promise<void> }) | undefined;
+      if (full) void orientation?.lock?.('landscape').catch(() => {});
+      else orientation?.unlock?.();
+    };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  // On touch screens, opening the player goes straight to real full screen (and so to landscape).
+  const open = Boolean(activePlayback);
+  useEffect(() => {
+    if (!open) return;
+    if (!hasNativeHost() && window.matchMedia?.('(pointer: coarse)').matches && !document.fullscreenElement) {
+      void containerRef.current?.requestFullscreen?.().catch(() => {});
+    }
+    // Closing removes the full screen element, and that change never reaches the document listener.
+    return () => {
+      setIsFullscreen(false);
+      window.screen?.orientation?.unlock?.();
+    };
+  }, [open]);
 
   // Prev / Next navigation for Live channels & Series episodes
   const adjacentTargets = useMemo(() => {
@@ -656,7 +679,7 @@ export const PlayerOverlay: React.FC = () => {
       {/* Contextual VLC Control Drawers */}
       {activeDrawer && (
         <div
-          className="absolute bottom-24 right-4 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6"
+          className="absolute bottom-24 right-4 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6"
           onClick={(e) => e.stopPropagation()}
         >
           {activeDrawer === 'quality' && (
@@ -973,7 +996,7 @@ export const PlayerOverlay: React.FC = () => {
                 type="button"
                 onClick={() => engineRef.current?.seekRelative(-10)}
                 aria-label="Rewind 10 seconds"
-                className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
               >
                 <RotateCcw className="h-4 w-4" />
               </button>
@@ -997,7 +1020,7 @@ export const PlayerOverlay: React.FC = () => {
                 type="button"
                 onClick={() => engineRef.current?.seekRelative(10)}
                 aria-label="Forward 10 seconds"
-                className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
               >
                 <RotateCw className="h-4 w-4" />
               </button>
@@ -1097,7 +1120,7 @@ export const PlayerOverlay: React.FC = () => {
                 type="button"
                 onClick={() => void engineRef.current?.togglePictureInPicture()}
                 aria-label="Picture-in-Picture"
-                className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
               >
                 <PictureInPicture2 className="h-4 w-4" />
               </button>

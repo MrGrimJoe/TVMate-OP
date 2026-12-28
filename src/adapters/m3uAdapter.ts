@@ -11,8 +11,10 @@ export interface M3uParseResult {
   totalEntries: number;
 }
 
-const MAX_PLAYLIST_BYTES = 25 * 1024 * 1024; // 25 MB safety limit
-const VOD_EXTENSION_RE = /\.(mp4|mkv|avi|mov|m4v|webm)(\?.*)?$/i;
+const MAX_PLAYLIST_BYTES = 80 * 1024 * 1024; // matches the download limit; lists with movies are large
+const VOD_EXTENSION_RE = /\.(mp4|mkv|avi|mov|m4v|webm|wmv|flv|mpg|mpeg)(\?.*)?$/i;
+// Xtream-style panels file movies under /movie/user/pass/id, sometimes with no useful extension.
+const VOD_PATH_RE = /\/movie\/[^/]+\/[^/]+\/\d+(\.\w+)?(\?.*)?$/i;
 
 function parseAttributes(rawHeader: string): Record<string, string> {
   const attrs: Record<string, string> = {};
@@ -66,7 +68,7 @@ export function parseM3uPlaylist(
   }
 
   if (content.length > MAX_PLAYLIST_BYTES) {
-    throw new Error('Playlist exceeds the 25 MB browser safety threshold.');
+    throw new Error('Playlist exceeds the 80 MB browser safety threshold.');
   }
 
   const trimmed = content.trim();
@@ -198,7 +200,8 @@ export function parseM3uPlaylist(
 
     // Only entries that look like single files are treated as VOD; a "Movies" group of live
     // streams (common in IPTV lists) must stay in Live TV.
-    const isVodEntry = VOD_EXTENSION_RE.test(urlCheck.url.split('|')[0]);
+    const address = urlCheck.url.split('|')[0];
+    const isVodEntry = VOD_EXTENSION_RE.test(address) || VOD_PATH_RE.test(address);
 
     if (isVodEntry) {
       vod.push({

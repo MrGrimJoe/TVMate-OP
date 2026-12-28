@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { deriveCapabilities, planNavigation, type Capabilities, type NavPlan } from '../media/capabilities';
 import { orderChannels } from '../media/channels';
 import { refreshSourceData, resolveStreamUrl, streamNeedsResolution, testSourceConnection } from '../adapters/sourceRegistry';
+import { dueSources } from '../adapters/autoRefresh';
 import { sortByTitle } from '../db/order';
 import { removeDemoContent } from '../db/legacyDemo';
 import { localDb } from '../db/indexedDb';
@@ -590,6 +591,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ) => {
       let prepared = { ...source };
       let secretWarning: string | undefined;
+      const previous = sources.find((s) => s.id === prepared.id);
+      const repointed = Boolean(
+        previous && (previous.url !== prepared.url || previous.username !== prepared.username || previous.macAddress !== prepared.macAddress)
+      );
       if (options?.plainSecret) {
         const secretId = prepared.secretRefId || `sec_${prepared.id}`;
         prepared.secretRefId = secretId;
@@ -622,6 +627,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             overrideSecret: options?.plainSecret,
             rawPlaylistText: options?.rawPlaylistText,
             rawXmltvText: options?.rawXmltvText,
+            replaceAll: repointed,
           }));
           await loadAllFromDb();
           return {
@@ -716,6 +722,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
     [sources, loadAllFromDb]
   );
+
+  // Keep saved catalogues current while the app is open. Quiet on failure: what is saved stays usable,
+  // and nothing runs during playback because many accounts allow only one connection.
+  const refreshAttempts = useRef(new Map<string, number>());
+  const refreshing = useRef(false);
+  useEffect(() => {
+    if (activePlayback) return;
+    const run = async () => {
+      if (refreshing.current || document.visibilityState === 'hidden' || navigator.onLine === false) return;
+      refreshing.current = true;
+      try {
+        for (const source of dueSources(sources, refreshAttempts.current)) {
+          refreshAttempts.current.set(source.id, Date.now());
+          try {
+            await trackSync(refreshSourceData(source));
+            await loadAllFromDb();
+          } catch {
+            // A locked vault or an offline provider: try again later.
+          }
+        }
+      } finally {
+        refreshing.current = false;
+      }
+    };
+    const start = window.setTimeout(() => void run(), 5_000);
+    const timer = window.setInterval(() => void run(), 5 * 60 * 1000);
+    // Coming back to the app checks at once rather than waiting for the timer.
+    const onShow = () => void run();
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onShow);
+      window.clearTimeout(start);
+      window.clearInterval(timer);
+    };
+  }, [sources, activePlayback, loadAllFromDb]);
 
   const testSource = useCallback(
     async (sourceId: string) => {

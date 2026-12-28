@@ -39,3 +39,12 @@ Google, over HTTPS with the shipped CSP (18 checks). See its README.
 
 Real DRM licence servers, real Google accounts, real cameras and Safari/iOS were not tested here. A pass on a real
 phone is still advisable, especially for recording while the screen locks.
+
+## Android simulation
+
+`bun run build && python3 scripts/android-sim/run.py` (needs Python Playwright, Chromium and ffmpeg) runs the built
+app with a stand-in for the APK's bridge against fake providers: an empty `get.php`, a movie request that is busy once,
+and a Stalker portal that insists on its cookie and prints a PHP warning before its data. It checks what is loaded and that the address handed to the native
+player opens.
+
+It does not test the Kotlin code, libVLC, the Android WebView or rotation. Those need the APK on a device.

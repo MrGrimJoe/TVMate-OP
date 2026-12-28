@@ -94,3 +94,13 @@ provider that expects its own server time will be off by the difference.
 | "Waiting for Google Drive access" | The hour is up, or Drive was never connected | **Reconnect Drive**. Pieces are safe on the device. |
 | "Google Drive is full" | Drive has no space | Free space, then **Retry now**. |
 | Stalker portal refuses | Needs a Cookie header browsers cannot send | See [STALKER.md](STALKER.md). |
+
+## Keeping content up to date
+
+Sources with a web address refresh themselves once their saved copy is 2 hours old, while TVmate is open and nothing is
+playing. If part of it did not load, they try again after 15 minutes. You can refresh at any time from **Sources**. If a provider suddenly sends no channels, movies or series, the
+saved ones are kept and a warning says so. An encrypted vault must be unlocked for its sources to refresh.
+
+## Full screen
+
+On a phone or tablet, full screen stays landscape. iPhone browsers do not allow a page to do this.

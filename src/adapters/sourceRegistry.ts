@@ -1,7 +1,7 @@
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { localDb } from '../db/indexedDb';
 import { credentialVault } from '../security/cryptoVault';
-import type { MediaSource } from '../types/media';
+import type { Channel, MediaSource, SeriesItem, VodItem } from '../types/media';
 import { parseM3uPlaylist } from './m3uAdapter';
 import {
   cmdFromPlaceholder,
@@ -155,11 +155,66 @@ export function getPhpVariants(raw: string): string[] {
   })])];
 }
 
+/** The server answered, but with no playlist in it. */
+class EmptyPlaylist extends Error {}
+
+/**
+ * Stores one section of a source. A refresh that comes back empty where there was content is far more
+ * often a provider hiccup than a real removal, so the saved copy stays and the person is told.
+ */
+async function storeSection<T>(
+  label: string,
+  items: T[],
+  saved: () => Promise<{ sourceId: string }[]>,
+  replace: (items: T[]) => Promise<void>,
+  sourceId: string,
+  replaceAll: boolean,
+  warnings: string[]
+): Promise<number> {
+  if (!items.length && !replaceAll) {
+    const kept = (await saved()).filter((row) => row.sourceId === sourceId).length;
+    if (kept) {
+      warnings.push(`The provider sent no ${label} this time, so the ${kept} saved earlier were kept.`);
+      return kept;
+    }
+  }
+  await replace(items);
+  return items.length;
+}
+
+const isPartial = (warnings: string[]) => warnings.some((w) => /did not load|were kept/.test(w));
+
+const storeChannels = (id: string, items: Channel[], all: boolean, warnings: string[]) =>
+  storeSection('channels', items, () => localDb.getChannels(), (x) => localDb.replaceSourceChannels(id, x), id, all, warnings);
+const storeVod = (id: string, items: VodItem[], all: boolean, warnings: string[]) =>
+  storeSection('movies', items, () => localDb.getVod(), (x) => localDb.replaceSourceVod(id, x), id, all, warnings);
+const storeSeries = (id: string, items: SeriesItem[], all: boolean, warnings: string[]) =>
+  storeSection('series', items, () => localDb.getSeries(), (x) => localDb.replaceSourceSeries(id, x), id, all, warnings);
+
+function getPhpLogin(raw: string) {
+  const url = new URL(raw);
+  const username = url.searchParams.get('username');
+  const password = url.searchParams.get('password');
+  if (!url.pathname.endsWith('/get.php') || !username || !password) return null;
+  return {
+    portalUrl: url.origin + url.pathname.slice(0, -'/get.php'.length),
+    username,
+    password,
+    preferHls: !['ts', 'mpegts'].includes(url.searchParams.get('output') ?? ''),
+  };
+}
+
 async function fetchPlaylist(raw: string): Promise<string> {
   let firstError: unknown;
   for (const candidate of getPhpVariants(raw)) {
     try {
-      return await fetchText(candidate, 'Playlist');
+      const text = await fetchText(candidate, 'Playlist');
+      // A panel can answer get.php with 200 and nothing in it; the other options are worth a try.
+      if (new URL(candidate).pathname.endsWith('/get.php') && !/#EXTINF/i.test(text)) {
+        firstError ??= new EmptyPlaylist('The provider returned an empty playlist.');
+        continue;
+      }
+      return text;
     } catch (err) {
       firstError ??= err;
       if (!(err instanceof NetworkProblem) || err.code !== 'http_status') throw err;
@@ -169,20 +224,14 @@ async function fetchPlaylist(raw: string): Promise<string> {
 }
 
 /** Some panels turn off playlist downloads (get.php) but still answer the Xtream API with the same login. */
-async function syncGetPhpAsXtream(source: MediaSource, cause: unknown): Promise<SourceSyncOutcome | null> {
-  if (!(cause instanceof NetworkProblem) || cause.code !== 'http_status' || !source.url) return null;
-  const url = new URL(source.url);
-  const username = url.searchParams.get('username');
-  const password = url.searchParams.get('password');
-  if (!url.pathname.endsWith('/get.php') || !username || !password) return null;
+async function syncGetPhpAsXtream(source: MediaSource, cause: unknown, replaceAll: boolean): Promise<SourceSyncOutcome | null> {
+  const refused = cause instanceof NetworkProblem && cause.code === 'http_status';
+  if (!(refused || cause instanceof EmptyPlaylist) || !source.url) return null;
+  const login = getPhpLogin(source.url);
+  if (!login) return null;
+  const { portalUrl, username, password } = login;
 
-  const portalUrl = url.origin + url.pathname.slice(0, -'/get.php'.length);
-  const synced = await syncXtreamSource(source.id, {
-    portalUrl,
-    username,
-    password,
-    preferHls: !['ts', 'mpegts'].includes(url.searchParams.get('output') ?? ''),
-  }).catch(() => null);
+  const synced = await syncXtreamSource(source.id, login).catch(() => null);
   if (!synced || (!synced.channels.length && !synced.vod.length)) return null;
 
   // A playlist source keeps complete addresses, as the downloaded file would have.
@@ -193,13 +242,14 @@ async function syncGetPhpAsXtream(source: MediaSource, cause: unknown): Promise<
     catchupTemplate: c.catchupTemplate && fill(c.catchupTemplate),
   }));
   const vod = synced.vod.map((v) => ({ ...v, streamUrl: fill(v.streamUrl) }));
-  await Promise.all([
-    localDb.replaceSourceChannels(source.id, channels),
-    localDb.replaceSourceVod(source.id, vod),
-    localDb.replaceSourceSeries(source.id, []),
-  ]);
+  const warnings = [
+    'The playlist download gave nothing, so channels and movies were loaded through the Xtream API. Add it as an Xtream source to get series too.',
+    ...synced.warnings,
+  ];
+  const live = await storeChannels(source.id, channels, replaceAll, warnings);
+  const movies = await storeVod(source.id, vod, replaceAll, warnings);
+  await localDb.replaceSourceSeries(source.id, []);
 
-  const warnings = ['The playlist download was refused, so channels and movies were loaded through the Xtream API. Add it as an Xtream source to get series too.'];
   let epg = 0;
   try {
     const parsed = parseXmltv(await fetchXtreamXmltv({ portalUrl, username, password }), source.id);
@@ -212,8 +262,8 @@ async function syncGetPhpAsXtream(source: MediaSource, cause: unknown): Promise<
   const updated: MediaSource = {
     ...source,
     lastSyncedAt: Date.now(),
-    status: { state: 'connected', message: 'Loaded through the Xtream API', checkedAt: Date.now() },
-    itemCounts: { live: channels.length, vod: vod.length, series: 0, epg },
+    status: { state: 'connected', message: 'Loaded through the Xtream API', checkedAt: Date.now(), partial: isPartial(warnings) },
+    itemCounts: { live, vod: movies, series: 0, epg },
   };
   await localDb.saveSource(updated);
   return { source: updated, warnings };
@@ -221,9 +271,11 @@ async function syncGetPhpAsXtream(source: MediaSource, cause: unknown): Promise<
 
 export async function refreshSourceData(
   source: MediaSource,
-  options?: { overrideSecret?: string; rawPlaylistText?: string; rawXmltvText?: string }
+  options?: { overrideSecret?: string; rawPlaylistText?: string; rawXmltvText?: string; replaceAll?: boolean }
 ): Promise<SourceSyncOutcome> {
   const warnings: string[] = [];
+  // A newly pointed or newly imported source must not keep items from the old one.
+  const replaceAll = Boolean(options?.replaceAll || options?.rawPlaylistText);
 
   if (source.type === 'm3u') {
     let text = options?.rawPlaylistText || '';
@@ -231,7 +283,7 @@ export async function refreshSourceData(
       try {
         text = await fetchPlaylist(source.url);
       } catch (err) {
-        const viaXtream = await syncGetPhpAsXtream(source, err);
+        const viaXtream = await syncGetPhpAsXtream(source, err, replaceAll);
         if (viaXtream) return viaXtream;
         throw err;
       }
@@ -243,11 +295,17 @@ export async function refreshSourceData(
     const parsed = parseM3uPlaylist(text, source.id);
     warnings.push(...parsed.warnings);
 
-    await Promise.all([
-      localDb.replaceSourceChannels(source.id, parsed.channels),
-      localDb.replaceSourceVod(source.id, parsed.vod),
-      localDb.replaceSourceSeries(source.id, []),
-    ]);
+    // Some panels leave movies out of the playlist but still list them through the Xtream API.
+    let movies = parsed.vod;
+    const login = !movies.length && !options?.rawPlaylistText && source.url ? getPhpLogin(source.url) : null;
+    if (login) {
+      const api = await syncXtreamSource(source.id, login).catch(() => null);
+      movies = (api?.vod ?? []).map((v) => ({ ...v, streamUrl: fillXtreamCredentials(v.streamUrl, login.username, login.password) }));
+    }
+
+    const live = await storeChannels(source.id, parsed.channels, replaceAll, warnings);
+    const vodCount = await storeVod(source.id, movies, replaceAll, warnings);
+    await localDb.replaceSourceSeries(source.id, []);
 
     let epgCount = 0;
     const epgUrl = source.xmltvUrl || parsed.detectedEpgUrls[0];
@@ -267,10 +325,10 @@ export async function refreshSourceData(
     const updated: MediaSource = {
       ...source,
       lastSyncedAt: Date.now(),
-      status: { state: 'connected', message: 'Playlist synced', checkedAt: Date.now() },
+      status: { state: 'connected', message: 'Playlist synced', checkedAt: Date.now(), partial: isPartial(warnings) },
       itemCounts: {
-        live: parsed.channels.length,
-        vod: parsed.vod.length,
+        live,
+        vod: vodCount,
         series: 0,
         epg: epgCount,
       },
@@ -312,11 +370,10 @@ export async function refreshSourceData(
       preferHls: source.config?.preferHlsOutput ?? true,
     });
 
-    await Promise.all([
-      localDb.replaceSourceChannels(source.id, synced.channels),
-      localDb.replaceSourceVod(source.id, synced.vod),
-      localDb.replaceSourceSeries(source.id, synced.series),
-    ]);
+    warnings.push(...synced.warnings);
+    const live = await storeChannels(source.id, synced.channels, replaceAll, warnings);
+    const movies = await storeVod(source.id, synced.vod, replaceAll, warnings);
+    const shows = await storeSeries(source.id, synced.series, replaceAll, warnings);
 
     // Provider guide (xmltv.php). A failure here must not fail the whole sync.
     let xtreamEpgCount = 0;
@@ -336,11 +393,11 @@ export async function refreshSourceData(
     const updated: MediaSource = {
       ...source,
       lastSyncedAt: Date.now(),
-      status: { state: 'connected', message: `Active (${synced.serverInfo.status})`, checkedAt: Date.now() },
+      status: { state: 'connected', message: `Active (${synced.serverInfo.status})`, checkedAt: Date.now(), partial: isPartial(warnings) },
       itemCounts: {
-        live: synced.channels.length,
-        vod: synced.vod.length,
-        series: synced.series.length,
+        live,
+        vod: movies,
+        series: shows,
         epg: xtreamEpgCount,
       },
     };
@@ -356,13 +413,18 @@ export async function refreshSourceData(
       portalUrl: source.url,
       macAddress: source.macAddress,
     });
-    await localDb.replaceSourceChannels(source.id, synced.channels);
+    warnings.push(...synced.warnings);
+    const live = await storeChannels(source.id, synced.channels, replaceAll, warnings);
+    const movies = await storeVod(source.id, synced.vod, replaceAll, warnings);
+    if (!live && !movies) {
+      throw new Error('The portal signed in but listed no channels or movies. Check that this MAC address is active with your provider.');
+    }
 
     const updated: MediaSource = {
       ...source,
       lastSyncedAt: Date.now(),
-      status: { state: 'connected', message: 'Stalker portal synced', checkedAt: Date.now() },
-      itemCounts: { live: synced.channels.length, vod: 0, series: 0, epg: 0 },
+      status: { state: 'connected', message: 'Stalker portal synced', checkedAt: Date.now(), partial: isPartial(warnings) },
+      itemCounts: { live, vod: movies, series: 0, epg: 0 },
     };
     await localDb.saveSource(updated);
     return { source: updated, warnings };

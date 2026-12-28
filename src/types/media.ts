@@ -79,6 +79,8 @@ export interface UserProfile {
 }
 
 export interface SourceConnectionStatus {
+  /** Some section did not load or was kept from before. */
+  partial?: boolean;
   state: 'connected' | 'disconnected' | 'error' | 'testing' | 'idle';
   message?: string;
   checkedAt?: number;

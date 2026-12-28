@@ -2,6 +2,7 @@ package app.tvmate.op
 
 import android.app.UiModeManager
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -91,10 +92,12 @@ class MainActivity : ComponentActivity() {
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
                 custom = view
                 root.addView(view, ViewGroup.LayoutParams(-1, -1))
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
             override fun onHideCustomView() {
                 custom?.let { root.removeView(it) }
                 custom = null
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
             override fun onPermissionRequest(request: PermissionRequest) {
                 // Only the app itself may use the DRM module; embedded pages get nothing.

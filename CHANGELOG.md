@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Added `scripts/android-sim`, a check of the app as the APK sees it, against fake providers.
+- Full screen holds landscape (web and Android). On touch screens the player opens straight into full screen.
+- Narrow screens keep rewind, forward and picture-in-picture in the player, and player menus scroll on short screens.
+- Stalker portals now load movies as well as live channels.
+- Fixed: a failed movie or series request was silently saved as an empty list. It is retried, then reported.
+- A refresh that returns nothing for a section keeps what was saved, and says so.
+- Empty get.php playlists are retried and then loaded through the Xtream API. A playlist with no movies asks the API for them.
+- Playlists up to 80 MB are accepted (was 25 MB), and `/movie/` addresses count as movies.
+- Sources refresh on their own after 2 hours while the app is open and nothing is playing, and after 15 minutes when a
+  section did not load.
+- Provider replies with a PHP warning ahead of the data are read. Errors say what came back instead of data.
+- A playlist or portal-page address entered as an Xtream server is corrected.
 - Android and desktop identify unrecognised links from the first bytes the server sends.
 - Fixed: links with output=mpegts were given HLS addresses; accounts without HLS now get .ts.
 - Stalker sends the X-User-Agent and Referer headers in native apps, and reports what each portal address returned.

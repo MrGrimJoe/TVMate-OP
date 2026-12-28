@@ -1,3 +1,4 @@
+import { describeReply, parsePortalJson } from '../net/portalJson';
 import { archiveDays } from '../catchup/catchup';
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { redactUrl, sanitizeText, sanitizeUrl } from '../security/cryptoVault';
@@ -37,6 +38,7 @@ export function fillXtreamCredentials(url: string, username: string, password: s
 }
 
 export interface XtreamSyncResult {
+  warnings: string[];
   channels: Channel[];
   vod: VodItem[];
   series: SeriesItem[];
@@ -95,23 +97,23 @@ function normalizeBaseUrl(raw: string): string {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
     throw new Error('Xtream portal URL must use http:// or https://.');
   }
-  return u.origin + u.pathname.replace(/\/player_api\.php.*$/i, '').replace(/\/+$/, '');
+  return u.origin + u.pathname.replace(/\/(player_api|get|xmltv|panel_api)\.php.*$/i, '').replace(/\/c\/?$/i, '').replace(/\/+$/, '');
 }
 
-async function fetchJsonWithDiagnostics<T>(url: string, label: string): Promise<T> {
+async function fetchJsonWithDiagnostics<T>(url: string, label: string, timeoutMs = 45_000): Promise<T> {
   assertNotMixedContent(url, label);
   let res: Response;
   try {
-    res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(45_000) });
+    res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     throw explainFetchError(err, url, label);
   }
   if (!res.ok) throw httpStatusProblem(label, res.status);
   const text = await res.text();
   try {
-    return JSON.parse(text) as T;
+    return parsePortalJson(text) as T;
   } catch {
-    throw new NetworkProblem('not_json', `${label} returned something that is not JSON from ${redactUrl(url)}.`);
+    throw new NetworkProblem('not_json', `${label} returned ${describeReply(text)} instead of data, from ${redactUrl(url)}.`);
   }
 }
 
@@ -176,33 +178,39 @@ export async function syncXtreamSource(
     throw new Error(authCheck.message);
   }
 
-  const [liveCats, liveStreams, vodCats, vodStreams, seriesCats, seriesList] =
-    await Promise.all([
-      fetchJsonWithDiagnostics<RawCategory[]>(
-        `${base}/player_api.php?${creds}&action=get_live_categories`,
-        'Live categories'
-      ).catch(() => []),
-      fetchJsonWithDiagnostics<RawLiveStream[]>(
-        `${base}/player_api.php?${creds}&action=get_live_streams`,
-        'Live streams'
-      ).catch(() => []),
-      fetchJsonWithDiagnostics<RawCategory[]>(
-        `${base}/player_api.php?${creds}&action=get_vod_categories`,
-        'VOD categories'
-      ).catch(() => []),
-      fetchJsonWithDiagnostics<RawVodStream[]>(
-        `${base}/player_api.php?${creds}&action=get_vod_streams`,
-        'VOD streams'
-      ).catch(() => []),
-      fetchJsonWithDiagnostics<RawCategory[]>(
-        `${base}/player_api.php?${creds}&action=get_series_categories`,
-        'Series categories'
-      ).catch(() => []),
-      fetchJsonWithDiagnostics<RawSeries[]>(
-        `${base}/player_api.php?${creds}&action=get_series`,
-        'Series catalog'
-      ).catch(() => []),
-    ]);
+  const warnings: string[] = [];
+  const load = <T>(action: string, label: string) =>
+    fetchJsonWithDiagnostics<T>(`${base}/player_api.php?${creds}&action=${action}`, label, 120_000).then((data) => {
+      if (!Array.isArray(data)) throw new Error(`${label} was not a list.`);
+      return data;
+    });
+  // Panels often limit simultaneous requests, so whatever fails is asked for again on its own.
+  const requests = [
+    ['get_live_categories', 'Live categories'],
+    ['get_live_streams', 'Live streams'],
+    ['get_vod_categories', 'VOD categories'],
+    ['get_vod_streams', 'VOD streams'],
+    ['get_series_categories', 'Series categories'],
+    ['get_series', 'Series catalog'],
+  ] as const;
+  const first = await Promise.allSettled(requests.map(([action, label]) => load<unknown>(action, label)));
+  const lists: unknown[][] = [];
+  for (const [i, result] of first.entries()) {
+    const [action, label] = requests[i];
+    if (result.status === 'fulfilled') {
+      lists.push(result.value as unknown[]);
+      continue;
+    }
+    try {
+      lists.push((await load<unknown>(action, label)) as unknown[]);
+    } catch (err) {
+      lists.push([]);
+      warnings.push(`${label} did not load: ${err instanceof Error ? err.message : 'unknown error'}`);
+    }
+  }
+  const [liveCats, liveStreams, vodCats, vodStreams, seriesCats, seriesList] = lists as [
+    RawCategory[], RawLiveStream[], RawCategory[], RawVodStream[], RawCategory[], RawSeries[],
+  ];
 
   const liveCatMap = new Map(
     (Array.isArray(liveCats) ? liveCats : []).map((c) => [
@@ -297,6 +305,7 @@ export async function syncXtreamSource(
     channels,
     vod,
     series,
+    warnings,
     epg: [],
     serverInfo: authCheck.serverInfo,
   };

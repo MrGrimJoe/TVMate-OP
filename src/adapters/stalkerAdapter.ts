@@ -1,7 +1,8 @@
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
+import { describeReply, parsePortalJson } from '../net/portalJson';
 import { hasNativeFetch } from '../platform/host';
 import { sanitizeText, sanitizeUrl } from '../security/cryptoVault';
-import type { Channel } from '../types/media';
+import type { Channel, VodItem } from '../types/media';
 
 /**
  * Stalker / Ministra middleware client.
@@ -24,6 +25,8 @@ export interface StalkerConfig {
 
 export interface StalkerSyncResult {
   channels: Channel[];
+  vod: VodItem[];
+  warnings: string[];
   token?: string;
   profileName?: string;
 }
@@ -48,7 +51,8 @@ export function stalkerPlaceholderFor(cmd: string): string {
 }
 
 export function cmdFromPlaceholder(url: string): string {
-  return decodeURIComponent(url.slice(STALKER_CMD_PREFIX.length));
+  const body = url.slice(STALKER_CMD_PREFIX.length);
+  return body.startsWith('vod:') ? `vod:${decodeURIComponent(body.slice(4))}` : decodeURIComponent(body);
 }
 
 export function normalizeStalkerEndpoint(raw: string): string {
@@ -108,15 +112,6 @@ export function clearStalkerSessions(): void {
   foundEndpoints.clear();
 }
 
-/** A short, safe summary of a reply that was not portal data. */
-function describeReply(text: string): string {
-  const trimmed = text.trim();
-  if (!trimmed) return 'empty reply';
-  const title = /<title[^>]*>([^<]*)/i.exec(trimmed)?.[1];
-  if (/^<|<html/i.test(trimmed)) return `web page${title?.trim() ? ` "${sanitizeText(title.trim(), 60)}"` : ''}`;
-  return `text "${sanitizeText(trimmed, 60)}"`;
-}
-
 async function callRaw(
   endpoint: string,
   params: Record<string, string>,
@@ -159,7 +154,7 @@ async function callRaw(
   let body: unknown;
   let text = '';
   try {
-    body = JSON.parse((text = await res.text()));
+    body = parsePortalJson((text = await res.text()));
   } catch {
     throw new NetworkProblem('not_json', `${label} did not return JSON (${describeReply(text)}).`);
   }
@@ -274,6 +269,73 @@ export async function testStalkerConnection(config: StalkerConfig): Promise<{
   }
 }
 
+/** Command of a movie, which is resolved with type=vod instead of type=itv. */
+const VOD_CMD = 'vod:';
+const MAX_VOD_PAGES = 1000;
+
+/** Portals hand movies out a page at a time (usually 14), unlike channels. */
+async function loadStalkerMovies(
+  sourceId: string,
+  endpoint: string,
+  mac: string,
+  token: string
+): Promise<{ vod: VodItem[]; warnings: string[] }> {
+  const vod: VodItem[] = [];
+  const warnings: string[] = [];
+  const categories = new Map<string, string>();
+  const page = (p: number) => {
+    const ask = () =>
+      call(endpoint, { type: 'vod', action: 'get_ordered_list', category: '*', sortby: 'added', p: String(p) }, mac, token, 'The movie list');
+    return ask().catch(ask);
+  };
+  const add = (payload: Record<string, unknown>) => {
+    for (const entry of Array.isArray(payload.data) ? payload.data : []) {
+      const row = asRecord(entry);
+      const cmd = typeof row.cmd === 'string' ? row.cmd.trim() : '';
+      if (!cmd || String(row.is_series) === '1') continue;
+      const poster = typeof row.screenshot_uri === 'string' && row.screenshot_uri ? sanitizeUrl(row.screenshot_uri) : null;
+      vod.push({
+        id: `${sourceId}_stk_vod_${row.id ?? vod.length + 1}`,
+        sourceId,
+        title: sanitizeText(row.name, 180) || 'Untitled Movie',
+        streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${encodeURIComponent(cmd)}`,
+        formatHint: 'unknown',
+        poster: poster?.valid ? poster.url : undefined,
+        category: categories.get(String(row.category_id)) || 'Movies',
+        description: sanitizeText(row.description || '', 600) || undefined,
+        year: sanitizeText(row.year || '', 20) || undefined,
+        addedAt: Date.parse(String(row.added)) || Date.now(),
+      });
+    }
+  };
+
+  try {
+    const list = await callRaw(endpoint, { type: 'vod', action: 'get_categories' }, mac, token, 'The movie categories');
+    for (const row of Array.isArray(list) ? list : []) {
+      const r = asRecord(row);
+      if (typeof r.title === 'string') categories.set(String(r.id), sanitizeText(r.title, 80));
+    }
+  } catch {
+    // Categories only label movies.
+  }
+
+  try {
+    const head = await page(1);
+    add(head);
+    const size = Number(head.max_page_items) || (Array.isArray(head.data) ? head.data.length : 0);
+    const pages = size ? Math.ceil((Number(head.total_items) || 0) / size) : 1;
+    const last = Math.min(pages, MAX_VOD_PAGES);
+    for (let p = 2; p <= last; p += 4) {
+      const batch = Array.from({ length: Math.min(4, last - p + 1) }, (_, i) => page(p + i));
+      for (const payload of await Promise.all(batch)) add(payload);
+    }
+    if (pages > MAX_VOD_PAGES) warnings.push(`Only the newest ${vod.length} movies were loaded; the portal has more.`);
+  } catch (err) {
+    warnings.push(`Movies did not load completely: ${err instanceof Error ? err.message : 'unknown error'}`);
+  }
+  return { vod, warnings };
+}
+
 export async function syncStalkerSource(sourceId: string, config: StalkerConfig): Promise<StalkerSyncResult> {
   if (!validateMacAddress(config.macAddress)) throw new Error('MAC address must follow AA:BB:CC:DD:EE:FF format.');
   const mac = config.macAddress.trim();
@@ -328,16 +390,19 @@ export async function syncStalkerSource(sourceId: string, config: StalkerConfig)
     });
   });
 
-  return { channels, token };
+  const movies = await loadStalkerMovies(sourceId, endpoint, mac, token);
+  return { channels, vod: movies.vod, warnings: movies.warnings, token };
 }
 
 /** Asks the portal for the real, short-lived address behind a channel command. */
-export async function resolveStalkerStream(config: StalkerConfig, cmd: string): Promise<string> {
+export async function resolveStalkerStream(config: StalkerConfig, stored: string): Promise<string> {
+  const type = stored.startsWith(VOD_CMD) ? 'vod' : 'itv';
+  const cmd = type === 'vod' ? stored.slice(VOD_CMD.length) : stored;
   const mac = config.macAddress.trim();
   const { endpoint, token } = await connect(config);
   const link = await call(
     endpoint,
-    { type: 'itv', action: 'create_link', cmd, forced_storage: 'undefined', disable_ip_check: '0' },
+    { type, action: 'create_link', cmd, forced_storage: 'undefined', disable_ip_check: '0' },
     mac,
     token,
     'The stream request'

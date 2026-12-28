@@ -5,6 +5,9 @@ vi.mock('../db/indexedDb', () => ({
   localDb: {
     replaceSourceChannels: vi.fn(async (_: string, v: unknown) => void (saved.channels = v)),
     replaceSourceVod: vi.fn(),
+    getChannels: vi.fn(async () => []),
+    getVod: vi.fn(async () => []),
+    getSeries: vi.fn(async () => []),
     replaceSourceSeries: vi.fn(),
     replaceSourceEpg: vi.fn(),
     saveSource: vi.fn(),
