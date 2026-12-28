@@ -16,7 +16,7 @@ jobs:
         id: gate
         run: |
           if [ -z "$SITE_REPO_TOKEN" ]; then echo "SITE_REPO_TOKEN is not set; skipping."; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.gate.outputs.go == 'true'
       - uses: oven-sh/setup-bun@v2
         if: steps.gate.outputs.go == 'true'

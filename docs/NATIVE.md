@@ -36,6 +36,7 @@ then goes home; twice on home exits. In the player, left/right seek until a cont
 
 `native/desktop` (Electron). Installers: `.exe`, `.dmg`, AppImage and `.deb`. Streams the web player cannot open
 go to an installed **mpv or VLC**, which must be installed separately. `--tv` starts full screen in TV mode.
+CI builds both macOS architectures on the `macos-15-intel` runner, because Apple silicon runners are often unavailable.
 The builds are not code signed, so Windows and macOS will warn on first launch.
 
 ## TVs

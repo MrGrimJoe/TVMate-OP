@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fixed: the installables build failed when GitHub had no Apple silicon runner free. The macOS app is now built on the
+  Intel image, which produces both the Intel and Apple silicon `.dmg`.
+- Fixed: the Android App Bundle (TWA) workflow no longer depends on `setup-android@v3`, which fails on current runners.
+- Updated the GitHub Actions versions to ones that run on Node 24.
 - Added `scripts/android-sim`, a check of the app as the APK sees it, against fake providers.
 - Full screen holds landscape (web and Android). On touch screens the player opens straight into full screen.
 - Narrow screens keep rewind, forward and picture-in-picture in the player, and player menus scroll on short screens.
