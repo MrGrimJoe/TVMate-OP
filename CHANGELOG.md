@@ -6,9 +6,6 @@
 - A refused get.php playlist is first retried with the other common type and output options.
 - Android preview says to open full screen for streams it cannot preview; RTSP is allowed on Samsung.
 - A refused get.php playlist is loaded through the Xtream API with the same login.
-
-## Unreleased
-
 - Stalker sources try the other common portal paths when the first one is not the API.
 - Native apps identify as VLC when fetching sources, for panels that reject other clients.
 - Fixed: the Android app refused every http:// source and stream as mixed content.
