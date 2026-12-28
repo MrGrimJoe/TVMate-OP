@@ -1,3 +1,5 @@
+import { nativePeek } from '../../platform/host';
+import { sniffFormat } from '../../platform/sniff';
 import { AlertTriangle, Check, ClipboardPaste, QrCode, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
@@ -74,6 +76,24 @@ export const AddLinkView: React.FC = () => {
   const detection = useMemo(() => detectLink(input), [input]);
   const format: MediaFormat = override === 'auto' ? detection.format : override;
   const action = override === 'auto' ? detection.action : actionForFormat(override);
+  // An address that says nothing about itself is identified by what the server actually sends.
+  useEffect(() => {
+    setOverride('auto');
+    if (detection.format !== 'unknown' || !detection.valid || !/^https?:/i.test(detection.url)) return;
+    let stale = false;
+    const timer = window.setTimeout(() => {
+      void nativePeek(detection.url)
+        .then((head) => {
+          const found = head && sniffFormat(head);
+          if (!stale && found) setOverride(found);
+        })
+        .catch(() => undefined);
+    }, 600);
+    return () => {
+      stale = true;
+      window.clearTimeout(timer);
+    };
+  }, [detection.url, detection.format, detection.valid]);
   const blockers = detection.requirements.filter((r) => r.level === 'blocker');
   const gatewayBlockers = action === 'needs_gateway' || detection.camera?.transport === 'cloud';
   const needsGatewayAddress = action === 'needs_gateway' && detection.camera?.transport !== 'cloud';

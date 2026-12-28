@@ -84,6 +84,13 @@ function installFetch(): void {
   };
 }
 
+/** The first 64 KB of an address, so endless live streams can be identified without downloading them. */
+export async function nativePeek(url: string): Promise<Uint8Array | null> {
+  if (!nativeFetch) return null;
+  const res = await call<{ status: number; body: string }>('fetch', { url, method: 'GET', headers: {}, limit: 65536 });
+  return res.status < 400 ? decode(res.body) : null;
+}
+
 export function setBackHandler(handler: () => void): void {
   onBack = handler;
 }

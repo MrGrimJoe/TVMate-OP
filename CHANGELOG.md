@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Android and desktop identify unrecognised links from the first bytes the server sends.
 - Fixed: links with output=mpegts were given HLS addresses; accounts without HLS now get .ts.
 - Stalker sends the X-User-Agent and Referer headers in native apps, and reports what each portal address returned.
 - Removed the Token Adapter card from Sources.

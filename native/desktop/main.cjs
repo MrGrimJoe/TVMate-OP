@@ -37,7 +37,19 @@ async function play({ url, startSeconds }) {
   throw new Error('Install mpv or VLC to play this stream.');
 }
 
-async function request({ url, method, headers, body }) {
+/** Reads only the start of a reply: a live stream never ends. */
+async function head(res, limit) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of res.body ?? []) {
+    chunks.push(chunk);
+    size += chunk.length;
+    if (size >= limit) break;
+  }
+  return Buffer.concat(chunks);
+}
+
+async function request({ url, method, headers, body, limit }) {
   if (!/^https?:/i.test(url)) throw new Error('Unsupported address.');
   // Many IPTV panels refuse unfamiliar agents. A caller's own agent still wins.
   const sent = new Headers(headers);
@@ -46,7 +58,7 @@ async function request({ url, method, headers, body }) {
   const out = Object.fromEntries(res.headers);
   delete out['content-encoding'];
   delete out['content-length'];
-  return { status: res.status, headers: out, url: res.url, body: Buffer.from(await res.arrayBuffer()).toString('base64') };
+  return { status: res.status, headers: out, url: res.url, body: (limit ? await head(res, limit) : Buffer.from(await res.arrayBuffer())).toString('base64') };
 }
 
 ipcMain.on('bridge', async (event, raw) => {

@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
         var body = if (msg.has("body")) msg.getString("body") else null
         val headers = msg.getJSONObject("headers")
         val firstHost = url.host
+        val limit = msg.optInt("limit", 0)
         repeat(6) {
             require(url.protocol == "http" || url.protocol == "https")
             val c = url.openConnection() as HttpURLConnection
@@ -202,6 +203,7 @@ class MainActivity : ComponentActivity() {
                     val n = input.read(buffer)
                     if (n < 0) break
                     bytes.write(buffer, 0, n)
+                    if (limit > 0 && bytes.size() >= limit) break
                     check(bytes.size() <= MAX_BODY) { "Response too large" }
                 }
             }

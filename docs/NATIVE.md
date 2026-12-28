@@ -65,6 +65,11 @@ The Android and desktop apps send a VLC user agent unless the source sets its ow
 
 If a server refuses a `get.php` playlist, the same login is tried on the Xtream API (live and movies, no series).
 
+## Unrecognised links
+
+When an address does not say what it is, the Android and desktop apps read its first 64 KB and pick the format.
+Anything that is not a playlist, guide, known file or web page goes to the native player.
+
 ## Installer
 
 Until the app is in the stores, install from GitHub Releases (push a `v*` tag first). The installer detects the
