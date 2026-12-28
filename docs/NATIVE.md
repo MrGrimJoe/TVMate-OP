@@ -59,6 +59,10 @@ so expect broken layout on many TVs made before 2025.
 - **Scheduled recording** works only while the app is open, one at a time, and only for streams the web player
   can play (not ones handed to a native player). Locked and DRM channels are skipped.
 
+## Source requests
+
+The Android and desktop apps send a VLC user agent unless the source sets its own.
+
 ## Installer
 
 Until the app is in the stores, install from GitHub Releases (push a `v*` tag first). The installer detects the

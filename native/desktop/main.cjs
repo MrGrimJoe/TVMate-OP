@@ -39,7 +39,10 @@ async function play({ url, startSeconds }) {
 
 async function request({ url, method, headers, body }) {
   if (!/^https?:/i.test(url)) throw new Error('Unsupported address.');
-  const res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(90_000) });
+  // Many IPTV panels refuse unfamiliar agents. A caller's own agent still wins.
+  const sent = new Headers(headers);
+  if (!sent.has('user-agent')) sent.set('user-agent', 'VLC/3.0.20 LibVLC/3.0.20');
+  const res = await fetch(url, { method, headers: sent, body, signal: AbortSignal.timeout(90_000) });
   const out = Object.fromEntries(res.headers);
   delete out['content-encoding'];
   delete out['content-length'];

@@ -179,6 +179,10 @@ class MainActivity : ComponentActivity() {
                 if (url.host != firstHost && (key.equals("authorization", true) || key.equals("cookie", true))) continue
                 c.setRequestProperty(key, headers.getString(key))
             }
+            // Many IPTV panels refuse Android's default agent, often with a 404.
+            if (headers.keys().asSequence().none { it.equals("user-agent", true) }) {
+                c.setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+            }
             body?.let { b ->
                 c.doOutput = true
                 c.outputStream.use { it.write(b.toByteArray()) }
