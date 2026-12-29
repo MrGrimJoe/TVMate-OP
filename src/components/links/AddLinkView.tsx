@@ -4,6 +4,7 @@ import { AlertTriangle, Check, ClipboardPaste, QrCode, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
+import { readAccount } from '../../links/account';
 import { actionForFormat, detectLink, isLiveFormat } from '../../links/detect';
 import { entriesToM3u, parsePlaylist } from '../../links/playlists';
 import type { LinkDetection } from '../../links/types';
@@ -74,6 +75,15 @@ export const AddLinkView: React.FC = () => {
   const [probing, setProbing] = useState(false);
 
   const detection = useMemo(() => detectLink(input), [input]);
+  const [pasted, setPasted] = useState('');
+  const account = useMemo(() => readAccount(pasted || input), [pasted, input]);
+
+  /** A provider message is many lines: keep all of it, show only the address. */
+  const take = (text: string) => {
+    const found = readAccount(text);
+    setPasted(found ? text : '');
+    setInput(found ? found.url : firstUrlIn(text));
+  };
   const format: MediaFormat = override === 'auto' ? detection.format : override;
   const action = override === 'auto' ? detection.action : actionForFormat(override);
   // An address that says nothing about itself is identified by what the server actually sends.
@@ -107,13 +117,13 @@ export const AddLinkView: React.FC = () => {
 
   const onScan = useCallback((text: string) => {
     setScanning(false);
-    setInput(firstUrlIn(text));
+    take(text);
   }, []);
 
   const paste = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      if (text.trim()) setInput(firstUrlIn(text));
+      if (text.trim()) take(text);
     } catch {
       setMessage({ level: 'error', text: 'The browser did not allow reading the clipboard. Paste into the field with Ctrl+V or long-press.' });
     }
@@ -127,6 +137,7 @@ export const AddLinkView: React.FC = () => {
 
   const canSubmit = (() => {
     if (!input.trim() || busy) return false;
+    if (account) return true;
     if (detection.family === 'invitation' || detection.family === 'token') return true;
     if (!detection.valid) return false;
     if (action === 'choose') return false;
@@ -140,6 +151,21 @@ export const AddLinkView: React.FC = () => {
     setMessage(null);
     setBusy(true);
     try {
+      if (account) {
+        const res = await saveSource(
+          {
+            id: `src_link_${Date.now()}`, name: title.trim() || new URL(account.url).hostname, type: account.type,
+            enabled: true, isDefault: false, profileIds: ['profile_default'], url: account.url,
+            username: account.type === 'xtream' ? account.username : undefined,
+            macAddress: account.type === 'stalker' ? account.mac : undefined,
+            status: { state: 'idle' },
+          },
+          { plainSecret: account.type === 'xtream' ? account.password : undefined }
+        );
+        if (res.ok) setSection('live');
+        else setMessage({ level: 'error', text: res.message });
+        return;
+      }
       if (detection.family === 'invitation') {
         const res = openInvitation(input);
         if (!res.ok) setMessage({ level: 'error', text: res.message ?? 'This invitation link is not valid.' });
@@ -269,7 +295,14 @@ export const AddLinkView: React.FC = () => {
                   autoCapitalize="off"
                   autoCorrect="off"
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
+                  onChange={(e) => {
+                    setPasted('');
+                    setInput(e.target.value);
+                  }}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    take(e.clipboardData.getData('text'));
+                  }}
                   onKeyDown={(e) => e.key === 'Enter' && canSubmit && void submit()}
                   placeholder="https://…, rtsp://…, 192.168.1.20:8080/video"
                   className={`${inputClass} font-[var(--font-mono)] text-[13px]`}
@@ -376,7 +409,7 @@ export const AddLinkView: React.FC = () => {
           {!empty && (
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" disabled={!canSubmit} onClick={() => void submit()}>
-                {busy ? 'Working…' : ACTION_LABEL[action]}
+                {busy ? 'Working…' : account ? 'Sign in and load' : ACTION_LABEL[action]}
               </Button>
               {detection.valid && /^https?:/i.test(detection.url) && (
                 <Button onClick={() => void check()} disabled={probing}>{probing ? 'Checking…' : 'Check connection'}</Button>

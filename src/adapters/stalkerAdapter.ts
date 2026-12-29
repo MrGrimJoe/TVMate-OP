@@ -120,6 +120,7 @@ async function callRaw(
   label: string,
   timeoutMs = 30_000
 ): Promise<unknown> {
+  mac = mac.trim().toUpperCase();
   const qs = new URLSearchParams({ ...params, JsHttpRequest: '1-xml' });
   // Some middleware versions also read the MAC from the query; it is harmless where it is ignored.
   if (!qs.has('mac')) qs.set('mac', mac);
@@ -183,7 +184,7 @@ async function openSession(config: StalkerConfig, endpoint: string): Promise<str
   const hs = await call(endpoint, { type: 'stb', action: 'handshake', token: '' }, mac, undefined, 'The portal handshake');
   const token = typeof hs.token === 'string' ? sanitizeText(hs.token, 256) : '';
   if (!token) {
-    throw new Error('The portal accepted the connection but issued no session token. Check that this MAC address is registered with your provider.');
+    throw new NetworkProblem('not_json', 'The portal accepted the connection but issued no session token. Check that this MAC address is registered with your provider.');
   }
 
   const sn = (await sha256Hex(`sn:${mac}`)).slice(0, 13).toUpperCase();
@@ -267,6 +268,30 @@ export async function testStalkerConnection(config: StalkerConfig): Promise<{
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : 'The portal could not be reached.' };
   }
+}
+
+/** Portals drop tokens at will (another device, a restart), so a failure gets one fresh session. */
+async function withSession<T>(config: StalkerConfig, run: (endpoint: string, token: string) => Promise<T>): Promise<T> {
+  const first = await connect(config);
+  try {
+    return await run(first.endpoint, first.token);
+  } catch {
+    sessions.delete(`${first.endpoint}|${config.macAddress.toLowerCase()}`);
+    const next = await connect(config);
+    return run(next.endpoint, next.token);
+  }
+}
+
+/** Some portals refuse the all-channels call but still hand channels out page by page. */
+async function pagedChannels(endpoint: string, mac: string, token: string): Promise<unknown[]> {
+  const rows: unknown[] = [];
+  for (let p = 1; p <= MAX_VOD_PAGES; p++) {
+    const res = await call(endpoint, { type: 'itv', action: 'get_ordered_list', genre: '*', sortby: 'number', p: String(p) }, mac, token, 'The channel list');
+    const data = Array.isArray(res.data) ? res.data : [];
+    rows.push(...data);
+    if (!data.length || rows.length >= Number(res.total_items || 0)) break;
+  }
+  return rows;
 }
 
 /** Command of a movie, which is resolved with type=vod instead of type=itv. */
@@ -353,8 +378,14 @@ export async function syncStalkerSource(sourceId: string, config: StalkerConfig)
     // Genres only label groups; channels are still useful without them.
   }
 
-  const payload = await call(endpoint, { type: 'itv', action: 'get_all_channels' }, mac, token, 'The channel list', 90_000);
-  const rows: unknown[] = Array.isArray(payload.data) ? payload.data : [];
+  let rows: unknown[] = [];
+  try {
+    const payload = await call(endpoint, { type: 'itv', action: 'get_all_channels' }, mac, token, 'The channel list', 90_000);
+    rows = Array.isArray(payload.data) ? payload.data : [];
+  } catch {
+    // Fall through to the paged list, which reports its own error.
+  }
+  if (!rows.length) rows = await pagedChannels(endpoint, mac, token);
 
   const channels: Channel[] = [];
   rows.forEach((entry, idx) => {
@@ -364,7 +395,7 @@ export async function syncStalkerSource(sourceId: string, config: StalkerConfig)
 
     let streamUrl: string;
     let formatHint: Channel['formatHint'] = 'unknown';
-    if (cmdNeedsCreateLink(cmd)) {
+    if (String(row.use_http_tmp_link) === '1' || cmdNeedsCreateLink(cmd)) {
       streamUrl = stalkerPlaceholderFor(cmd);
     } else {
       const direct = sanitizeUrl(urlFromCmd(cmd) ?? '');
@@ -399,20 +430,22 @@ export async function resolveStalkerStream(config: StalkerConfig, stored: string
   const type = stored.startsWith(VOD_CMD) ? 'vod' : 'itv';
   const cmd = type === 'vod' ? stored.slice(VOD_CMD.length) : stored;
   const mac = config.macAddress.trim();
-  const { endpoint, token } = await connect(config);
-  const link = await call(
-    endpoint,
-    { type, action: 'create_link', cmd, forced_storage: 'undefined', disable_ip_check: '0' },
-    mac,
-    token,
-    'The stream request'
-  );
-  const resolved = typeof link.cmd === 'string' ? urlFromCmd(link.cmd) : undefined;
-  const checked = resolved ? sanitizeUrl(resolved) : null;
-  if (!checked?.valid) {
-    // A stale token is the usual cause; drop it so the next attempt starts a new session.
-    sessions.delete(`${endpoint}|${config.macAddress.toLowerCase()}`);
-    throw new Error('The portal did not return a stream address. The subscription may have expired or the MAC address may be in use on another device.');
-  }
-  return checked.url;
+  return withSession(config, async (endpoint, token) => {
+    const link = await call(
+      endpoint,
+      { type, action: 'create_link', cmd, forced_storage: 'undefined', disable_ip_check: '0' },
+      mac,
+      token,
+      'The stream request'
+    );
+    let resolved = typeof link.cmd === 'string' ? urlFromCmd(link.cmd) : undefined;
+    // Some portals send back an empty stream= value; the original command still has the number.
+    const id = /[?&]stream=(\d+)/.exec(cmd)?.[1] ?? /\/ch\/(\d+)/.exec(cmd)?.[1];
+    if (resolved && id) resolved = resolved.replace(/([?&]stream=)(?=&|$)/, `$1${id}`);
+    const checked = resolved ? sanitizeUrl(resolved) : null;
+    if (!checked?.valid) {
+      throw new Error('The portal did not return a stream address. The subscription may have expired or the MAC address may be in use on another device.');
+    }
+    return checked.url;
+  });
 }
