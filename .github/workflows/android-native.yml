@@ -1,6 +1,11 @@
 name: Build installables
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Attach the installers to the release for this existing tag (e.g. Beta-0.4). Leave empty to only build."
+        required: false
+        default: ""
   push:
     branches: ["**"]
     tags: ["v*"]
@@ -110,7 +115,7 @@ jobs:
           path: out/pkg/*
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != ''
     needs: [apk, desktop, tv]
     runs-on: ubuntu-latest
     permissions:
@@ -121,9 +126,17 @@ jobs:
           path: out
           merge-multiple: true
       - run: |
-          cp_dir="$(mktemp -d)"; git clone -q --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY" "$cp_dir"
+          cp_dir="$(mktemp -d)"; git clone -q --depth 1 --branch "$TAG" "https://github.com/$GITHUB_REPOSITORY" "$cp_dir"
           cp "$cp_dir"/install/install.* out/
           (cd out && sha256sum * > ../SHA256SUMS) && mv SHA256SUMS out/
-      - run: gh release create "$GITHUB_REF_NAME" out/* --generate-notes --repo "$GITHUB_REPOSITORY"
+        env:
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+      - run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" out/* --generate-notes --repo "$GITHUB_REPOSITORY"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || github.ref_name }}
