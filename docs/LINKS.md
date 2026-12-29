@@ -80,4 +80,4 @@ login. Check the bridge's own documentation for your model: support differs per 
 ## Bare provider addresses
 
 A domain with no path, such as `http://provider.example` or `provider.example:8080`, is treated as a provider server:
-**Continue to Sources**, then choose Xtream (username and password) or Stalker (MAC address). The address alone cannot say which.
+You sign in on the same screen with a username and password (Xtream) or a MAC address (Stalker). The address alone cannot say which.

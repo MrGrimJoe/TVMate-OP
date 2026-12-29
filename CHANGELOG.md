@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add link is simpler: name sits under the address, provider sign-in (username or MAC address) happens on the same screen,
+  and the explanatory paragraphs are gone.
 - Stalker: new sources no longer send a device ID or serial made up from the MAC. Enter the ones your provider gave you,
   if any. Sources synced before keep sending what they sent.
 - Stalker: portals that ask for a username and password are signed in to, and a refused device shows the portal's reason.

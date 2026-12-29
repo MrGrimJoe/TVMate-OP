@@ -1,6 +1,5 @@
 import { nativePeek } from '../../platform/host';
 import { sniffFormat } from '../../platform/sniff';
-import { AlertTriangle, Check, ClipboardPaste, QrCode, X } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
@@ -10,12 +9,12 @@ import { entriesToM3u, parsePlaylist } from '../../links/playlists';
 import type { LinkDetection } from '../../links/types';
 import { getFormatLabel } from '../../media/urlClassifier';
 import { explainFetchError, probeUrl, secureVariant, type ProbeResult } from '../../net/diagnose';
-import { firstUrlIn, setCameraDraft, setLinkDraft, takeLinkDraft } from '../../nav/drafts';
+import { firstUrlIn, setCameraDraft, takeLinkDraft } from '../../nav/drafts';
 import { useProvider } from '../../provider/ProviderContext';
 import type { CameraConnectionType, MediaFormat } from '../../types/media';
 import { DrmFields, drmFormToConfig, EMPTY_DRM_FORM, type DrmFormState } from '../sources/DrmFields';
 import { QrScanner } from '../ui/QrScanner';
-import { Button, Facts, Field, Notice, PageHeader, Panel, StateDot, inputClass } from '../ui/primitives';
+import { Button, Field, Notice, PageHeader, Panel, inputClass } from '../ui/primitives';
 
 const FORMAT_CHOICES: Array<{ value: MediaFormat; label: string }> = [
   { value: 'hls', label: 'HLS stream (.m3u8)' },
@@ -52,7 +51,7 @@ const ACTION_LABEL: Record<LinkDetection['action'], string> = {
   embed: 'Play',
   import_playlist: 'Import playlist',
   import_guide: 'Import guide',
-  add_provider: 'Continue to Sources',
+  add_provider: 'Sign in and load',
   open_invitation: 'Review invitation',
   open_token: 'Play',
   needs_gateway: 'Play through gateway',
@@ -84,6 +83,20 @@ export const AddLinkView: React.FC = () => {
     setPasted(found ? text : '');
     setInput(found ? found.url : firstUrlIn(text));
   };
+  const [method, setMethod] = useState<'xtream' | 'mac'>('xtream');
+  const [login, setLogin] = useState({ user: '', pass: '', mac: '', deviceId: '', serial: '' });
+  const [sourceId, setSourceId] = useState(() => `src_link_${Date.now()}`);
+  useEffect(() => {
+    setSourceId(`src_link_${Date.now()}`);
+    setMethod(account?.type === 'stalker' || (!account && detection.title === 'Stalker portal') ? 'mac' : 'xtream');
+    setLogin({
+      user: account?.type === 'xtream' ? account.username : '',
+      pass: account?.type === 'xtream' ? account.password : '',
+      mac: account?.type === 'stalker' ? account.mac : '',
+      deviceId: '',
+      serial: '',
+    });
+  }, [input, pasted]);
   const format: MediaFormat = override === 'auto' ? detection.format : override;
   const action = override === 'auto' ? detection.action : actionForFormat(override);
   // An address that says nothing about itself is identified by what the server actually sends.
@@ -135,9 +148,13 @@ export const AddLinkView: React.FC = () => {
     setProbing(false);
   };
 
+  const isLogin = Boolean(account) || (action === 'add_provider' && detection.valid);
+
   const canSubmit = (() => {
     if (!input.trim() || busy) return false;
-    if (account) return true;
+    if (isLogin) {
+      return method === 'mac' ? /^([0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(login.mac.trim()) : Boolean(login.user.trim() && login.pass);
+    }
     if (detection.family === 'invitation' || detection.family === 'token') return true;
     if (!detection.valid) return false;
     if (action === 'choose') return false;
@@ -151,16 +168,20 @@ export const AddLinkView: React.FC = () => {
     setMessage(null);
     setBusy(true);
     try {
-      if (account) {
+      if (isLogin) {
+        const url = account?.url ?? detection.url;
+        const mac = method === 'mac';
         const res = await saveSource(
           {
-            id: `src_link_${Date.now()}`, name: title.trim() || new URL(account.url).hostname, type: account.type,
-            enabled: true, isDefault: false, profileIds: ['profile_default'], url: account.url,
-            username: account.type === 'xtream' ? account.username : undefined,
-            macAddress: account.type === 'stalker' ? account.mac : undefined,
+            id: sourceId, name: title.trim() || new URL(url).hostname, type: mac ? 'stalker' : 'xtream',
+            enabled: true, isDefault: false, profileIds: ['profile_default'], url,
+            username: login.user.trim() || undefined,
+            macAddress: mac ? login.mac.trim().replace(/-/g, ':').toUpperCase() : undefined,
+            stalkerDeviceId: mac ? login.deviceId.trim() || undefined : undefined,
+            stalkerSerial: mac ? login.serial.trim() || undefined : undefined,
             status: { state: 'idle' },
           },
-          { plainSecret: account.type === 'xtream' ? account.password : undefined }
+          { plainSecret: login.pass || undefined }
         );
         if (res.ok) setSection('live');
         else setMessage({ level: 'error', text: res.message });
@@ -192,11 +213,6 @@ export const AddLinkView: React.FC = () => {
             id: `embed_${Date.now()}`, kind: 'direct', sourceId: 'direct_link', title: name || detection.title,
             subtitle: detection.engine, streamUrl: detection.embed.embedUrl, formatHint: 'embed', isLive: Boolean(detection.embed.isLive),
           });
-          return;
-        }
-        case 'add_provider': {
-          setLinkDraft(detection.url);
-          setSection('sources');
           return;
         }
         case 'add_camera': {
@@ -273,18 +289,26 @@ export const AddLinkView: React.FC = () => {
 
   const showDrm = (format === 'hls' || format === 'dash') && action === 'play';
   const empty = !input.trim();
+  const loginField = (key: keyof typeof login, label: string, type = 'text', placeholder?: string) => (
+    <Field label={label} htmlFor={`link-${key}`}>
+      <input
+        id={`link-${key}`} type={type} value={login[key]} placeholder={placeholder} spellCheck={false} autoCapitalize="off" autoComplete="off"
+        onChange={(e) => setLogin((v) => ({ ...v, [key]: e.target.value }))}
+        onKeyDown={(e) => e.key === 'Enter' && canSubmit && void submit()}
+        className={inputClass}
+      />
+    </Field>
+  );
+  const problems = detection.requirements.filter((r) => r.level !== 'info');
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-4 pb-10 lg:p-6">
-      <PageHeader
-        title="Add a link"
-        description="Paste an address from a camera app, a stream, a playlist or a video site. TVmate works out what it is and what it can do with it before anything is saved or played."
-      />
+    <div className="mx-auto max-w-xl space-y-4 p-4 pb-10 lg:p-6">
+      <PageHeader title="Add a link" />
 
       <div>
-        <div className="min-w-0 space-y-5">
+        <div className="min-w-0 space-y-4">
           <Panel>
-            <Field label="Address" htmlFor="link-input" hint="Camera apps often show an address with no http:// in front. That works here too.">
+            <Field label="Address" htmlFor="link-input">
               <div className="flex gap-2">
                 <input
                   id="link-input"
@@ -308,74 +332,94 @@ export const AddLinkView: React.FC = () => {
                   className={`${inputClass} font-[var(--font-mono)] text-[13px]`}
                   aria-describedby={detection.error ? 'link-error' : undefined}
                 />
-                <Button onClick={paste} aria-label="Paste from clipboard" icon={<ClipboardPaste className="h-4 w-4" />} className="shrink-0 px-3">
-                  <span className="hidden sm:inline">Paste</span>
+                <Button onClick={paste} aria-label="Paste from clipboard" className="shrink-0 px-3">
+                  Paste
                 </Button>
-                <Button onClick={() => setScanning(true)} aria-label="Scan a QR code" icon={<QrCode className="h-4 w-4" />} className="shrink-0 px-3">
-                  <span className="hidden sm:inline">Scan</span>
+                <Button onClick={() => setScanning(true)} aria-label="Scan a QR code" className="shrink-0 px-3">
+                  Scan QR
                 </Button>
               </div>
               {detection.error && !empty && (
                 <p id="link-error" role="alert" className="mt-2 text-sm text-red-300">{detection.error}</p>
               )}
             </Field>
+
+            {(isLogin || (detection.valid && action !== 'open_invitation' && action !== 'open_token' && detection.camera?.transport !== 'cloud')) && (
+              <div className="mt-4 space-y-4">
+                <Field label="Name (optional)" htmlFor="link-name">
+                  <input id="link-name" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+                </Field>
+
+                {isLogin && (
+                  <>
+                    <div role="group" aria-label="Sign in with" className="grid grid-cols-2 gap-1 rounded-md bg-canvas p-1">
+                      {([['xtream', 'Username'], ['mac', 'MAC address']] as const).map(([value, label]) => (
+                        <button
+                          key={value} type="button" aria-pressed={method === value} onClick={() => setMethod(value)}
+                          className={`h-8 rounded text-sm ${method === value ? 'bg-white/10 text-label' : 'text-label-2'}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {method === 'xtream' ? (
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {loginField('user', 'Username')}
+                        {loginField('pass', 'Password', 'password')}
+                      </div>
+                    ) : (
+                      <>
+                        {loginField('mac', 'MAC address', 'text', '00:1A:79:00:00:00')}
+                        <details>
+                          <summary className="cursor-pointer text-sm text-label-2">Portal needs more</summary>
+                          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                            {loginField('user', 'Username')}
+                            {loginField('pass', 'Password', 'password')}
+                            {loginField('deviceId', 'Device ID')}
+                            {loginField('serial', 'Serial number')}
+                          </div>
+                        </details>
+                      </>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </Panel>
 
           {detection.valid && (
             <>
-              <Panel title="What this is">
-                <Facts
-                  rows={[
-                    { label: 'Type', value: <span>{override === 'auto' ? detection.title : getFormatLabel(format)}{override === 'auto' && detection.confidence !== 'high' && <span className="ml-2 text-xs text-label-2">(best guess)</span>}</span> },
-                    { label: 'What happens', value: override === 'auto' ? detection.summary : 'Opens using the format you chose.' },
-                    ...(detection.engine && override === 'auto' ? [{ label: 'Plays with', value: detection.engine }] : []),
-                    {
-                      label: 'Recording',
-                      value: (
-                        <span className="inline-flex items-start gap-2">
-                          <span className="mt-1.5"><StateDot tone={detection.recordable === 'yes' ? 'good' : detection.recordable === 'maybe' ? 'warn' : 'idle'} /></span>
-                          <span>{detection.recordable === 'yes' ? 'Can be recorded' : detection.recordable === 'maybe' ? 'Might be recordable' : 'Cannot be recorded'}. <span className="text-label-2">{detection.recordableReason}</span></span>
-                        </span>
-                      ),
-                    },
-                    ...(detection.rewrite ? [{ label: 'Address changed', value: <span className="text-label-2">{detection.rewrite.reason}</span> }] : []),
-                  ]}
-                />
-              </Panel>
-
-              {detection.requirements.length > 0 && (
-                <div className="space-y-2" aria-label="Things to know">
-                  {detection.requirements.map((r, i) => (
-                    <Notice key={i} level={r.level === 'blocker' ? 'error' : r.level === 'warning' ? 'warning' : 'info'}>{r.text}</Notice>
+              {!isLogin && (
+                <div className="space-y-1 px-1 text-sm">
+                  <p className="text-label">
+                    {override === 'auto' ? detection.title : getFormatLabel(format)}
+                    {detection.recordable === 'yes' && <span className="ml-3 text-label-2">Can be recorded</span>}
+                  </p>
+                  {problems.map((r, i) => (
+                    <p key={i} className={r.level === 'blocker' ? 'text-red-300' : 'text-amber-300'}>{r.text}</p>
                   ))}
                   {mixedBlocked && httpsTwin && (
-                    <Button variant="secondary" onClick={() => setInput(httpsTwin)} icon={<Check className="h-4 w-4" />}>
-                      Use the https address instead
-                    </Button>
+                    <Button onClick={() => setInput(httpsTwin)}>Use the https address</Button>
                   )}
                 </div>
               )}
 
               {detection.camera && detection.camera.steps.length > 0 && (
-                <Panel title={`Getting this address from ${detection.camera.brand}`}>
-                  <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-label-2 marker:text-label-3">
+                <details className="px-1">
+                  <summary className="cursor-pointer text-sm text-label-2">Where to find this in {detection.camera.brand}</summary>
+                  <ol className="mt-2 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-label-2 marker:text-label-3">
                     {detection.camera.steps.map((s, i) => <li key={i}>{s}</li>)}
                   </ol>
-                </Panel>
+                </details>
               )}
 
-              {action !== 'open_invitation' && action !== 'open_token' && detection.camera?.transport !== 'cloud' && (
-                <Panel title="Options">
+              {action !== 'open_invitation' && action !== 'open_token' && detection.camera?.transport !== 'cloud' && !isLogin && (
+                <Panel>
                   <div className="space-y-4">
-                    <Field label="Name" htmlFor="link-name" hint="Optional. Shown in the player and in your lists.">
-                      <input id="link-name" value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} placeholder={detection.camera?.brand ?? detection.title} />
-                    </Field>
-
                     {gatewayBlockers && (
                       <Field
                         label="Gateway address"
                         htmlFor="link-gateway"
-                        hint="The HLS (.m3u8) or WebRTC address your gateway gives this camera, for example http://host:1984/api/stream.m3u8?src=door"
                       >
                         <input id="link-gateway" value={gateway} onChange={(e) => setGateway(e.target.value)} className={`${inputClass} font-[var(--font-mono)] text-[13px]`} placeholder="https://gateway.example/api/stream.m3u8?src=door" />
                       </Field>
@@ -389,7 +433,7 @@ export const AddLinkView: React.FC = () => {
                     )}
 
                     <details className="rounded-md border border-white/[0.07]" open={detection.format === 'unknown' || override !== 'auto'}>
-                      <summary className="cursor-pointer px-3 py-2.5 text-sm text-label-2 hover:text-label">Not right? Choose the format yourself</summary>
+                      <summary className="cursor-pointer px-3 py-2.5 text-sm text-label-2 hover:text-label">Change format</summary>
                       <div className="border-t border-white/[0.07] p-3">
                         <label htmlFor="link-format" className="sr-only">Format</label>
                         <select id="link-format" value={override} onChange={(e) => setOverride(e.target.value as MediaFormat | 'auto')} className={inputClass}>
@@ -409,9 +453,9 @@ export const AddLinkView: React.FC = () => {
           {!empty && (
             <div className="flex flex-wrap items-center gap-3">
               <Button variant="primary" disabled={!canSubmit} onClick={() => void submit()}>
-                {busy ? 'Working…' : account ? 'Sign in and load' : ACTION_LABEL[action]}
+                {busy ? 'Working…' : isLogin ? 'Sign in and load' : ACTION_LABEL[action]}
               </Button>
-              {detection.valid && /^https?:/i.test(detection.url) && (
+              {!isLogin && detection.valid && /^https?:/i.test(detection.url) && (
                 <Button onClick={() => void check()} disabled={probing}>{probing ? 'Checking…' : 'Check connection'}</Button>
               )}
               {action === 'add_camera' && (
@@ -423,7 +467,7 @@ export const AddLinkView: React.FC = () => {
                   Just watch it once
                 </Button>
               )}
-              {!canSubmit && detection.valid && (
+              {!canSubmit && !isLogin && detection.valid && (
                 <p className="text-sm text-label-2">
                   {detection.camera?.transport === 'cloud'
                     ? 'This kind of link cannot be opened directly. See the advice above.'
@@ -444,10 +488,7 @@ export const AddLinkView: React.FC = () => {
               <ul className="space-y-2.5">
                 {probe.steps.map((s) => (
                   <li key={s.id} className="flex gap-3 text-sm">
-                    <span className="mt-0.5 shrink-0" aria-hidden="true">
-                      {s.state === 'pass' ? <Check className="h-4 w-4 text-emerald-300" /> : s.state === 'fail' ? <X className="h-4 w-4 text-red-300" /> : <AlertTriangle className="h-4 w-4 text-label-3" />}
-                    </span>
-                    <span className="min-w-0"><span className="font-medium text-label">{s.label}</span><span className="sr-only">{s.state === 'pass' ? ' passed. ' : ' failed. '}</span> <span className="text-label-2">{s.detail}</span></span>
+                    <span className="min-w-0"><span className={`font-medium ${s.state === 'fail' ? 'text-red-300' : 'text-label'}`}>{s.label}</span><span className="sr-only">{s.state === 'pass' ? ' passed. ' : ' failed. '}</span> <span className="text-label-2">{s.detail}</span></span>
                   </li>
                 ))}
               </ul>

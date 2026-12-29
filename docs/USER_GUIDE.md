@@ -16,8 +16,7 @@ open, what it needs, and whether it can be recorded.
 - **A camera app or IP camera**: press **Save as camera** to keep it in your Cameras grid, or **Just watch it once**.
 - **A playlist (M3U, PLS, XSPF, ASX) or a guide (XMLTV)**: press **Import**; it becomes a source.
 - **A YouTube, Twitch or Vimeo link**: plays in that site's own player (it cannot be recorded).
-- **A provider address (Xtream or Stalker)**: **Continue to Sources** opens the form with what could be read from the
-  address filled in. Enter your username and password there.
+- **A provider address (Xtream or Stalker)**: sign in right there with a username and password, or a MAC address. What was in the pasted text is filled in.
 - **Not sure it will work?** Press **Check connection**. It tells you whether the server is down, whether it blocks
   browsers (CORS), whether the address is blocked as `http://` on a secure page, and if the `https://` twin answers.
 
