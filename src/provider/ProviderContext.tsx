@@ -173,7 +173,7 @@ export const ProviderProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const openInvitation = useCallback(
     (input: string) => {
       const token = extractInvitationToken(input);
-      if (!token) return { ok: false, message: 'That does not look like a TVmate OP invitation link.' };
+      if (!token) return { ok: false, message: 'That does not look like a TVMate invitation link.' };
       openToken(token);
       return { ok: true };
     },

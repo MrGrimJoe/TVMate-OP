@@ -1,8 +1,8 @@
 {
   "name": "tvmate-op-desktop",
-  "productName": "TVmate OP",
+  "productName": "TVMate",
   "version": "0.2.0",
-  "description": "TVmate OP for desktop",
+  "description": "TVMate for desktop",
   "author": "MrMIB <166515188+MrGrimJoe@users.noreply.github.com>",
   "homepage": "https://github.com/MrGrimJoe/TVMate-OP",
   "main": "main.cjs",

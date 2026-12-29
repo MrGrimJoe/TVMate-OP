@@ -807,8 +807,8 @@ export class PlaybackEngine {
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: target.title,
-        artist: target.subtitle || (target.isLive ? 'Live TV' : 'TVmate OP'),
-        album: 'TVmate OP',
+        artist: target.subtitle || (target.isLive ? 'Live TV' : 'TVMate'),
+        album: 'TVMate',
         artwork: target.poster ? [{ src: target.poster }] : [],
       });
       navigator.mediaSession.setActionHandler('play', () => this.videoEl?.play().catch(() => {}));

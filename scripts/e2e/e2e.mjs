@@ -47,7 +47,7 @@ try {
     req.onsuccess = () => {
       const db = req.result;
       const tx = db.transaction('settings', 'readwrite');
-      tx.objectStore('settings').put({ id: 'recording_settings', value: { segmentSeconds: 6, batchSize: 2, maxWaitSeconds: 60, keepLocalCopies: false, localLimitMb: 1024, videoBitsPerSecond: 800000, driveClientId: 'mock-client.apps.googleusercontent.com', driveFolderName: 'TVmate Recordings' } });
+      tx.objectStore('settings').put({ id: 'recording_settings', value: { segmentSeconds: 6, batchSize: 2, maxWaitSeconds: 60, keepLocalCopies: false, localLimitMb: 1024, videoBitsPerSecond: 800000, driveClientId: 'mock-client.apps.googleusercontent.com', driveFolderName: 'TVMate Recordings' } });
       tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error);
     };
     req.onerror = () => reject(req.error);
@@ -101,7 +101,7 @@ try {
 
   const good = g.uploads.filter((u) => u.head === '1a45dfa3');
   check('segments reached Drive as valid WebM files', good.length >= 2, `${good.length} of ${g.uploads.length} uploads: ${good.map((u) => u.bytes).join(', ')} bytes`);
-  check('folders created: app folder, recording, day', g.folders.map((f) => f.name).slice(0, 2).join('>') === 'TVmate Recordings>Front door', g.folders.map((f) => f.name).join(' > '));
+  check('folders created: app folder, recording, day', g.folders.map((f) => f.name).slice(0, 2).join('>') === 'TVMate Recordings>Front door', g.folders.map((f) => f.name).join(' > '));
   check('files are named by time and number', g.uploads.length > 0 && g.uploads.every((u) => /^\d{6}_\d{4}\.webm$/.test(u.name)), g.uploads.map((u) => u.name).join(', '));
   check('only the one Drive token was used', [...g.tokenSeen].every((t) => t === 'Bearer ya29.mock'));
 

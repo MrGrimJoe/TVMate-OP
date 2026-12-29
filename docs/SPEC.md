@@ -1,8 +1,8 @@
-# TVmate OP — Master Development Specification
+# TVMate — Master Development Specification
 
 You are acting as a senior product designer, principal frontend engineer, media playback engineer, and software architect.
 
-Your assignment is to design and build **TVmate OP**, a premium, professional, installable Progressive Web Application (PWA) for IPTV, streaming links, multimedia playback, and multiple camera sources.
+Your assignment is to design and build **TVMate**, a premium, professional, installable Progressive Web Application (PWA) for IPTV, streaming links, multimedia playback, and multiple camera sources.
 
 This is not a generic streaming website.
 
@@ -12,7 +12,7 @@ This is not a basic IPTV playlist viewer.
 
 This is intended to feel like a professionally engineered media application, combining the interface design and content organization of **MYTVOnline+** with the playback flexibility, source compatibility, and control philosophy of **VLC Media Player**.
 
-The application must have its own identity: TVmate OP.
+The application must have its own identity: TVMate.
 
 ---
 
@@ -101,7 +101,7 @@ However, the application must ultimately implement all the functionality describ
 
 # 2. APPLICATION IDENTITY
 
-Application name: TVmate OP
+Application name: TVMate
 
 Application type: Progressive Web Application.
 
@@ -305,7 +305,7 @@ Make navigating between seasons and episodes straightforward.
 
 # 8. MULTI-SOURCE MANAGER
 
-This is a fundamental part of TVmate OP.
+This is a fundamental part of TVMate.
 
 Do not build an IPTV application that only accepts one login.
 
@@ -375,7 +375,7 @@ Do not mix data between providers.
 
 > **Status (0.2):** implemented as the Add link screen and `src/links/`. See [`LINKS.md`](LINKS.md) for what is recognised, what needs a gateway, and the limits. Camera management (section 11) gains a Camera setup screen, snapshot and MPEG-TS cameras, recording and Google Drive backup ([`RECORDING.md`](RECORDING.md)).
 
-TVmate OP must be more flexible than a conventional IPTV player.
+TVMate must be more flexible than a conventional IPTV player.
 
 Create a universal Add Link / Open Media interface.
 
@@ -513,7 +513,7 @@ Cameras deserve their own proper section.
 
 This must not be an afterthought.
 
-TVmate OP should support multiple independently configured camera sources.
+TVMate should support multiple independently configured camera sources.
 
 Allow users to create multiple named camera connections.
 
@@ -687,7 +687,7 @@ Requirements:
 - Sensible loading behavior.
 - Error recovery.
 
-The user must be able to install TVmate OP on compatible desktop and mobile devices.
+The user must be able to install TVMate on compatible desktop and mobile devices.
 
 The application interface should remain usable offline.
 
@@ -787,7 +787,7 @@ Avoid placeholder functions presented as finished implementations.
 
 # 18. PERFORMANCE
 
-TVmate OP should feel fast.
+TVMate should feel fast.
 
 Requirements:
 
@@ -954,7 +954,7 @@ It must satisfy these standards:
 
 # 22. FINAL INSTRUCTIONS
 
-I want TVmate OP to feel like a real, commercially polished media player.
+I want TVMate to feel like a real, commercially polished media player.
 
 The UI reference is MYTVOnline+.
 

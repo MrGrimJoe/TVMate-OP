@@ -62,7 +62,7 @@ function recordability(
   hasDrm = false
 ): { recordable: Recordability; reason: string } {
   if (hasDrm) return { recordable: 'no', reason: 'Protected (DRM) video cannot be recorded.' };
-  if (family === 'embed') return { recordable: 'no', reason: 'Embedded players belong to the other site, so TVmate cannot capture them.' };
+  if (family === 'embed') return { recordable: 'no', reason: 'Embedded players belong to the other site, so TVMate cannot capture them.' };
   if (['playlist', 'guide', 'provider', 'invitation', 'token', 'unknown'].includes(family)) return { recordable: 'no', reason: 'Nothing to record.' };
   if (GATEWAY_FORMATS.has(format) && hasNativeFetch()) return { recordable: 'no', reason: 'Plays in the built-in player, which cannot record.' };
   if (GATEWAY_FORMATS.has(format)) return { recordable: 'maybe', reason: 'Recordable once a gateway turns it into HLS or WebRTC.' };
@@ -179,7 +179,7 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
     if (mixed) {
       requirements.push({
         level: 'blocker',
-        text: 'This address is http:// and TVmate is served over https://, so the browser will block it. Use the https version if one exists, or an https gateway.',
+        text: 'This address is http:// and TVMate is served over https://, so the browser will block it. Use the https version if one exists, or an https gateway.',
       });
     }
   };
@@ -204,7 +204,7 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
         isLive: Boolean(embed.isLive),
         requirements: [...requirements, { level: 'info', text: 'Embeds cannot be recorded, queued or shown in the camera grid.' }],
         recordable: 'no',
-        recordableReason: 'Embedded players belong to the other site, so TVmate cannot capture them.',
+        recordableReason: 'Embedded players belong to the other site, so TVMate cannot capture them.',
       };
     }
   }
@@ -353,7 +353,7 @@ export function detectLink(rawInput: string, ctx: DetectContext = {}): LinkDetec
     title: format === 'unknown' ? 'Unrecognised link' : getFormatLabel(format).replace(nativeOnly ? ' (Gateway)' : '', ''),
     summary:
       format === 'unknown'
-        ? 'TVmate could not tell what this is. Choose the format below, or try playing it and see.'
+        ? 'TVMate could not tell what this is. Choose the format below, or try playing it and see.'
         : needsGateway
           ? 'Needs a gateway before it can play here.'
           : family === 'camera'

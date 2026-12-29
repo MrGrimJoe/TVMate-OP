@@ -1,4 +1,4 @@
-# Links TVmate understands
+# Links TVMate understands
 
 Paste anything into **Add link**. The detector (`src/links/detect.ts`) says what it is, how it will open, what it
 needs, and whether it can be recorded, before anything is saved or played. Nothing is sent anywhere to find out:
@@ -6,7 +6,7 @@ detection is a set of rules that run in the browser.
 
 ## Order of checks
 
-1. TVmate provider invitation (`/i/<token>`) or a registered token adapter.
+1. TVMate provider invitation (`/i/<token>`) or a registered token adapter.
 2. Typed addresses with no scheme (`192.168.1.20:8080/video`) get `http://`.
 3. Share pages that are not the file (GitHub, Gist, Pastebin, Dropbox, Google Drive) are rewritten to the file.
 4. Video sites with an official embed (YouTube, Twitch, Vimeo).
@@ -60,20 +60,20 @@ Recognised by address shape. Each has setup steps shown on the screen.
 ### Cloud-only apps
 
 Ring, Google Nest, Arlo, Blink, Wyze, Eufy, EZVIZ and Hik-Connect, Imou, Tapo cloud and SimpliSafe links are pages in
-the vendor's cloud, not streams. TVmate says so and suggests a route (a local RTSP address if the camera has one, or
+the vendor's cloud, not streams. TVMate says so and suggests a route (a local RTSP address if the camera has one, or
 a bridge such as go2rtc or a Home Assistant integration). It does not pretend to open them, and it never scrapes a
 login. Check the bridge's own documentation for your model: support differs per camera.
 
 ## Limits worth knowing
 
-- **Mixed content.** TVmate is served over HTTPS, and browsers block `http://` requests from an HTTPS page. A camera
+- **Mixed content.** TVMate is served over HTTPS, and browsers block `http://` requests from an HTTPS page. A camera
   or provider on `http://` therefore fails unless it is on `localhost`/`127.x` (exempt) or you put an HTTPS gateway in
   front of it. Add link flags this up front, offers the HTTPS twin of the address when there is one, and *Check
   connection* tells "server down" from "blocked by CORS" from "blocked as mixed content".
 - **CORS.** Reading a playlist, a catalog or a camera picture for recording needs the server to allow it. Playing a
   plain video link or showing an MJPEG feed does not.
 - **Google Drive share links** often refuse to stream to a web page (no CORS headers, a confirmation page for big
-  files). TVmate converts the link and warns; if it fails, host the file somewhere that serves video.
+  files). TVMate converts the link and warns; if it fails, host the file somewhere that serves video.
 - **Embeds** play in the other site's player. They cannot be recorded, queued, or shown in the camera grid.
 - **Not every URL is a video.** Unknown addresses are never guessed to be M3U playlists: you are asked to pick a format.
 

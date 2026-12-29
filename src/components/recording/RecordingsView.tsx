@@ -170,7 +170,7 @@ const SessionRow: React.FC<{
       </div>
 
       {confirming && session.toDrive && (
-        <p className="border-t border-white/[0.06] px-4 py-2.5 text-[13px] text-label-2">This removes the recording from TVmate. Files already in Google Drive are not deleted.</p>
+        <p className="border-t border-white/[0.06] px-4 py-2.5 text-[13px] text-label-2">This removes the recording from TVMate. Files already in Google Drive are not deleted.</p>
       )}
 
       {expanded && (
@@ -352,9 +352,9 @@ const BackupTab: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <Panel title="Google Drive" description="Recordings go to a folder in your own Drive. TVmate can only see files it creates itself, never the rest of your Drive.">
+      <Panel title="Google Drive" description="Recordings go to a folder in your own Drive. TVMate can only see files it creates itself, never the rest of your Drive.">
         <div className="space-y-4">
-          <Field label="OAuth client ID" htmlFor="client-id" hint="From your own Google Cloud project. Nothing is shared with anyone else, and TVmate has no server that sees your Drive.">
+          <Field label="OAuth client ID" htmlFor="client-id" hint="From your own Google Cloud project. Nothing is shared with anyone else, and TVMate has no server that sees your Drive.">
             <input id="client-id" value={s.driveClientId} onChange={(e) => void rec.updateSettings({ driveClientId: e.target.value.trim() })} spellCheck={false} placeholder="1234567890-abc.apps.googleusercontent.com" className={`${inputClass} font-[var(--font-mono)] text-[13px]`} />
           </Field>
 
@@ -428,7 +428,7 @@ const BackupTab: React.FC = () => {
       </Panel>
 
       <Notice level="info" title="What to expect">
-        Recording runs only while TVmate is open and the screen is on; phones pause web pages that are in the background. Drive access lasts about an hour before you reconnect. For round-the-clock recording, run a small recorder on a computer or Raspberry Pi instead (see the recording guide).
+        Recording runs only while TVMate is open and the screen is on; phones pause web pages that are in the background. Drive access lasts about an hour before you reconnect. For round-the-clock recording, run a small recorder on a computer or Raspberry Pi instead (see the recording guide).
       </Notice>
     </div>
   );

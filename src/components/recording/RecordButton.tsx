@@ -110,7 +110,7 @@ export const RecordButton: React.FC<Props> = ({ title, sourceKind, sourceId, sou
           onClick={(e) => e.stopPropagation()}
         >
           <p className="text-sm font-medium text-label">Record this feed</p>
-          <p className="mt-0.5 text-xs leading-relaxed text-label-2">Recorded in {rec.settings.segmentSeconds}-second pieces while TVmate stays open.</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-label-2">Recorded in {rec.settings.segmentSeconds}-second pieces while TVMate stays open.</p>
           <div className="mt-3 space-y-2">
             <button
               type="button"

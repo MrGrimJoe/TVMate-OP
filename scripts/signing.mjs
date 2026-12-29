@@ -17,7 +17,7 @@ function install(name) {
     const password = randomBytes(24).toString('base64url');
     writeFileSync(note, password, { mode: 0o600 });
     execFileSync('keytool', ['-genkeypair', '-keystore', file, '-storetype', 'PKCS12', '-alias', 'tvmate',
-      '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=TVmate OP',
+      '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=TVMate',
       '-storepass:env', 'KS_PASS'], { env: { ...process.env, KS_PASS: password }, stdio: 'inherit' });
   }
   const password = readFileSync(note, 'utf8').trim();

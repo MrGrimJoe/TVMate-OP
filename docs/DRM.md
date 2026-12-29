@@ -1,6 +1,6 @@
 # Protected content (DRM)
 
-TVmate OP plays encrypted streams through the browser's Encrypted Media Extensions (EME). The browser's own
+TVMate plays encrypted streams through the browser's Encrypted Media Extensions (EME). The browser's own
 content decryption module (CDM) does the decrypting. The app only passes along the license details that
 **you or your provider supply**. It ships no keys and no license servers, and it does not extract, record or
 bypass protection.

@@ -105,7 +105,7 @@ export function classifyMediaUrl(rawInput: string): UrlClassification {
 
   if (hasUrlCreds || hasQueryCreds) {
     notes.push(
-      'Credentials detected in URL. TVmate OP redacts sensitive parameters from history and logs.'
+      'Credentials detected in URL. TVMate redacts sensitive parameters from history and logs.'
     );
   }
 

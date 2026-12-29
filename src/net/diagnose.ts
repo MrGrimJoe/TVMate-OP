@@ -74,7 +74,7 @@ export function mixedContentMessage(label: string, url: string): string {
     : ' Ask your provider for an https address.';
   return (
     `${label} uses http://, and browsers block that from a secure page.${tail} ` +
-    'The alternatives are an https gateway in front of the provider, or running TVmate OP from an http address you host yourself.'
+    'The alternatives are an https gateway in front of the provider, or running TVMate from an http address you host yourself.'
   );
 }
 

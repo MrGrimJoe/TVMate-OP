@@ -1,4 +1,4 @@
-# TVmate OP user guide
+# TVMate user guide
 
 ## First start and which pages you see
 
@@ -9,7 +9,7 @@ a camera before then, open Settings.
 
 ## Open or add anything from one place
 
-Press **Add link** (top right) and paste an address. Before anything happens TVmate shows what it is, how it will
+Open **Connections** (under **More** on a phone), press **Add link** and paste an address. Before anything happens TVMate shows what it is, how it will
 open, what it needs, and whether it can be recorded.
 
 - **A stream or a file**: press **Play**.
@@ -21,9 +21,9 @@ open, what it needs, and whether it can be recorded.
   browsers (CORS), whether the address is blocked as `http://` on a secure page, and if the `https://` twin answers.
 
 Shortcuts: **Paste** reads the clipboard, **Scan** reads a QR code with the camera, and on Android you can share a
-link to TVmate from any app's share menu (install TVmate first).
+link to TVMate from any app's share menu (install TVMate first).
 
-If TVmate cannot tell what a link is, open *Not right? Choose the format yourself*. If a link is on `http://`, an
+If TVMate cannot tell what a link is, open *Not right? Choose the format yourself*. If a link is on `http://`, an
 `https://` address, or a gateway, is needed (the screen says which).
 
 ## Add a camera
@@ -48,21 +48,21 @@ While a feed is playing, press **Record** (in the player's top bar, or in a came
 - **Back up to Google Drive**: each piece is uploaded in batches (needs Drive connected, see below).
 - **Save on this device**: pieces stay here until you download or delete them.
 
-The button turns into a red timer; press it to stop. Recording works while TVmate stays open and the screen is on.
+The button turns into a red timer; press it to stop. Recording works while TVMate stays open and the screen is on.
 It cannot record protected (DRM) video or embedded YouTube/Twitch/Vimeo players. Safari and iPhone cannot record a
 playing video; Chrome, Edge and Firefox can.
 
 ### Connect Google Drive once
 
 **Recordings → Backup**: paste your own OAuth client ID and press **Connect Google Drive** (the page lists the exact
-steps and the two addresses to copy; more detail in [RECORDING.md](RECORDING.md)). TVmate only sees files it creates.
+steps and the two addresses to copy; more detail in [RECORDING.md](RECORDING.md)). TVMate only sees files it creates.
 Access lasts about an hour; when it ends, **Reconnect Drive** is one click and nothing recorded is lost.
 
 ### The Recordings screen
 
 | Tab | What it shows |
 | --- | --- |
-| Recordings | Every recording with length, size and Drive progress. Open one to see its pieces; **Save** downloads a piece; the bin removes it from TVmate (files already in Drive stay). |
+| Recordings | Every recording with length, size and Drive progress. Open one to see its pieces; **Save** downloads a piece; the bin removes it from TVMate (files already in Drive stay). |
 | Uploads | What the queue is doing and why ("Waiting for the next batch: 3 of 5, goes in 2:14"), what is waiting or failed, space used on this device, **Upload now**, **Retry**, **Reconnect Drive**. |
 | Activity | The log, with filters and **Export CSV / JSON**. |
 | Backup | Drive connection, piece length, quality, batch size and wait, Drive folder name, device space limit, keep local copies. |
@@ -86,7 +86,7 @@ provider that expects its own server time will be off by the difference.
 
 | You see | It means | Do this |
 | --- | --- | --- |
-| "…uses http://, and browsers block that from a secure page" | The address is plain HTTP and TVmate is on HTTPS | Use the provider's `https://` address, or an HTTPS gateway. A camera on `localhost` is exempt. |
+| "…uses http://, and browsers block that from a secure page" | The address is plain HTTP and TVMate is on HTTPS | Use the provider's `https://` address, or an HTTPS gateway. A camera on `localhost` is exempt. |
 | "…does not allow requests from a browser (CORS)" | The server is up but forbids web pages | Put a gateway in front that adds CORS headers (go2rtc, nginx). |
 | "This camera does not allow its picture to be recorded" | MJPEG or snapshot camera without CORS | Same: a gateway such as go2rtc adds the headers. Viewing still works. |
 | "Browsers cannot play RTSP" | RTSP, RTMP, SRT, UDP | Use a gateway that republishes HLS or WebRTC. |
@@ -96,8 +96,8 @@ provider that expects its own server time will be off by the difference.
 
 ## Keeping content up to date
 
-Sources with a web address refresh themselves once their saved copy is 2 hours old, while TVmate is open and nothing is
-playing. If part of it did not load, they try again after 15 minutes. You can refresh at any time from **Sources**. If a provider suddenly sends no channels, movies or series, the
+Sources with a web address refresh themselves once their saved copy is 2 hours old, while TVMate is open and nothing is
+playing. If part of it did not load, they try again after 15 minutes. You can refresh at any time from **Connections**. If a provider suddenly sends no channels, movies or series, the
 saved ones are kept and a warning says so. An encrypted vault must be unlocked for its sources to refresh.
 
 ## Full screen
@@ -106,7 +106,7 @@ On a phone or tablet, full screen stays landscape. iPhone browsers do not allow 
 
 ## When something does not load
 
-TVmate OP tries again by itself: provider requests twice, playback three times (movies resume where they stopped).
+TVMate tries again by itself: provider requests twice, playback three times (movies resume where they stopped).
 A wrong password or a refused account is reported at once. In the Android player, tap the screen or press OK on the
 remote to show the controls.
 

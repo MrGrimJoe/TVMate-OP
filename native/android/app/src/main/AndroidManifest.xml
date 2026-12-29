@@ -7,7 +7,7 @@
 
     <!-- usesCleartextTraffic: many IPTV sources are plain HTTP. -->
     <application
-        android:label="TVmate OP"
+        android:label="TVMate"
         android:icon="@mipmap/ic_launcher"
         android:banner="@drawable/banner"
         android:allowBackup="false"

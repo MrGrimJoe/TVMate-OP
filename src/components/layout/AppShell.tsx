@@ -3,7 +3,6 @@ import {
   ChevronDown,
   CircleDot,
   Film,
-  FolderCog,
   Heart,
   Home,
   Layers,
@@ -35,7 +34,7 @@ const NAV_META: Record<AppSection, NavMeta> = {
   cameras: { label: 'Cameras', icon: Camera },
   recordings: { label: 'Recordings', icon: CircleDot },
   favorites: { label: 'Favorites', icon: Heart },
-  sources: { label: 'Sources', icon: FolderCog },
+  sources: { label: 'Connections', icon: Link2 },
   settings: { label: 'Settings', icon: Settings },
   add: { label: 'Add link', icon: Link2 },
   'camera-setup': { label: 'Camera setup', icon: Camera },
@@ -43,7 +42,7 @@ const NAV_META: Record<AppSection, NavMeta> = {
 
 /** Camera setup is part of Cameras, so Cameras stays highlighted while it is open. */
 const isActive = (id: AppSection, section: AppSection) =>
-  id === section || (id === 'cameras' && section === 'camera-setup');
+  id === section || (id === 'cameras' && section === 'camera-setup') || (id === 'sources' && section === 'add');
 
 /** On phones the header tucks away while you scroll down a long list and returns when you scroll up. */
 function useAutoHideHeader(enabled: boolean): boolean {
@@ -132,7 +131,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     window.scrollTo({ top: 0 });
   };
 
-  const title = NAV_META[section]?.label ?? 'TVmate OP';
+  const title = NAV_META[section]?.label ?? 'TVMate';
   const multipleSources = enabledSources.length >= 2;
 
   return (
@@ -152,14 +151,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           <button
             type="button"
             onClick={() => go(landing)}
-            aria-label="TVmate OP home"
+            aria-label="TVMate home"
             className="flex shrink-0 items-center gap-2.5 text-left whitespace-nowrap"
           >
             <span className="flex h-7 w-7 items-center justify-center">
               <span className="ml-0.5 h-0 w-0 border-y-[5px] border-y-transparent border-l-[8px] border-l-accent-text" />
             </span>
             <span className="hidden font-[var(--font-display)] text-base font-bold tracking-tight text-label sm:inline">
-              TVmate OP
+              TVMate
             </span>
           </button>
 
@@ -210,28 +209,16 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!welcome && (
-            <>
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Search library"
-            className="inline-flex h-9 items-center gap-2 rounded-md px-2.5 text-xs font-medium text-label-2 transition-colors hover:text-label sm:border sm:border-white/10 sm:bg-surface sm:px-3 sm:hover:border-white/20"
+            className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-md px-2.5 text-xs font-medium text-label-2 transition-colors hover:text-label sm:border sm:border-white/10 sm:bg-surface sm:px-3 sm:hover:border-white/20"
           >
             <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Search</span>
             <kbd className="hidden font-[var(--font-mono)] text-[11px] text-label-3 md:inline">Ctrl K</kbd>
           </button>
-
-          <button
-            type="button"
-            onClick={() => go('add')}
-            aria-label="Add a link"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-label transition-colors hover:bg-hover sm:border sm:border-white/10 sm:bg-elevated sm:px-3"
-          >
-            <Link2 className="h-4 w-4 text-accent-text sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">Add link</span>
-          </button>
-            </>
           )}
 
           {/* With a single kind of content there is no sidebar or tab bar, so the utilities live here. */}
@@ -309,7 +296,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
             className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-              menuOpen || overflow.some((id) => isActive(id, section)) || section === 'add' ? 'text-accent-text' : 'text-label-2'
+              menuOpen || overflow.some((id) => isActive(id, section)) ? 'text-accent-text' : 'text-label-2'
             }`}
           >
             <Menu className="h-5 w-5" />

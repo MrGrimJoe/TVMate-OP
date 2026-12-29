@@ -57,7 +57,7 @@ export type DrmSystem = 'widevine' | 'playready' | 'fairplay' | 'clearkey';
 /**
  * Encrypted Media Extensions (EME) configuration for one key system.
  * The license server and any credentials always come from the user or their
- * provider. TVmate OP never ships keys, license servers or bypass logic.
+ * provider. TVMate never ships keys, license servers or bypass logic.
  */
 export interface DrmConfig {
   system: DrmSystem;

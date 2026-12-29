@@ -1,8 +1,8 @@
 {
   "packageId": "__PACKAGE_ID__",
   "host": "__HOST__",
-  "name": "TVmate OP",
-  "launcherName": "TVmate OP",
+  "name": "TVMate",
+  "launcherName": "TVMate",
   "display": "standalone",
   "themeColor": "#0b0d10",
   "themeColorDark": "#0b0d10",

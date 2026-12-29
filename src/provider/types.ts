@@ -1,5 +1,5 @@
 /**
- * Wire types for the optional TVmate OP provider integration.
+ * Wire types for the optional TVMate provider integration.
  * The backend is the only authority on validity; nothing here decides whether a token is good.
  */
 
@@ -56,15 +56,15 @@ export const INVITATION_ERROR_COPY: Record<InvitationErrorCode, { title: string;
   },
   not_configured: {
     title: 'Not available in this build',
-    body: 'Provider invitations are not enabled for this installation of TVmate OP. The media player works as normal.',
+    body: 'Provider invitations are not enabled for this installation of TVMate. The media player works as normal.',
   },
   unsupported_request: {
     title: 'Update required',
-    body: 'This invitation needs a newer version of TVmate OP.',
+    body: 'This invitation needs a newer version of TVMate.',
   },
   network: {
     title: 'No connection',
-    body: 'Could not reach TVmate OP. Check your connection and try again. Your invitation has not been used.',
+    body: 'Could not reach TVMate. Check your connection and try again. Your invitation has not been used.',
   },
 };
 
@@ -136,7 +136,7 @@ export interface ProviderConnection {
   updatedAt: number;
 }
 
-/** Service configuration returned by the provider through the TVmate OP backend. Never persisted outside the source/vault. */
+/** Service configuration returned by the provider through the TVMate backend. Never persisted outside the source/vault. */
 export type ProvisionedSource =
   | { type: 'xtream'; url: string; username: string; password: string; name?: string }
   | { type: 'm3u'; url: string; xmltvUrl?: string; name?: string }

@@ -86,7 +86,7 @@ function back(): void {
   const now = Date.now();
   if (now - lastBack < 2000) return nativeExit();
   lastBack = now;
-  document.querySelector<HTMLElement>('[aria-label="TVmate OP home"]')?.click();
+  document.querySelector<HTMLElement>('[aria-label="TVMate home"]')?.click();
 }
 
 export function initTv(enabled: boolean): void {

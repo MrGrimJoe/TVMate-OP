@@ -1,8 +1,8 @@
 # Stalker / Ministra portals
 
-TVmate speaks the portal protocol: `handshake` → `get_profile` → `get_genres` → `get_all_channels`, then
+TVMate speaks the portal protocol: `handshake` → `get_profile` → `get_genres` → `get_all_channels`, then
 `create_link` **each time a channel is played**. Many portals hand out a placeholder command such as
-`ffrt http://localhost/ch/4411`; the real, short-lived address only exists after `create_link`, so TVmate stores a
+`ffrt http://localhost/ch/4411`; the real, short-lived address only exists after `create_link`, so TVMate stores a
 placeholder and resolves it at play time. Nothing short-lived is saved.
 
 Movies are loaded with `type=vod` (`get_categories`, then `get_ordered_list` page by page, up to 1000 pages) and played
@@ -10,14 +10,14 @@ with `create_link&type=vod`. Portal series are not loaded yet.
 
 ## Device identity and login
 
-A portal ties a MAC to the first device ID it receives, so TVmate sends a device ID and serial number only if you enter
+A portal ties a MAC to the first device ID it receives, so TVMate sends a device ID and serial number only if you enter
 them. Sources synced by earlier versions keep sending the generated ones; changing the MAC stops that. A username and
 password are needed only when the portal asks.
 
 ## The browser limit
 
 A portal identifies the device with a `Cookie: mac=00:1A:79:…` header. **Browsers do not allow a page to set the
-Cookie header**, so a portal that insists on it cannot be reached directly from a web page. TVmate sends the MAC as a
+Cookie header**, so a portal that insists on it cannot be reached directly from a web page. TVMate sends the MAC as a
 query parameter too, which some middleware accepts, and says plainly what to do when the portal refuses:
 
 Put a gateway in front of the portal that adds the cookie, and enter the *gateway's* address as the portal address.

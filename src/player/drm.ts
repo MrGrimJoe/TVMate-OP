@@ -4,7 +4,7 @@ import type { DrmConfig, DrmSystem } from '../types/media';
 /**
  * Encrypted Media Extensions (EME) helpers.
  *
- * TVmate OP only plays protected content that the user is entitled to:
+ * TVMate only plays protected content that the user is entitled to:
  * license servers, certificates, headers and keys are supplied by the user or
  * their provider and are passed straight to the browser's CDM. Nothing here
  * extracts, stores or circumvents content protection.

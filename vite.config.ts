@@ -60,8 +60,8 @@ export default defineConfig(({mode}) => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: root,
-          name: 'TVmate OP',
-          short_name: 'TVmate OP',
+          name: 'TVMate',
+          short_name: 'TVMate',
           description:
             'Universal media playback and organization PWA for IPTV providers, direct streams, playlists, and multi-camera feeds.',
           theme_color: '#0b0d10',

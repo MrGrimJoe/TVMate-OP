@@ -1,4 +1,4 @@
-# TVmate OP provider platform: contract between the app and the site/backend
+# TVMate provider platform: contract between the app and the site/backend
 
 This is the hand-off document for building the provider site (portal, admin and Cloudflare backend). The app side is already implemented in this repository; everything the app needs from the backend is specified in sections 3 to 6. Sections 7 onward are the backend/site design that the original specification asks for, with the decisions that matter for security.
 
@@ -8,11 +8,11 @@ Reference SQL: [`docs/backend/schema.sql`](backend/schema.sql).
 
 ## 1. Principles that shape the app
 
-- TVmate OP is a universal media player first. Every provider feature is optional and lazy-loaded. With no backend configured, the app behaves as before and the provider UI says the feature is not enabled.
+- TVMate is a universal media player first. Every provider feature is optional and lazy-loaded. With no backend configured, the app behaves as before and the provider UI says the feature is not enabled.
 - **The backend is the only authority on a token.** The app never decides validity locally. It only checks the token's shape (20 to 128 URL-safe characters) so obvious junk is not sent.
 - **Opening a link never consumes a token.** The app extracts the token from the URL, scrubs the address bar, and does nothing network-side until the user presses Accept. `preview` is read-only.
 - The app never invents IPTV credentials. A source only appears after the provider (through your backend) returns real service configuration.
-- No TVmate OP password or account exists in this app. Providers receive a random per-install reference plus, only with explicit consent, an email or phone number.
+- No TVMate password or account exists in this app. Providers receive a random per-install reference plus, only with explicit consent, an email or phone number.
 
 ## 2. Where things live
 
@@ -57,10 +57,10 @@ There is no shared secret in the app. Each install generates a non-extractable *
 Headers on signed requests:
 
 ```
-X-TVmate-Install:   ins_...
-X-TVmate-Timestamp: <epoch ms>
-X-TVmate-Nonce:     <16 random bytes, base64url>
-X-TVmate-Signature: <base64url, raw IEEE P1363 r||s, SHA-256>
+X-TVMate-Install:   ins_...
+X-TVMate-Timestamp: <epoch ms>
+X-TVMate-Nonce:     <16 random bytes, base64url>
+X-TVMate-Signature: <base64url, raw IEEE P1363 r||s, SHA-256>
 ```
 
 Signed message (join with `\n`):
@@ -73,7 +73,7 @@ nonce             same value as the header
 base64url(sha256(raw request body bytes))   // body is "" for GET
 ```
 
-Verify with `crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, publicKey, signature, message)` using the JWK stored for `X-TVmate-Install`. Reject if the timestamp is more than 5 minutes off, or if the nonce was seen already (KV key `nonce:<install>:<nonce>` with TTL 10 minutes). The signature binds method, path and body, so a captured request cannot be altered or replayed.
+Verify with `crypto.subtle.verify({name:'ECDSA', hash:'SHA-256'}, publicKey, signature, message)` using the JWK stored for `X-TVMate-Install`. Reject if the timestamp is more than 5 minutes off, or if the nonce was seen already (KV key `nonce:<install>:<nonce>` with TTL 10 minutes). The signature binds method, path and body, so a captured request cannot be altered or replayed.
 
 This proves "the same install as before", not "a legitimate user". Authority still comes from the invitation token plus rate limits.
 
@@ -182,7 +182,7 @@ Records a deletion request for everything tied to this install, ends its connect
 ## 5. Consent, privacy and store policy
 
 - The confirmation sheet shows the provider logo, name, description, entitlement, expiry, and every field to be shared with a plain-language purpose, then Accept and Decline. Decline makes no network call and leaves the token unused. The sheet states that the media player works without a provider. Do not change that copy to imply otherwise.
-- Keep entitlement `type` values and `policy_tags` configurable (`entitlement_packages`). Provider-service access (the provider's own subscription) is separate from any TVmate OP premium feature. Do not grant TVmate OP premium via a provider token in builds distributed through Google Play without confirming Google Play's payments policy for digital goods. A B2B contract does not automatically exempt in-app digital functionality. Default `tvmate_premium` packages to disabled until you have decided this.
+- Keep entitlement `type` values and `policy_tags` configurable (`entitlement_packages`). Provider-service access (the provider's own subscription) is separate from any TVMate premium feature. Do not grant TVMate premium via a provider token in builds distributed through Google Play without confirming Google Play's payments policy for digital goods. A B2B contract does not automatically exempt in-app digital functionality. Default `tvmate_premium` packages to disabled until you have decided this.
 - Do not log tokens, passwords, access tokens, or full private stream URLs anywhere (Workers logs included). Log token id (`inv_...`), never the token.
 
 ## 6. Provider-facing interfaces (portal and server-to-server)
@@ -210,12 +210,12 @@ Events: `invitation.redeemed`, `account.provisioned`, `account.provisioning_fail
 
 ```
 POST <provider webhook_url>
-X-TVmate-Event-Id:  evt_... (unique, idempotency key for the provider)
-X-TVmate-Timestamp: <epoch s>
-X-TVmate-Signature: v1=<hex HMAC-SHA256(signing_secret, timestamp + "." + rawBody)>
+X-TVMate-Event-Id:  evt_... (unique, idempotency key for the provider)
+X-TVMate-Timestamp: <epoch s>
+X-TVMate-Signature: v1=<hex HMAC-SHA256(signing_secret, timestamp + "." + rawBody)>
 ```
 
-Provider must reject timestamps older than 5 minutes and duplicate `event_id`. Deliver through a Cloudflare Queue with exponential backoff and a dead-letter queue. Record every attempt in `webhook_events`. The payload carries the install reference, connection id, entitlement, and only the consented fields. No TVmate OP password (none exists), no unrelated personal data. Inbound callbacks from the provider (6.1 `provision`) use the same signature scheme in reverse, with their own timestamp and event id checked for replay.
+Provider must reject timestamps older than 5 minutes and duplicate `event_id`. Deliver through a Cloudflare Queue with exponential backoff and a dead-letter queue. Record every attempt in `webhook_events`. The payload carries the install reference, connection id, entitlement, and only the consented fields. No TVMate password (none exists), no unrelated personal data. Inbound callbacks from the provider (6.1 `provision`) use the same signature scheme in reverse, with their own timestamp and event id checked for replay.
 
 ### 6.3 Provider adapter interface (TypeScript, in the Worker)
 
@@ -274,4 +274,4 @@ Ship one real adapter first (`webhook-v1`, which is the signed webhook plus call
 - It does not auto-redeem on link open, on install, or on startup.
 - It does not send anything but the consented fields and the install reference.
 - It does not store provider credentials outside its source store and encrypted vault.
-- It does not grant TVmate OP premium features; entitlement types it does not understand are only displayed.
+- It does not grant TVMate premium features; entitlement types it does not understand are only displayed.

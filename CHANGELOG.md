@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The app is now just called TVMate everywhere you see a name.
+- Search is rebuilt for phones: a full-screen sheet that follows the keyboard, a Cancel button, larger rows, more results, and no lag on big libraries.
+  The search boxes on Movies and Series no longer have a misplaced icon.
+- The Add link button is gone from the header. Sources is now Connections: add a link or a source there and see every connection you have.
 - Fixed: the phone channel preview was a silent black box while connecting or retrying.
 - Fixed: a movie with no artwork showed an empty banner, a second placeholder and its name three times.
 - Plainer screens: fewer boxes, borders and backgrounds on the header, filters and preview buttons.

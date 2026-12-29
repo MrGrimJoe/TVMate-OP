@@ -107,7 +107,7 @@ export const ProvidersPanel: React.FC = () => {
           <Link2 size={16} aria-hidden /> Provider connections
         </h2>
         <p className="mt-0.5 text-xs text-label-2">
-          Optional. If your IPTV provider sent you a TVmate OP invitation, open the link or paste it here. TVmate OP works fully without one.
+          Optional. If your IPTV provider sent you a TVMate invitation, open the link or paste it here. TVMate works fully without one.
         </p>
       </div>
 
@@ -169,7 +169,7 @@ const DeletionRequest: React.FC<{ request: () => Promise<{ ok: boolean; message:
       {state !== 'idle' && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="flex-1 text-xs text-label-2">
-            This asks TVmate OP to delete the data it holds about this installation and to notify your providers. Connections will be ended.
+            This asks TVMate to delete the data it holds about this installation and to notify your providers. Connections will be ended.
           </p>
           <button type="button" onClick={() => setState('idle')} disabled={state === 'busy'} className="rounded-lg px-3 py-2 text-xs text-label-2 hover:bg-hover">Cancel</button>
           <button type="button" onClick={go} disabled={state === 'busy'} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60">

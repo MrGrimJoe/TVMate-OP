@@ -1,4 +1,4 @@
--- TVmate OP provider platform: Cloudflare D1 reference schema (SQLite dialect).
+-- TVMate provider platform: Cloudflare D1 reference schema (SQLite dialect).
 -- Times are epoch milliseconds. IDs are random, prefix-tagged strings (e.g. prv_, inv_, red_, ent_, con_, ins_).
 -- This is a starting point for the site/backend. The app only depends on the HTTP contract in docs/PROVIDER_PLATFORM.md.
 
@@ -42,7 +42,7 @@ CREATE TABLE provider_api_keys (
   last_used_at     INTEGER
 );
 
--- Where and how TVmate OP calls the provider.
+-- Where and how TVMate calls the provider.
 CREATE TABLE provider_integrations (
   id               TEXT PRIMARY KEY,
   provider_id      TEXT NOT NULL REFERENCES providers(id),

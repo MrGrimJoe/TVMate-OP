@@ -13,7 +13,7 @@ export type LinkFamily =
   | 'token'
   | 'unknown';
 
-/** What TVmate will do with it when the person confirms. */
+/** What TVMate will do with it when the person confirms. */
 export type LinkAction =
   | 'play'
   | 'add_camera'

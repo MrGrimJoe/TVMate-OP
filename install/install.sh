@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TVmate OP installer for macOS, Linux and TVs. Installs only what this target is missing.
+# TVMate installer for macOS, Linux and TVs. Installs only what this target is missing.
 #   install.sh [--plan]                      this computer (--plan only lists what would happen)
 #   install.sh android <tv-or-phone-ip>      Android TV, Fire TV, phone (USB or network debugging on)
 #   install.sh lg <ares-device-name>         LG TV in Developer Mode (ares-setup-device first)
@@ -47,7 +47,7 @@ computer() {
       fi
       fetch "tvmate-op-mac-$arch.dmg"
       run hdiutil attach -nobrowse -mountpoint "$TMP/dmg" "$TMP/tvmate-op-mac-$arch.dmg"
-      run cp -R "$TMP/dmg/TVmate OP.app" /Applications/
+      run cp -R "$TMP/dmg/TVMate.app" /Applications/
       run hdiutil detach "$TMP/dmg" ;;
     Linux)
       echo "Linux $arch needs: the app, VLC or mpv for difficult streams"

@@ -115,7 +115,7 @@ export const HomeView: React.FC = () => {
         </div>
         <h1 className="sr-only">Nothing to show yet</h1>
         <p className="mt-2 text-sm leading-relaxed text-label-2">
-          TVmate OP plays what you give it. Add a playlist, a provider account or a single link to get started.
+          TVMate plays what you give it. Add a playlist, a provider account or a single link to get started.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button

@@ -133,7 +133,7 @@ export const CameraSetupView: React.FC = () => {
         </button>
         <PageHeader
           title={existing ? `Edit ${existing.name}` : 'Add a camera'}
-          description="Paste the camera's address and TVmate picks the right connection. You can check it before saving."
+          description="Paste the camera's address and TVMate picks the right connection. You can check it before saving."
         />
       </div>
 

@@ -1,4 +1,4 @@
-// Receives the Google sign-in result and hands it to the TVmate OP window, then closes.
+// Receives the Google sign-in result and hands it to the TVMate window, then closes.
 // It lives in its own file because the site's Content-Security-Policy does not allow inline scripts.
 (function () {
   var hash = window.location.hash.replace(/^#/, '');

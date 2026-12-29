@@ -83,7 +83,7 @@ const MainRouter: React.FC = () => {
   if (!ready) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-canvas text-sm text-label-2">
-        Initializing TVmate OP...
+        Initializing TVMate...
       </div>
     );
   }

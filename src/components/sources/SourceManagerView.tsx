@@ -241,7 +241,7 @@ export const SourceManagerView: React.FC = () => {
     <div className="mx-auto max-w-5xl space-y-6 p-4 lg:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="sr-only">Sources</h1>
+          <h1 className="sr-only">Connections</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -251,7 +251,7 @@ export const SourceManagerView: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-3.5 py-2 text-xs font-medium text-label hover:bg-elevated"
           >
             <Link2 className="h-3.5 w-3.5 text-accent-text" />
-            <span>Open / Classify URL</span>
+            <span>Add link</span>
           </button>
 
           <button
@@ -260,7 +260,7 @@ export const SourceManagerView: React.FC = () => {
             className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
           >
             <FolderPlus className="h-4 w-4" />
-            <span>Add Source</span>
+            <span>Add source manually</span>
           </button>
         </div>
       </div>

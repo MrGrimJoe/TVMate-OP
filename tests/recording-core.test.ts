@@ -172,16 +172,16 @@ function driveFetch(routes: Array<(url: string, init?: RequestInit) => Response 
 describe('DriveClient', () => {
   it('finds existing folders and creates missing ones, caching the result', async () => {
     const { impl, calls } = driveFetch([
-      (u, i) => (u.includes('/drive/v3/files?q=') && u.includes('TVmate') ? new Response(JSON.stringify({ files: [{ id: 'root-app' }] })) : undefined),
+      (u, i) => (u.includes('/drive/v3/files?q=') && u.includes('TVMate') ? new Response(JSON.stringify({ files: [{ id: 'root-app' }] })) : undefined),
       (u) => (u.includes('/drive/v3/files?q=') ? new Response(JSON.stringify({ files: [] })) : undefined),
       (u, i) => (u.includes('/drive/v3/files?fields=id') && i?.method === 'POST' ? new Response(JSON.stringify({ id: `new-${JSON.parse(String(i.body)).name}` })) : undefined),
     ]);
     const c = new DriveClient(() => 'tok', impl);
-    const id = await c.ensureFolderPath(['TVmate Recordings', "Front door's cam", '2026-12-20']);
+    const id = await c.ensureFolderPath(['TVMate Recordings', "Front door's cam", '2026-12-20']);
     expect(id).toBe('new-2026-12-20');
     expect(calls.every((x) => x.headers.authorization === 'Bearer tok')).toBe(true);
     const before = calls.length;
-    await c.ensureFolderPath(['TVmate Recordings', "Front door's cam", '2026-12-20']);
+    await c.ensureFolderPath(['TVMate Recordings', "Front door's cam", '2026-12-20']);
     expect(calls.length).toBe(before); // all cached
     // The apostrophe was escaped inside the query.
     expect(calls.some((x) => decodeURIComponent(x.url).includes("name='Front door\\'s cam'"))).toBe(true);
@@ -325,7 +325,7 @@ describe('UploadQueue', () => {
     clock.t = T0 + 181_000;
     await q.poke();
     expect(uploaded).toHaveLength(3);
-    expect(uploaded[0]).toBe('TVmate Recordings>Front door>2026-12-20/090507_0001.webm'.replace('090507', new Date(T0).toTimeString().slice(0, 8).replace(/:/g, '')));
+    expect(uploaded[0]).toBe('TVMate Recordings>Front door>2026-12-20/090507_0001.webm'.replace('090507', new Date(T0).toTimeString().slice(0, 8).replace(/:/g, '')));
     expect(q.snapshot.uploaded).toBe(3);
   });
 

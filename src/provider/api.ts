@@ -115,10 +115,10 @@ async function rawFetch(
 
   if (opts.signed !== false && identity?.installId) {
     const sig = await signRequest(identity, opts.method, opts.path, bodyText);
-    headers['X-TVmate-Install'] = identity.installId;
-    headers['X-TVmate-Timestamp'] = sig.timestamp;
-    headers['X-TVmate-Nonce'] = sig.nonce;
-    headers['X-TVmate-Signature'] = sig.signature;
+    headers['X-TVMate-Install'] = identity.installId;
+    headers['X-TVMate-Timestamp'] = sig.timestamp;
+    headers['X-TVMate-Nonce'] = sig.nonce;
+    headers['X-TVMate-Signature'] = sig.signature;
   }
 
   let res: Response;

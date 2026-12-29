@@ -36,6 +36,6 @@ jobs:
           git config user.email "166515188+MrGrimJoe@users.noreply.github.com"
           git add -A public/play
           if git diff --cached --quiet; then echo "Site already up to date."; else
-            git commit -q -m "Update TVmate OP web app to ${GITHUB_SHA::7}"
+            git commit -q -m "Update TVMate web app to ${GITHUB_SHA::7}"
             git push
           fi

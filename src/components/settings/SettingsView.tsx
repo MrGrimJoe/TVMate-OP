@@ -365,7 +365,7 @@ export const SettingsView: React.FC = () => {
             {rec.drive.connected ? `Connected${rec.drive.email ? `: ${rec.drive.email}` : ''}` : 'Not connected'}
           </span>
         </div>
-        <p className="text-xs text-label-2">Recordings are backed up to a folder in your own Drive. TVmate can only see files it creates.</p>
+        <p className="text-xs text-label-2">Recordings are backed up to a folder in your own Drive. TVMate can only see files it creates.</p>
         <input
           aria-label="Google OAuth client ID"
           value={rec.settings.driveClientId}

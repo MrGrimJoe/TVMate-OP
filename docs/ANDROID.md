@@ -1,6 +1,6 @@
 # Android: Trusted Web Activity and Google Play
 
-TVmate OP ships to Google Play as an Android App Bundle (`.aab`) that wraps the deployed PWA in a Trusted Web Activity (TWA), built with [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap). The TWA has no web content of its own: it opens the PWA full screen in Chrome with no address bar once Digital Asset Links verify.
+TVMate ships to Google Play as an Android App Bundle (`.aab`) that wraps the deployed PWA in a Trusted Web Activity (TWA), built with [Bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap). The TWA has no web content of its own: it opens the PWA full screen in Chrome with no address bar once Digital Asset Links verify.
 
 The files in `android/` and the workflow `.github/workflows/android-aab.yml` are provided but **have not been run end to end** (they need your domain and signing key). Treat the first build as a dry run.
 
@@ -58,7 +58,7 @@ Bubblewrap asks for the JDK and SDK paths on first run and offers to install the
 - Upload the `.aab` to an internal testing track first and install from the Play link. Confirm there is **no URL bar** (if there is, verification failed: re-check fingerprints) and that opening an invitation link launches the app.
 - Fill in the Data safety form honestly: the app stores sources and credentials on-device (encrypted vault optional) and, only when a provider invitation is accepted, sends a random install reference plus any contact details the user consents to.
 - Account deletion: the app exposes "Request deletion" in Settings > Provider connections. Play also requires a deletion-request URL in the listing if the app has accounts; link your site's page for it.
-- Payments policy: do not grant TVmate OP's own premium features through provider tokens in the Play build without confirming Google Play's policy (see `docs/PROVIDER_PLATFORM.md` section 5). Provider subscriptions the user buys from the provider are the provider's service.
+- Payments policy: do not grant TVMate's own premium features through provider tokens in the Play build without confirming Google Play's policy (see `docs/PROVIDER_PLATFORM.md` section 5). Provider subscriptions the user buys from the provider are the provider's service.
 - Target API level and 64-bit requirements are handled by current Bubblewrap releases; re-check Play's target API deadline each year and rebuild with a newer Bubblewrap if needed.
 
 ## 5. PWA quality checklist (what Lighthouse and Play review look at)
@@ -70,4 +70,4 @@ Bubblewrap asks for the JDK and SDK paths on first run and offers to install the
 
 ## Share target
 
-The web manifest registers TVmate as a share target (`GET /share?url=&text=&title=`). On Android, with the PWA or the Trusted Web Activity installed, sharing a link from any app offers TVmate; it opens **Add link** with the address filled in. The `/share` path must be inside the TWA's verified origin (it is, being on the same site).
+The web manifest registers TVMate as a share target (`GET /share?url=&text=&title=`). On Android, with the PWA or the Trusted Web Activity installed, sharing a link from any app offers TVMate; it opens **Add link** with the address filled in. The `/share` path must be inside the TWA's verified origin (it is, being on the same site).

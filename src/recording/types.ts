@@ -82,7 +82,7 @@ export const DEFAULT_RECORDING_SETTINGS: RecordingSettings = {
   localLimitMb: 1024,
   videoBitsPerSecond: 1_500_000,
   driveClientId: '',
-  driveFolderName: 'TVmate Recordings',
+  driveFolderName: 'TVMate Recordings',
 };
 
 export const SEGMENT_SECONDS_OPTIONS = [30, 60, 120, 300] as const;

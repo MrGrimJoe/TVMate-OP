@@ -1,4 +1,4 @@
-# TVmate OP
+# TVMate
 
 Universal media player and organiser for the browser (installable PWA). It plays IPTV provider catalogs,
 M3U playlists, direct HLS / MPEG-DASH / MP4 / MPEG-TS / audio links, camera feeds (MJPEG, snapshot, WebRTC, and

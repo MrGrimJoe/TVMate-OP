@@ -460,7 +460,7 @@ export const CamerasView: React.FC = () => {
           <Camera className="mx-auto h-8 w-8 text-label-3" />
           <p className="mt-3 text-sm font-medium text-label">No cameras configured</p>
           <p className="mt-1 text-xs text-label-2">
-            Add a phone camera app, an IP camera, or a feed from a gateway. Paste the address and TVmate picks the connection.
+            Add a phone camera app, an IP camera, or a feed from a gateway. Paste the address and TVMate picks the connection.
           </p>
         </div>
       ) : (

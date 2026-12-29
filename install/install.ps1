@@ -1,4 +1,4 @@
-# TVmate OP installer for Windows. Installs only what is missing. Use -Plan to preview.
+# TVMate installer for Windows. Installs only what is missing. Use -Plan to preview.
 param([switch]$Plan)
 $ErrorActionPreference = 'Stop'
 $base = if ($env:TVMATE_BASE_URL) { $env:TVMATE_BASE_URL } else { 'https://github.com/MrGrimJoe/TVMate-OP/releases/latest/download' }

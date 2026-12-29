@@ -101,7 +101,7 @@ class LocalDatabase {
         resolve(db);
       };
       req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB.'));
-      req.onblocked = () => reject(new Error('IndexedDB is blocked by another open TVmate OP tab.'));
+      req.onblocked = () => reject(new Error('IndexedDB is blocked by another open TVMate tab.'));
     }).catch((err) => {
       // Do not cache a failed open; the next call should try again.
       this.dbPromise = null;

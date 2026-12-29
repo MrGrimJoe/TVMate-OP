@@ -77,7 +77,7 @@ const ConsentForm: React.FC<{
             Connect to {preview.provider.name}?
           </h2>
           <p className="mt-0.5 text-xs text-label-2">
-            This invitation will connect your TVmate OP app to this provider and activate the services below.
+            This invitation will connect your TVMate app to this provider and activate the services below.
           </p>
         </div>
       </div>
@@ -148,7 +148,7 @@ const ConsentForm: React.FC<{
           ))}
         </ul>
         <p className="mt-2.5 text-xs text-label-3">
-          Your TVmate OP password and the media you watch are never shared.
+          Your TVMate password and the media you watch are never shared.
           {preview.dataSharing.privacyPolicyUrl && (
             <>
               {' '}
@@ -187,7 +187,7 @@ const ConsentForm: React.FC<{
         </button>
       </div>
       <p className="text-center text-xs text-label-3">
-        Declining keeps the invitation unused. TVmate OP works fully without a provider.
+        Declining keeps the invitation unused. TVMate works fully without a provider.
       </p>
     </form>
   );

@@ -45,11 +45,11 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'settings' }> = 
         </button>
 
         {showIOSGuide && (
-          <div role="dialog" aria-modal="true" aria-label="Install TVmate OP" className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div role="dialog" aria-modal="true" aria-label="Install TVMate" className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
             <div className="w-full max-w-sm rounded-xl border border-white/10 bg-surface p-5">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-semibold text-label">
-                  Install TVmate OP on iOS
+                  Install TVMate on iOS
                 </h3>
                 <button
                   type="button"
@@ -63,7 +63,7 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'settings' }> = 
               <ol className="mt-3 space-y-2 text-sm text-label-2">
                 <li>1. Tap the Share button in Safari&apos;s toolbar.</li>
                 <li>2. Scroll down and select Add to Home Screen.</li>
-                <li>3. Tap Add to launch TVmate OP in standalone mode.</li>
+                <li>3. Tap Add to launch TVMate in standalone mode.</li>
               </ol>
               <button
                 type="button"
