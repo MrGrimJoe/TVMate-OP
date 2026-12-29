@@ -5,11 +5,11 @@ plugins {
 
 android {
     namespace = "app.tvmate.op"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "app.tvmate.op"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
         versionName = "0.2.0"
     }
@@ -24,7 +24,11 @@ android {
         }
     }
     buildTypes {
-        release { signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug") }
+        release {
+            signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
     // One small APK per CPU plus a universal one. The Play bundle is built with -PnoSplits.
     splits {

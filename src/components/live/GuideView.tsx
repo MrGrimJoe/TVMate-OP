@@ -44,7 +44,7 @@ export const GuideView: React.FC = () => {
   return (
     <section className="space-y-3 p-4 lg:p-6">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-semibold">TV Guide</h1>
+        <h1 className="mr-auto sr-only">TV Guide</h1>
         <button className={button} onClick={() => setOffset((o) => o - 3 * 3_600_000)}>Earlier</button>
         <button className={button} onClick={() => setOffset(0)}>Now</button>
         <button className={button} onClick={() => setOffset((o) => o + 3 * 3_600_000)}>Later</button>

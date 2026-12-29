@@ -7,6 +7,15 @@ import { PWAInstallButton } from '../pwa/PWAInstallButton';
 
 const ProvidersPanel = lazy(() => import('../provider/ProvidersPanel'));
 
+const PAGES = [
+  ['look', 'Appearance'],
+  ['profiles', 'Profiles'],
+  ['playback', 'Playback'],
+  ['privacy', 'Privacy and parental controls'],
+  ['drive', 'Google Drive'],
+  ['about', 'About and storage'],
+] as const;
+
 export const SettingsView: React.FC = () => {
   const {
     settings,
@@ -29,6 +38,8 @@ export const SettingsView: React.FC = () => {
   const [vaultPassphrase, setVaultPassphrase] = useState('');
   const [vaultMsg, setVaultMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const [page, setPage] = useState<(typeof PAGES)[number][0] | null>(null);
 
   const handleAddProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,15 +75,24 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-4 lg:p-6">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-label">Settings</h1>
-        <p className="mt-0.5 text-xs text-label-2">
-          Playback defaults, profiles, security vault, PWA installation, and browser compatibility.
-        </p>
-      </div>
+      {page ? (
+<button type="button" onClick={() => setPage(null)} className="min-h-[44px] text-sm font-medium text-accent-text">‹ Settings</button>
+) : (
+<>
+<h1 className="text-3xl font-bold tracking-tight text-label">Settings</h1>
+<div className="divide-y divide-white/[0.08] overflow-hidden rounded-2xl bg-surface">
+{PAGES.map(([id, label]) => (
+<button key={id} type="button" onClick={() => setPage(id)} className="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-base text-label active:bg-hover">
+<span>{label}</span><span aria-hidden className="text-label-3">›</span>
+</button>
+))}
+</div>
+</>
+)}
 
-      {/* Appearance */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-3" aria-labelledby="appearance-heading">
+{/* Appearance */}
+{page === 'look' && (
+      <section className="py-2 space-y-3" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading" className="text-sm font-semibold text-label">Appearance</h2>
         <div role="radiogroup" aria-label="Appearance" className="inline-flex rounded-md border border-white/10 bg-canvas p-0.5">
           {([['dark', 'Dark'], ['light', 'Light'], ['system', 'Match device']] as const).map(([value, label]) => {
@@ -93,11 +113,13 @@ export const SettingsView: React.FC = () => {
         </div>
         <p className="text-xs text-label-2">Video players stay dark in every appearance.</p>
       </section>
+)}
 
       {/* Profiles */}
       {/* Appearance (experimental) */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-3">
-        <h2 className="text-sm font-semibold text-label">Appearance</h2>
+{page === 'look' && (
+      <section className="py-2 space-y-3">
+        <h2 className="text-sm font-semibold text-label">Interface style</h2>
         <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="sr-only">Interface style</legend>
           {(
@@ -126,8 +148,10 @@ export const SettingsView: React.FC = () => {
           ))}
         </fieldset>
       </section>
+)}
 
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
+{page === 'profiles' && (
+      <section className="py-2 space-y-4">
         <div className="flex items-center gap-2">
           <User className="h-4 w-4 text-accent-text" />
           <h2 className="text-sm font-semibold text-label">Profiles</h2>
@@ -181,9 +205,11 @@ export const SettingsView: React.FC = () => {
           </button>
         </form>
       </section>
+)}
 
       {/* Playback & Library Preferences */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
+{page === 'playback' && (
+      <section className="py-2 space-y-4">
         <h2 className="text-sm font-semibold text-label">Playback &amp; Library</h2>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -244,19 +270,14 @@ export const SettingsView: React.FC = () => {
               className="accent-accent-text"
             />
           </label>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <button type="button" onClick={() => setSection('camera-setup')} className="min-h-[44px] text-accent-text hover:underline">
-              Add a camera
-            </button>
-            <button type="button" onClick={() => setSection('recordings')} className="min-h-[44px] text-accent-text hover:underline">
-              Recordings and Drive backup
-            </button>
-          </div>
+          
         </div>
       </section>
+)}
 
       {/* Security, Encrypted Vault & Parental Controls */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-5">
+{page === 'privacy' && (
+      <section className="py-2 space-y-5">
         <div className="flex items-center gap-2">
           <Shield className="h-4 w-4 text-accent-text" />
           <h2 className="text-sm font-semibold text-label">
@@ -333,9 +354,11 @@ export const SettingsView: React.FC = () => {
           {pinMsg && <p className="text-xs text-label-2">{pinMsg}</p>}
         </form>
       </section>
+)}
 
       {/* Google Drive sign-in (recordings backup) */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-3" aria-labelledby="drive-heading">
+{page === 'drive' && (
+      <section className="py-2 space-y-3" aria-labelledby="drive-heading">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="drive-heading" className="text-sm font-semibold text-label">Google Drive</h2>
           <span className="text-xs text-label-2">
@@ -368,42 +391,18 @@ export const SettingsView: React.FC = () => {
         </div>
         {rec.drive.error && <p role="alert" className="text-xs text-red-300">{rec.drive.error}</p>}
       </section>
+)}
 
       {/* Browser Compatibility & PWA Installation */}
-      <section className="rounded-xl border border-white/[0.08] bg-surface p-5 space-y-4">
+{page === 'about' && (
+      <section className="py-2 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-label">
-              Progressive Web App &amp; Protocol Compatibility
+              Install and storage
             </h2>
-            <p className="mt-0.5 text-xs text-label-2">
-              Honest browser engine capability matrix for this device.
-            </p>
           </div>
           <PWAInstallButton variant="settings" />
-        </div>
-
-        <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06] bg-inset text-xs">
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">HLS (.m3u8)</span>
-            <span className="text-emerald-400">Supported (HLS.js MSE / Native Safari)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">MPEG-DASH (.mpd)</span>
-            <span className="text-emerald-400">Supported (dash.js MSE)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">MP4 / WebM / MP3 / AAC / WAV</span>
-            <span className="text-emerald-400">Supported (HTML5 Media API)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">WebRTC (WHEP) &amp; MJPEG Cameras</span>
-            <span className="text-emerald-400">Supported (CORS / signaling permitting)</span>
-          </div>
-          <div className="flex items-center justify-between px-3.5 py-2.5">
-            <span className="text-label">RTSP / RTP / Raw UDP</span>
-            <span className="text-amber-400">Requires HLS or WebRTC Gateway Bridge</span>
-          </div>
         </div>
 
         <div className="flex items-center justify-between border-t border-white/[0.07] pt-4">
@@ -441,10 +440,11 @@ export const SettingsView: React.FC = () => {
           )}
         </div>
       </section>
+)}
 
-      <Suspense fallback={null}>
+      {page === 'about' && <Suspense fallback={null}>
         <ProvidersPanel />
-      </Suspense>
+      </Suspense>}
     </div>
   );
 };

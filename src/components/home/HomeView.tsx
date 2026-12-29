@@ -113,7 +113,7 @@ export const HomeView: React.FC = () => {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-xl border border-white/10 bg-surface">
           <Tv className="h-7 w-7 text-accent-text" />
         </div>
-        <h1 className="mt-5 text-2xl font-bold tracking-tight text-label">Nothing to show yet</h1>
+        <h1 className="sr-only">Nothing to show yet</h1>
         <p className="mt-2 text-sm leading-relaxed text-label-2">
           TVmate OP plays what you give it. Add a playlist, a provider account or a single link to get started.
         </p>

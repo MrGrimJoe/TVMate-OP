@@ -118,7 +118,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
     camera.connectionType === 'rtsp_gateway' && !camera.gatewayUrl;
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
+    <div className="flex flex-col overflow-hidden rounded-lg bg-transparent">
       {/* Tile Video / Preview */}
       <div className="relative aspect-video w-full bg-canvas">
         {active ? (
@@ -394,11 +394,7 @@ export const CamerasView: React.FC = () => {
       {/* Header & Layout Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-label">Cameras</h1>
-          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
-            {cameras.length} configured · {activeCameraIds.size} active stream
-            {activeCameraIds.size === 1 ? '' : 's'}
-          </p>
+          <h1 className="sr-only">Cameras</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -457,15 +453,10 @@ export const CamerasView: React.FC = () => {
       </div>
 
       {/* Resource & Protocol Notice */}
-      <div className="flex items-start gap-2.5 rounded-lg border border-white/[0.07] bg-surface px-4 py-3 text-xs text-label-2">
-        <Shield className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
-        <span>
-          Camera streams connect on demand to protect device CPU and bandwidth. HLS, WebRTC (WHEP), MJPEG, snapshot and MPEG-TS cameras play directly in the browser. RTSP feeds need a gateway such as go2rtc or MediaMTX to convert them first.
-        </span>
-      </div>
+      
 
       {cameras.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
+        <div className="rounded-lg bg-transparent p-12 text-center">
           <Camera className="mx-auto h-8 w-8 text-label-3" />
           <p className="mt-3 text-sm font-medium text-label">No cameras configured</p>
           <p className="mt-1 text-xs text-label-2">

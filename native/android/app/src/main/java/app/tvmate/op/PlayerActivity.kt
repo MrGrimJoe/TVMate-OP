@@ -4,7 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Bundle
+import android.app.AlertDialog
+import android.view.Gravity
 import android.view.KeyEvent
+import android.widget.Button
+import android.widget.FrameLayout
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -24,7 +28,16 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         video = VLCVideoLayout(this)
-        setContentView(video)
+        val controls = Button(this).apply {
+            text = "CC / Audio"
+            isAllCaps = false
+            alpha = 0.8f
+            setOnClickListener { chooseTracks() }
+        }
+        setContentView(FrameLayout(this).apply {
+            addView(video)
+            addView(controls, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(32, 32, 32, 32) })
+        })
         val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
         multicast = wifi.createMulticastLock("tvmate").apply { acquire() }
 
@@ -84,9 +97,28 @@ class PlayerActivity : ComponentActivity() {
                 if (player.isPlaying) player.pause() else player.play()
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> seek(-10_000)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seek(10_000)
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CAPTIONS -> chooseTracks()
             else -> return super.onKeyDown(code, event)
         }
         return true
+    }
+
+    /** Subtitle and audio tracks carried by the stream itself. */
+    private fun chooseTracks() {
+        val subtitles = player.spuTracks?.map { Triple("Subtitles: ${it.name}", true, it.id) }.orEmpty()
+        val audio = player.audioTracks?.map { Triple("Audio: ${it.name}", false, it.id) }.orEmpty()
+        val choices = subtitles + audio
+        if (choices.isEmpty()) {
+            Toast.makeText(this, "No subtitle or audio choices in this stream", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Subtitles and audio")
+            .setItems(choices.map { it.first }.toTypedArray()) { _, i ->
+                val (_, isSubtitle, id) = choices[i]
+                if (isSubtitle) player.setSpuTrack(id) else player.setAudioTrack(id)
+            }
+            .show()
     }
 
     private fun seek(ms: Long) {

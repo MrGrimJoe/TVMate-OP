@@ -1,3 +1,4 @@
+import { splitSeries } from './m3uSeries';
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { localDb } from '../db/indexedDb';
 import { credentialVault } from '../security/cryptoVault';
@@ -313,8 +314,9 @@ export async function refreshSourceData(
     }
 
     const live = await storeChannels(source.id, parsed.channels, replaceAll, warnings);
-    const vodCount = await storeVod(source.id, movies, replaceAll, warnings);
-    await localDb.replaceSourceSeries(source.id, []);
+    const split = splitSeries(movies, source.id);
+    const vodCount = await storeVod(source.id, split.movies, replaceAll, warnings);
+    await localDb.replaceSourceSeries(source.id, split.series);
 
     let epgCount = 0;
     const epgUrl = source.xmltvUrl || parsed.detectedEpgUrls[0];
@@ -338,7 +340,7 @@ export async function refreshSourceData(
       itemCounts: {
         live,
         vod: vodCount,
-        series: 0,
+        series: split.series.length,
         epg: epgCount,
       },
     };

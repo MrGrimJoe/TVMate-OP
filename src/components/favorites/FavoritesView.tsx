@@ -25,12 +25,9 @@ export const FavoritesView: React.FC = () => {
     <div className="mx-auto max-w-5xl space-y-6 p-4 lg:p-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-label">
+          <h1 className="sr-only">
             Favorites &amp; History
           </h1>
-          <p className="mt-0.5 text-xs text-label-2">
-            Cross-source saved channels, movies, series, cameras, and watch resume positions.
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -72,7 +69,7 @@ export const FavoritesView: React.FC = () => {
 
       {tab === 'favorites' ? (
         favorites.length === 0 ? (
-          <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
+          <div className="rounded-lg bg-transparent p-12 text-center">
             <Heart className="mx-auto h-8 w-8 text-label-3" />
             <p className="mt-3 text-sm font-medium text-label">No favorites saved yet</p>
             <p className="mt-1 text-xs text-label-2">
@@ -84,7 +81,7 @@ export const FavoritesView: React.FC = () => {
             {favorites.map((fav) => (
               <div
                 key={fav.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.08] bg-surface p-3"
+                className="flex items-center justify-between gap-3 rounded-lg bg-transparent p-3"
               >
                 <button
                   type="button"
@@ -155,12 +152,12 @@ export const FavoritesView: React.FC = () => {
           </div>
         )
       ) : history.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
+        <div className="rounded-lg bg-transparent p-12 text-center">
           <History className="mx-auto h-8 w-8 text-label-3" />
           <p className="mt-3 text-sm font-medium text-label">Watch history is empty</p>
         </div>
       ) : (
-        <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-surface">
+        <div className="divide-y divide-white/[0.06] rounded-lg bg-transparent">
           {history.map((entry) => (
             <button
               key={entry.id}

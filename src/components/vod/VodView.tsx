@@ -55,10 +55,7 @@ export const VodView: React.FC = () => {
       {/* Header & Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-label">Movies / VOD</h1>
-          <p className="mt-0.5 text-xs text-label-2 tabular-nums">
-            {filtered.length} titles available across enabled sources
-          </p>
+          <h1 className="sr-only">Movies</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -106,7 +103,7 @@ export const VodView: React.FC = () => {
 
       {/* Poster Grid */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-white/[0.07] bg-surface p-12 text-center">
+        <div className="rounded-lg bg-transparent p-12 text-center">
           <Film className="mx-auto h-8 w-8 text-label-3" />
           <p className="mt-3 text-sm font-medium text-label">No movies found</p>
           <p className="mt-1 text-xs text-label-2">
@@ -129,7 +126,7 @@ export const VodView: React.FC = () => {
                 onClick={() => setSelectedVod(item)}
                 className="group block w-full min-w-0 text-left"
               >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-white/[0.08] bg-surface">
+                <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-transparent">
                   <MediaArtwork
                     src={item.poster}
                     alt={item.title}

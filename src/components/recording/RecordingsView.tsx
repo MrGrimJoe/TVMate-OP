@@ -128,7 +128,7 @@ const SessionRow: React.FC<{
   const Chevron = expanded ? ChevronDown : ChevronRight;
 
   return (
-    <li className="rounded-lg border border-white/[0.07] bg-surface">
+    <li className="rounded-lg bg-transparent">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-3 p-4">
         <button type="button" onClick={onToggle} aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} segments of ${session.title}`} className="order-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-label-2 hover:bg-white/5">
           <Chevron className="h-4 w-4" />

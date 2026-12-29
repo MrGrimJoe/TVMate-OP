@@ -7,7 +7,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-label">{title}</h1>
+        <h1 className="sr-only">{title}</h1>
         {description && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-label-2">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -17,7 +17,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function Panel({ title, description, children, className = '' }: { title?: string; description?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-lg border border-white/[0.07] bg-surface ${className}`}>
+    <section className={`rounded-lg bg-transparent ${className}`}>
       {(title || description) && (
         <header className="border-b border-white/[0.06] px-4 py-3">
           {title && <h2 className="text-sm font-medium text-label">{title}</h2>}

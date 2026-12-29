@@ -241,10 +241,7 @@ export const SourceManagerView: React.FC = () => {
     <div className="mx-auto max-w-5xl space-y-6 p-4 lg:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-label">Source Manager</h1>
-          <p className="mt-0.5 text-xs text-label-2">
-            Manage independent IPTV portals, M3U playlists, XMLTV guides, and direct stream adapters.
-          </p>
+          <h1 className="sr-only">Sources</h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

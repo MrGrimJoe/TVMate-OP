@@ -101,7 +101,7 @@ export const ProvidersPanel: React.FC = () => {
   };
 
   return (
-    <section className="space-y-4 rounded-xl border border-white/[0.08] bg-surface p-5" aria-labelledby="providers-heading">
+    <section className="space-y-4 rounded-lg bg-transparent p-5" aria-labelledby="providers-heading">
       <div>
         <h2 id="providers-heading" className="flex items-center gap-2 text-sm font-semibold text-label">
           <Link2 size={16} aria-hidden /> Provider connections

@@ -7,7 +7,7 @@ The web app is the UI everywhere. A wrapper serves `dist/` and adds what a brows
 `native/android`. The **Build installables** workflow produces `tvmate-op-installables`: release APK, debug APK, AAB and a
 zip of the web build. Pushing a `v*` tag also attaches them to a GitHub Release. For stable signing, set the secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. Or build locally
-(JDK 17, Android SDK, Gradle 8.10.2): `bun run build && gradle -p native/android assembleDebug`.
+(JDK 17, Android SDK, Gradle 8.11.1): `bun run build && gradle -p native/android assembleDebug`.
 Sideload with `adb install -r app-debug.apk`.
 
 | Limit in a browser | In the Android app |
