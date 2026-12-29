@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
                     Intent(this, PlayerActivity::class.java)
                         .putExtra("url", msg.getString("url"))
                         .putExtra("title", msg.optString("title"))
+                        .putExtra("live", msg.optBoolean("isLive"))
                         .putExtra("start", msg.optDouble("startSeconds", 0.0))
                 )
             }

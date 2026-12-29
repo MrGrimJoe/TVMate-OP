@@ -4,18 +4,13 @@ import {
   Captions,
   ChevronLeft,
   ChevronRight,
-  Gauge,
   Heart,
-  Info,
-  Keyboard,
   Loader2,
   Maximize,
   Minimize,
   Pause,
   PictureInPicture2,
   Play,
-  Radio,
-  Ratio,
   RefreshCw,
   RotateCcw,
   RotateCw,
@@ -74,7 +69,7 @@ export const PlayerOverlay: React.FC = () => {
   const [hudVisible, setHudVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<
-    null | 'tracks' | 'quality' | 'speed' | 'aspect' | 'stats' | 'shortcuts'
+    null | 'menu' | 'tracks' | 'quality' | 'speed' | 'aspect' | 'stats' | 'shortcuts'
   >(null);
   const [subLoadMsg, setSubLoadMsg] = useState('');
 
@@ -340,7 +335,19 @@ export const PlayerOverlay: React.FC = () => {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // Controls fade once the picture is moving, without waiting for a touch or mouse move.
+  useEffect(() => {
+    if (snap?.status === 'playing' && !activeDrawer) bumpHud();
+  }, [snap?.status, activeDrawer]);
+
   if (!activePlayback) return null;
+
+  const shown = hudVisible || snap?.status === 'paused' || Boolean(activeDrawer);
+  const live = activePlayback.isLive;
+  const played = snap?.duration ? (snap.currentTime / snap.duration) * 100 : 0;
+  const busy = ['loading', 'buffering', 'reconnecting', 'failed', 'unsupported', 'gateway_required', 'ended'].includes(snap?.status ?? '');
+  const icon = 'flex h-10 w-10 items-center justify-center text-white hover:text-white/70';
+  const big = 'pointer-events-auto flex items-center justify-center text-white drop-shadow-lg hover:text-white/70';
 
   const favKind =
     activePlayback.kind === 'channel' || activePlayback.kind === 'vod' || activePlayback.kind === 'camera'
@@ -473,7 +480,7 @@ export const PlayerOverlay: React.FC = () => {
             <Loader2 className="h-9 w-9 animate-spin text-accent-text" />
             <p className="mt-3 text-sm font-medium text-label">
               {snap.status === 'reconnecting'
-                ? 'Reconnecting…'
+                ? `Trying again (${snap.reconnectAttempt} of 3)…`
                 : snap.status === 'buffering'
                 ? 'Loading…'
                 : `Connecting to ${activePlayback.title}...`}
@@ -488,7 +495,7 @@ export const PlayerOverlay: React.FC = () => {
             <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10">
               <AlertTriangle className="h-6 w-6 text-amber-400" />
             </div>
-            <h3 className="mt-4 text-lg font-semibold text-label">This channel isn’t responding</h3>
+            <h3 className="mt-4 text-lg font-semibold text-label">{activePlayback.isLive ? 'This channel isn’t responding' : 'This video couldn’t be played'}</h3>
             {(activePlayback.kind !== 'channel' || activePlayback.preflightError) && <p className="mt-2 max-w-md text-sm text-label-2">{snap.errorMessage}</p>}
             <div className="mt-5 flex items-center gap-3">
               {!(snap.status === 'unsupported' && activePlayback.drm?.length) && (
@@ -563,7 +570,7 @@ export const PlayerOverlay: React.FC = () => {
               closePlayer();
             }}
             aria-label="Back to library"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-white/15"
+            className="flex h-10 w-10 shrink-0 items-center justify-center text-white hover:text-white/70"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
@@ -580,12 +587,6 @@ export const PlayerOverlay: React.FC = () => {
               </h2>
             </div>
             <div className="flex items-center gap-2 text-xs text-label-2">
-              {activePlayback.isLive && (
-                <span className="inline-flex items-center gap-1 font-medium text-red-400">
-                  <Radio className="h-3 w-3" />
-                  LIVE
-                </span>
-              )}
               {activePlayback.subtitle && (
                 <span className="truncate">{activePlayback.subtitle}</span>
               )}
@@ -617,7 +618,7 @@ export const PlayerOverlay: React.FC = () => {
                 })
               }
               aria-label="Toggle favorite"
-              className="flex h-10 w-10 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-white/15"
+              className="flex h-10 w-10 items-center justify-center text-white hover:text-white/70"
             >
               <Heart className={`h-4 w-4 ${favorited ? 'fill-amber-400 text-amber-400' : ''}`} />
             </button>
@@ -656,23 +657,6 @@ export const PlayerOverlay: React.FC = () => {
             }}
           />
 
-          <button
-            type="button"
-            onClick={() => setActiveDrawer(activeDrawer === 'stats' ? null : 'stats')}
-            aria-label="Stream technical info"
-            className="flex h-10 w-10 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-white/15"
-          >
-            <Info className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveDrawer(activeDrawer === 'shortcuts' ? null : 'shortcuts')}
-            aria-label="Keyboard shortcuts"
-            className="hidden sm:flex h-10 w-10 items-center justify-center rounded-lg bg-black/50 text-white hover:bg-white/15"
-          >
-            <Keyboard className="h-4 w-4" />
-          </button>
         </div>
       </div>
 
@@ -682,6 +666,24 @@ export const PlayerOverlay: React.FC = () => {
           className="absolute bottom-24 right-4 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6"
           onClick={(e) => e.stopPropagation()}
         >
+          {activeDrawer === 'menu' && (
+            <div className="space-y-1">
+              {([
+                ['quality', 'Quality'],
+                ['tracks', 'Audio and subtitles'],
+                ...(live ? [] : [['speed', 'Playback speed']]),
+                ['aspect', 'Screen fit'],
+                ['stats', 'Stream info'],
+                ['shortcuts', 'Keyboard shortcuts'],
+              ] as Array<['quality' | 'tracks' | 'speed' | 'aspect' | 'stats' | 'shortcuts', string]>).map(([id, label]) => (
+                <button key={id} type="button" onClick={() => setActiveDrawer(id)} className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm text-label hover:bg-white/5">
+                  <span>{label}</span>
+                  <ChevronRight className="h-4 w-4 text-label-3" />
+                </button>
+              ))}
+            </div>
+          )}
+
           {activeDrawer === 'quality' && (
             <div className="space-y-2">
               <p className="text-xs font-semibold text-label-2">Video Quality</p>
@@ -935,203 +937,90 @@ export const PlayerOverlay: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom VLC Control Bar */}
-      <div
-        className={`absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/95 via-black/80 to-transparent px-4 pb-4 pt-10 transition-opacity duration-200 lg:px-6 ${
-          hudVisible || snap?.status === 'paused' ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-      >
-        {/* Scrubber / Progress Bar */}
-        <div className="mb-3 flex items-center gap-3">
-          {snap?.seekable ? (
-            <>
-              <span className="w-12 text-right font-[var(--font-mono)] text-xs text-label tabular-nums">
-                {formatTime(snap.currentTime)}
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={snap.duration || 100}
-                step={0.5}
-                value={Math.min(snap.currentTime, snap.duration || 100)}
-                onChange={(e) => engineRef.current?.seekTo(Number(e.target.value))}
-                aria-label="Seek timeline"
-                className="h-1.5 flex-1 cursor-pointer accent-accent-text"
-              />
-              <span className="w-12 font-[var(--font-mono)] text-xs text-label-2 tabular-nums">
-                {formatTime(snap.duration)}
-              </span>
-            </>
-          ) : (
-            <div className="flex w-full items-center justify-between text-xs text-label-2">
-              <span className="inline-flex items-center gap-1.5">
-                <Radio className="h-3.5 w-3.5 text-red-400" />
-                Live
-              </span>
-              {snap?.currentTime ? (
-                <span className="font-[var(--font-mono)] tabular-nums">
-                  {formatTime(snap.currentTime)}
-                </span>
-              ) : null}
-            </div>
+      {/* Centre transport */}
+      {shown && !busy && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-12 bg-black/40">
+          {!live && snap?.seekable && (
+            <button type="button" onClick={() => engineRef.current?.seekRelative(-10)} aria-label="Rewind 10 seconds" className={`${big} h-12 w-12`}>
+              <RotateCcw className="h-8 w-8" />
+            </button>
+          )}
+          <button type="button" onClick={() => engineRef.current?.togglePlayPause()} aria-label={snap?.status === 'playing' ? 'Pause' : 'Play'} className={`${big} h-16 w-16`}>
+            {snap?.status === 'playing' ? <Pause className="h-10 w-10 fill-current" /> : <Play className="ml-1 h-10 w-10 fill-current" />}
+          </button>
+          {!live && snap?.seekable && (
+            <button type="button" onClick={() => engineRef.current?.seekRelative(10)} aria-label="Forward 10 seconds" className={`${big} h-12 w-12`}>
+              <RotateCw className="h-8 w-8" />
+            </button>
           )}
         </div>
+      )}
 
-        {/* Action Buttons Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 sm:gap-2">
+      {/* Bottom bar: timeline, then time on the left and options on the right */}
+      <div className={`absolute bottom-0 left-0 right-0 z-30 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10 transition-opacity duration-200 lg:px-6 ${shown ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+        {live ? (
+          // A live stream has no end to scrub to: the marker stays pinned at the right.
+          <div aria-hidden="true" className="relative mx-1 my-2 h-1 rounded-full bg-red-600">
+            <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-red-600" />
+          </div>
+        ) : snap?.seekable ? (
+          <input
+            type="range"
+            min={0}
+            max={snap.duration || 100}
+            step={0.5}
+            value={Math.min(snap.currentTime, snap.duration || 100)}
+            onChange={(e) => engineRef.current?.seekTo(Number(e.target.value))}
+            aria-label="Seek timeline"
+            className="scrub"
+            style={{ '--played': `${played}%` } as React.CSSProperties}
+          />
+        ) : null}
+
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1">
             {adjacentTargets.prev && (
-              <button
-                type="button"
-                onClick={() => playMedia(adjacentTargets.prev!)}
-                aria-label="Previous"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
-              >
+              <button type="button" onClick={() => playMedia(adjacentTargets.prev!)} aria-label="Previous" className={icon}>
                 <ChevronLeft className="h-5 w-5" />
               </button>
             )}
-
-            {snap?.seekable && (
-              <button
-                type="button"
-                onClick={() => engineRef.current?.seekRelative(-10)}
-                aria-label="Rewind 10 seconds"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => engineRef.current?.togglePlayPause()}
-              aria-label={snap?.status === 'playing' ? 'Pause' : 'Play'}
-              className="flex h-11 w-11 items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-pressed"
-            >
-              {snap?.status === 'playing' ? (
-                <Pause className="h-5 w-5 fill-current" />
-              ) : (
-                <Play className="h-5 w-5 fill-current ml-0.5" />
-              )}
-            </button>
-
-            {snap?.seekable && (
-              <button
-                type="button"
-                onClick={() => engineRef.current?.seekRelative(10)}
-                aria-label="Forward 10 seconds"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
-              >
-                <RotateCw className="h-4 w-4" />
-              </button>
-            )}
-
             {adjacentTargets.next && (
-              <button
-                type="button"
-                onClick={() => playMedia(adjacentTargets.next!)}
-                aria-label="Next"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
-              >
+              <button type="button" onClick={() => playMedia(adjacentTargets.next!)} aria-label="Next" className={icon}>
                 <ChevronRight className="h-5 w-5" />
               </button>
             )}
-
-            {/* Volume */}
-            <div className="ml-1 flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => engineRef.current?.toggleMute()}
-                aria-label={snap?.muted ? 'Unmute' : 'Mute'}
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
-              >
-                {snap?.muted || snap?.volume === 0 ? (
-                  <VolumeX className="h-4 w-4" />
-                ) : (
-                  <Volume2 className="h-4 w-4" />
-                )}
+            <button type="button" onClick={() => engineRef.current?.toggleMute()} aria-label={snap?.muted ? 'Unmute' : 'Mute'} className={icon}>
+              {snap?.muted || snap?.volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <input type="range" min={0} max={1} step={0.05} value={snap?.muted ? 0 : snap?.volume ?? 1} onChange={(e) => engineRef.current?.setVolume(Number(e.target.value))} aria-label="Volume" className="hidden h-1 w-20 cursor-pointer accent-white sm:block" />
+            {live ? (
+              // Pausing falls behind; pressing LIVE reloads at the newest picture.
+              <button type="button" onClick={() => void engineRef.current?.retry()} aria-label="Go to live" className="ml-2 inline-flex items-center gap-1.5 text-xs font-semibold text-white">
+                <span className={`h-2 w-2 rounded-full ${snap?.status === 'paused' ? 'bg-white/40' : 'bg-red-600'}`} />
+                LIVE
               </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={snap?.muted ? 0 : snap?.volume ?? 1}
-                onChange={(e) => engineRef.current?.setVolume(Number(e.target.value))}
-                aria-label="Volume"
-                className="hidden sm:block h-1 w-20 cursor-pointer accent-accent-text"
-              />
-            </div>
+            ) : (
+              snap?.seekable && (
+                <span className="ml-2 whitespace-nowrap font-[var(--font-mono)] text-xs tabular-nums text-white">
+                  {formatTime(snap.currentTime)} / {formatTime(snap.duration)}
+                </span>
+              )
+            )}
           </div>
 
-          {/* Right VLC Menus */}
-          <div className="flex items-center gap-1 sm:gap-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveDrawer(activeDrawer === 'tracks' ? null : 'tracks')}
-              title="Audio & Subtitles"
-              className={`flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ${
-                activeDrawer === 'tracks' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
-              }`}
-            >
-              <Captions className="h-4 w-4" />
-              <span className="hidden md:inline">Audio / Sub</span>
+          <div className="flex shrink-0 items-center gap-1">
+            <button type="button" onClick={() => setActiveDrawer(activeDrawer === 'tracks' ? null : 'tracks')} aria-label="Audio and subtitles" className={icon}>
+              <Captions className="h-5 w-5" />
             </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveDrawer(activeDrawer === 'quality' ? null : 'quality')}
-              title="Video Quality"
-              className={`flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium ${
-                activeDrawer === 'quality' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
-              }`}
-            >
-              <Settings2 className="h-4 w-4" />
-              <span className="hidden md:inline">Quality</span>
+            <button type="button" onClick={() => setActiveDrawer(activeDrawer ? null : 'menu')} aria-label="Settings" className={icon}>
+              <Settings2 className="h-5 w-5" />
             </button>
-
-            {!activePlayback.isLive && (
-              <button
-                type="button"
-                onClick={() => setActiveDrawer(activeDrawer === 'speed' ? null : 'speed')}
-                title="Playback Speed"
-                className={`flex h-10 items-center gap-1 rounded-lg px-2.5 font-[var(--font-mono)] text-xs tabular-nums ${
-                  activeDrawer === 'speed' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
-                }`}
-              >
-                <Gauge className="h-4 w-4" />
-                <span>{snap?.playbackRate || 1}x</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setActiveDrawer(activeDrawer === 'aspect' ? null : 'aspect')}
-              title="Aspect Ratio"
-              className={`flex h-10 w-10 items-center justify-center rounded-lg ${
-                activeDrawer === 'aspect' ? 'bg-accent text-white' : 'text-white hover:bg-white/10'
-              }`}
-            >
-              <Ratio className="h-4 w-4" />
-            </button>
-
             {typeof document !== 'undefined' && document.pictureInPictureEnabled && (
-              <button
-                type="button"
-                onClick={() => void engineRef.current?.togglePictureInPicture()}
-                aria-label="Picture-in-Picture"
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
-              >
+              <button type="button" onClick={() => void engineRef.current?.togglePictureInPicture()} aria-label="Picture-in-Picture" className={icon}>
                 <PictureInPicture2 className="h-4 w-4" />
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-white hover:bg-white/10"
-            >
+            <button type="button" onClick={() => void toggleFullscreen()} aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'} className={`${icon} [@media(pointer:coarse)]:hidden`}>
               {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>
           </div>

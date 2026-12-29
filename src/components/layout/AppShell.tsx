@@ -155,7 +155,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             aria-label="TVmate OP home"
             className="flex shrink-0 items-center gap-2.5 text-left whitespace-nowrap"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-surface">
+            <span className="flex h-7 w-7 items-center justify-center">
               <span className="ml-0.5 h-0 w-0 border-y-[5px] border-y-transparent border-l-[8px] border-l-accent-text" />
             </span>
             <span className="hidden font-[var(--font-display)] text-base font-bold tracking-tight text-label sm:inline">

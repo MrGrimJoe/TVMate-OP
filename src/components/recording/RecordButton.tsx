@@ -66,7 +66,7 @@ export const RecordButton: React.FC<Props> = ({ title, sourceKind, sourceId, sou
 
   const base =
     tone === 'overlay'
-      ? 'h-10 rounded-lg bg-black/50 text-white hover:bg-white/15'
+      ? 'h-10 text-white hover:text-white/70'
       : 'h-7 rounded text-label-2 hover:bg-white/5 hover:text-white';
   const disabled = Boolean(unavailableReason) || !rec.supported;
   const reason = unavailableReason ?? (!rec.supported ? 'This browser cannot record video.' : undefined);

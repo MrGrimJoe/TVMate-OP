@@ -79,7 +79,7 @@ export const SettingsView: React.FC = () => {
 <button type="button" onClick={() => setPage(null)} className="min-h-[44px] text-sm font-medium text-accent-text">‹ Settings</button>
 ) : (
 <>
-<h1 className="text-3xl font-bold tracking-tight text-label">Settings</h1>
+<h1 className="sr-only">Settings</h1>
 <div className="divide-y divide-white/[0.08] overflow-hidden rounded-2xl bg-surface">
 {PAGES.map(([id, label]) => (
 <button key={id} type="button" onClick={() => setPage(id)} className="flex min-h-[52px] w-full items-center justify-between px-4 text-left text-base text-label active:bg-hover">

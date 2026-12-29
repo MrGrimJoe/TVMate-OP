@@ -54,7 +54,7 @@ export const ChannelDetail: React.FC<{
           type="button"
           onClick={onToggleMute}
           aria-label={muted ? 'Unmute preview' : 'Mute preview'}
-          className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center rounded-lg bg-black/60 text-label hover:bg-black/80"
+          className="absolute bottom-2 right-2 flex h-10 w-10 items-center justify-center text-white drop-shadow hover:text-white/70"
         >
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
         </button>

@@ -363,9 +363,16 @@ export const LiveTvView: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <button type="button" aria-label="Full screen" onClick={() => playFullscreen(selected)} className="absolute bottom-1 right-1 flex h-11 w-11 items-center justify-center rounded-lg bg-black/50 text-white">
-                <Maximize className="h-5 w-5" />
-              </button>
+              <>
+                {['loading', 'buffering', 'reconnecting'].includes(snapshot?.status ?? '') && (
+                  <p role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-label-2">
+                    {snapshot?.status === 'reconnecting' ? `Trying again (${snapshot.reconnectAttempt} of 3)…` : 'Connecting…'}
+                  </p>
+                )}
+                <button type="button" aria-label="Full screen" onClick={() => playFullscreen(selected)} className="absolute bottom-1 right-1 flex h-11 w-11 items-center justify-center text-white drop-shadow">
+                  <Maximize className="h-5 w-5" />
+                </button>
+              </>
             )}
           </div>
           <div className="min-w-0 px-3 py-2">

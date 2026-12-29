@@ -35,11 +35,11 @@ describe('movie lists', () => {
   });
 
   it('says so when movies still do not load', async () => {
-    xtream(2);
+    xtream(99);
     const out = await syncXtreamSource('x', cfg);
     expect(out.vod).toHaveLength(0);
     expect(out.warnings.join(' ')).toContain('VOD streams did not load');
-  });
+  }, 20_000);
 
   it('files /movie/ addresses as movies even without an extension', () => {
     const out = parseM3uPlaylist('#EXTM3U\n#EXTINF:-1,Film\nhttp://p.example/movie/u/p/42\n', 's');

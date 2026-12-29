@@ -1,3 +1,4 @@
+import { fetchRetry } from '../net/retry';
 import { describeReply, parsePortalJson } from '../net/portalJson';
 import { archiveDays } from '../catchup/catchup';
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
@@ -104,7 +105,7 @@ async function fetchJsonWithDiagnostics<T>(url: string, label: string, timeoutMs
   assertNotMixedContent(url, label);
   let res: Response;
   try {
-    res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetchRetry(url, timeoutMs);
   } catch (err) {
     throw explainFetchError(err, url, label);
   }
@@ -320,7 +321,7 @@ export async function fetchXtreamXmltv(config: XtreamConfig): Promise<string> {
   assertNotMixedContent(url, 'The provider guide');
   let res: Response;
   try {
-    res = await fetch(url, { method: 'GET', signal: AbortSignal.timeout(90_000) });
+    res = await fetchRetry(url, 90_000);
   } catch (err) {
     throw explainFetchError(err, url, 'The provider guide');
   }

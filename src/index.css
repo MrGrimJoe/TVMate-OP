@@ -179,3 +179,11 @@ html[data-tv='true'] body {
   button[aria-label] { min-width: 44px; }
   input, select, textarea { font-size: 17px !important; }
 }
+
+/* Player timeline: thin track filled up to the playhead. */
+input.scrub { appearance: none; display: block; width: 100%; height: 1.25rem; margin: 0; background: transparent; cursor: pointer; }
+input.scrub::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, #e50914 var(--played), rgb(255 255 255 / 0.3) var(--played)); }
+input.scrub::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; margin-top: -4.5px; border-radius: 50%; background: #e50914; }
+input.scrub::-moz-range-track { height: 4px; background: rgb(255 255 255 / 0.3); }
+input.scrub::-moz-range-progress { height: 4px; background: #e50914; }
+input.scrub::-moz-range-thumb { width: 13px; height: 13px; border: 0; background: #e50914; }

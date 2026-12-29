@@ -103,3 +103,14 @@ saved ones are kept and a warning says so. An encrypted vault must be unlocked f
 ## Full screen
 
 On a phone or tablet, full screen stays landscape. iPhone browsers do not allow a page to do this.
+
+## When something does not load
+
+TVmate OP tries again by itself: provider requests twice, playback three times (movies resume where they stopped).
+A wrong password or a refused account is reported at once. In the Android player, tap the screen or press OK on the
+remote to show the controls.
+
+## Player controls
+
+Play and skip 10 seconds are in the middle. Captions, settings (quality, speed, screen fit, stream info),
+picture-in-picture and (on desktop) full screen are at the bottom right. On live streams, press LIVE to catch up.

@@ -38,6 +38,7 @@ html[data-theme='light'] [class~="bg-white/10"] { background-color: rgb(15 23 42
 html[data-theme='light'] [class~="bg-white/15"] { background-color: rgb(15 23 42 / 0.083); }
 html[data-theme='light'] [class~="bg-white/20"] { background-color: rgb(15 23 42 / 0.11); }
 html[data-theme='light'] [class~="bg-white/30"] { background-color: rgb(15 23 42 / 0.165); }
+html[data-theme='light'] [class~="bg-white/40"] { background-color: rgb(15 23 42 / 0.2); }
 html[data-theme='light'] [class~="bg-white/[0.07]"] { background-color: rgb(15 23 42 / 0.039); }
 html[data-theme='light'] [class~="border-white/10"] { border-color: rgb(15 23 42 / 0.16); }
 html[data-theme='light'] [class~="border-white/15"] { border-color: rgb(15 23 42 / 0.23); }
@@ -50,8 +51,6 @@ html[data-theme='light'] [class~="border-white/[0.1]"] { border-color: rgb(15 23
 html[data-theme='light'] [class~="divide-white/[0.05]"] > :not(:last-child) { border-color: rgb(15 23 42 / 0.09); }
 html[data-theme='light'] [class~="divide-white/[0.06]"] > :not(:last-child) { border-color: rgb(15 23 42 / 0.104); }
 html[data-theme='light'] [class~="divide-white/[0.08]"] > :not(:last-child) { border-color: rgb(15 23 42 / 0.132); }
-html[data-theme='light'] [class~="hover:bg-white/10"]:hover { background-color: rgb(15 23 42 / 0.055); }
-html[data-theme='light'] [class~="hover:bg-white/15"]:hover { background-color: rgb(15 23 42 / 0.083); }
 html[data-theme='light'] [class~="hover:bg-white/5"]:hover { background-color: rgb(15 23 42 / 0.028); }
 html[data-theme='light'] [class~="hover:bg-white/[0.03]"]:hover { background-color: rgb(15 23 42 / 0.017); }
 html[data-theme='light'] [class~="hover:bg-white/[0.04]"]:hover { background-color: rgb(15 23 42 / 0.022); }
@@ -62,6 +61,7 @@ html[data-theme='light'] [data-force-dark] [class~="bg-white/10"] { background-c
 html[data-theme='light'] [data-force-dark] [class~="bg-white/15"] { background-color: rgb(255 255 255 / 0.15); }
 html[data-theme='light'] [data-force-dark] [class~="bg-white/20"] { background-color: rgb(255 255 255 / 0.2); }
 html[data-theme='light'] [data-force-dark] [class~="bg-white/30"] { background-color: rgb(255 255 255 / 0.3); }
+html[data-theme='light'] [data-force-dark] [class~="bg-white/40"] { background-color: rgb(255 255 255 / 0.4); }
 html[data-theme='light'] [data-force-dark] [class~="bg-white/[0.07]"] { background-color: rgb(255 255 255 / 0.07); }
 html[data-theme='light'] [data-force-dark] [class~="border-white/10"] { border-color: rgb(255 255 255 / 0.1); }
 html[data-theme='light'] [data-force-dark] [class~="border-white/15"] { border-color: rgb(255 255 255 / 0.15); }
@@ -74,8 +74,6 @@ html[data-theme='light'] [data-force-dark] [class~="border-white/[0.1]"] { borde
 html[data-theme='light'] [data-force-dark] [class~="divide-white/[0.05]"] > :not(:last-child) { border-color: rgb(255 255 255 / 0.05); }
 html[data-theme='light'] [data-force-dark] [class~="divide-white/[0.06]"] > :not(:last-child) { border-color: rgb(255 255 255 / 0.06); }
 html[data-theme='light'] [data-force-dark] [class~="divide-white/[0.08]"] > :not(:last-child) { border-color: rgb(255 255 255 / 0.08); }
-html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/10"]:hover { background-color: rgb(255 255 255 / 0.1); }
-html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/15"]:hover { background-color: rgb(255 255 255 / 0.15); }
 html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/5"]:hover { background-color: rgb(255 255 255 / 0.05); }
 html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/[0.03]"]:hover { background-color: rgb(255 255 255 / 0.03); }
 html[data-theme='light'] [data-force-dark] [class~="hover:bg-white/[0.04]"]:hover { background-color: rgb(255 255 255 / 0.04); }

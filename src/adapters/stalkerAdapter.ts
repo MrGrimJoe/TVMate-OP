@@ -1,3 +1,4 @@
+import { fetchRetry } from '../net/retry';
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { describeReply, parsePortalJson } from '../net/portalJson';
 import { hasNativeFetch } from '../platform/host';
@@ -148,7 +149,7 @@ async function callRaw(
 
   let res: Response;
   try {
-    res = await fetch(url, { method: 'GET', headers, signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetchRetry(url, timeoutMs, { headers });
   } catch (err) {
     const problem = explainFetchError(err, url, label);
     if (problem.code === 'blocked_or_unreachable') {

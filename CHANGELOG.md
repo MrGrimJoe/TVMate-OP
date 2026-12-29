@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Fixed: the phone channel preview was a silent black box while connecting or retrying.
+- Fixed: a movie with no artwork showed an empty banner, a second placeholder and its name three times.
+- Plainer screens: fewer boxes, borders and backgrounds on the header, filters and preview buttons.
+- New player layout: play and skip in the middle, timeline and time below, one settings menu for the rest.
+- Live streams show a red timeline pinned at the end, with a LIVE button that jumps back to the newest picture.
+- Controls now fade on their own once playback starts.
+- Settings no longer repeats its title under the header.
+- Movies and episodes now try again up to 3 times and resume where they stopped, not only live channels.
+- Android player: play/pause, seek bar, -10s/+10s, audio and subtitles, speed and screen fit, usable by touch or remote.
+  It also retries before reporting an error.
+- Provider requests are retried after a dropped connection or a busy server. Refused sign-ins are not repeated.
 - Add link is simpler: name sits under the address, provider sign-in (username or MAC address) happens on the same screen,
   and the explanatory paragraphs are gone.
 - Stalker: new sources no longer send a device ID or serial made up from the MAC. Enter the ones your provider gave you,

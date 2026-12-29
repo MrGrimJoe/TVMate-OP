@@ -74,7 +74,7 @@ export const VodView: React.FC = () => {
             aria-label="Sort movies"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'recent' | 'title' | 'year')}
-            className="h-9 rounded-lg border border-white/10 bg-surface px-3 text-xs font-medium text-label"
+            className="h-9 rounded-lg bg-transparent px-2 text-xs font-medium text-label"
           >
             <option value="recent">Recently Added</option>
             <option value="title">Title A–Z</option>
@@ -93,7 +93,7 @@ export const VodView: React.FC = () => {
             className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               selectedCategory === cat
                 ? 'bg-accent text-white'
-                : 'bg-surface text-label-2 hover:bg-elevated hover:text-label'
+                : 'text-label-2 hover:text-label'
             }`}
           >
             {cat}
@@ -205,32 +205,28 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
           type="button"
           onClick={onClose}
           aria-label="Close movie details"
-          className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-lg bg-black/70 text-white hover:bg-black"
+          className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center text-white drop-shadow hover:text-white/70"
         >
           <X className="h-4 w-4" />
         </button>
 
-        {/* Backdrop banner */}
-        <div className="relative h-56 sm:h-72 w-full bg-canvas">
-          <MediaArtwork
-            src={item.backdrop || item.poster}
-            alt={item.title}
-            kind="backdrop"
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/55 to-transparent" />
-        </div>
+        {item.backdrop && (
+          <div className="relative h-56 w-full sm:h-72">
+            <MediaArtwork src={item.backdrop} alt={item.title} kind="backdrop" className="h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-surface via-surface/55 to-transparent" />
+          </div>
+        )}
 
-        <div className="relative -mt-20 px-5 pb-6 sm:px-7">
+        <div className={`relative px-5 pb-6 sm:px-7 ${item.backdrop ? '-mt-20' : 'pt-16'}`}>
           <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
-            <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-canvas shadow-xl sm:w-40">
+            {item.poster && <div className="w-32 shrink-0 overflow-hidden rounded-lg sm:w-40">
               <MediaArtwork
                 src={item.poster}
                 alt={item.title}
                 kind="poster"
                 className="aspect-[2/3] w-full object-cover"
               />
-            </div>
+            </div>}
 
             <div className="flex-1 space-y-2.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-label-2">
@@ -281,7 +277,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                     <button
                       type="button"
                       onClick={() => launchPlay(false)}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-elevated px-4 text-sm font-medium text-label hover:bg-hover"
+                      className="inline-flex h-10 items-center gap-2 px-2 text-sm font-medium text-label hover:text-label-2"
                     >
                       <RotateCcw className="h-4 w-4" />
                       <span>Start Over</span>
@@ -310,7 +306,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                       image: item.poster,
                     })
                   }
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-elevated px-4 text-sm font-medium text-label hover:bg-hover"
+                  className="inline-flex h-10 items-center gap-2 px-2 text-sm font-medium text-label hover:text-label-2"
                 >
                   <Heart className={`h-4 w-4 ${fav ? 'fill-amber-400 text-amber-400' : ''}`} />
                   <span>{fav ? 'Favorited' : 'Favorite'}</span>

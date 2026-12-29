@@ -224,14 +224,14 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
           type="button"
           onClick={onClose}
           aria-label="Close series details"
-          className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-lg bg-black/70 text-white hover:bg-black"
+          className="absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center text-white drop-shadow hover:text-white/70"
         >
           <X className="h-4 w-4" />
         </button>
 
         {/* Series Header */}
         <div className="flex flex-col gap-5 border-b border-white/[0.07] p-5 sm:flex-row sm:p-7">
-          <div className="w-32 shrink-0 overflow-hidden rounded-lg border border-white/15 bg-canvas sm:w-40">
+          <div className="w-32 shrink-0 overflow-hidden rounded-lg sm:w-40">
             <MediaArtwork
               src={item.poster}
               alt={item.title}

@@ -1,3 +1,4 @@
+import { fetchRetry } from '../net/retry';
 import { splitSeries } from './m3uSeries';
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { localDb } from '../db/indexedDb';
@@ -32,7 +33,7 @@ async function fetchText(url: string, label: string, timeoutMs = FETCH_TIMEOUT_M
   assertNotMixedContent(url, label);
   let res: Response;
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    res = await fetchRetry(url, timeoutMs);
   } catch (err) {
     throw explainFetchError(err, url, label);
   }

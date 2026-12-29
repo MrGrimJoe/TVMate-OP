@@ -100,10 +100,12 @@ describe('reconnecting', () => {
     expect(startHls).toHaveBeenCalledTimes(2);
   });
 
-  it('never reconnects on-demand video or errors marked not retriable', async () => {
+  it('retries on-demand video too, but never errors marked not retriable', async () => {
     const vod = makeEngine();
     startHls.mockImplementation(async (host: EngineHost) => host.fail('boom'));
     await vod.engine.load(target({ isLive: false }));
+    expect(vod.snap().status).toBe('reconnecting');
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(vod.snap().status).toBe('failed');
 
     const drm = makeEngine();
@@ -202,7 +204,10 @@ describe('MPEG-TS', () => {
   it('reports a loader that cannot start', async () => {
     const { engine, snap } = makeEngine();
     startMpegts.mockRejectedValue(new Error('This browser cannot play MPEG-TS'));
+    vi.useFakeTimers();
     await engine.load(target({ streamUrl: 'https://cdn.example/stream.ts', formatHint: 'mpegts', isLive: false }));
+    await vi.advanceTimersByTimeAsync(20_000);
+    vi.useRealTimers();
     expect(snap().status).toBe('failed');
     expect(snap().errorMessage).toMatch(/cannot play MPEG-TS/);
   });

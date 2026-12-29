@@ -1,6 +1,14 @@
 package app.tvmate.op
 
 import android.content.Intent
+import android.widget.TextView
+import android.widget.SeekBar
+import android.widget.LinearLayout
+import android.view.View
+import android.view.MotionEvent
+import android.os.Looper
+import android.os.Handler
+import android.graphics.Color
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Bundle
@@ -24,19 +32,28 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var video: VLCVideoLayout
     private var multicast: WifiManager.MulticastLock? = null
 
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var bar: FrameLayout
+    private lateinit var seekBar: SeekBar
+    private lateinit var clock: TextView
+    private lateinit var status: TextView
+    private lateinit var playButton: Button
+    private val hide = Runnable { bar.visibility = View.GONE }
+    private var attempts = 0
+    private var position = 0L
+    private var live = false
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         video = VLCVideoLayout(this)
-        val controls = Button(this).apply {
-            text = "CC / Audio"
-            isAllCaps = false
-            alpha = 0.8f
-            setOnClickListener { chooseTracks() }
-        }
+        live = intent.getBooleanExtra("live", false)
         setContentView(FrameLayout(this).apply {
             addView(video)
-            addView(controls, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(32, 32, 32, 32) })
+            status = TextView(context).apply { setTextColor(Color.WHITE); textSize = 16f; text = "Connecting…" }
+            addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            bar = buildControls()
+            addView(bar, FrameLayout.LayoutParams(-1, -1))
         })
         val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
         multicast = wifi.createMulticastLock("tvmate").apply { acquire() }
@@ -63,19 +80,150 @@ class PlayerActivity : ComponentActivity() {
         }
         val start = intent.getDoubleExtra("start", 0.0)
         if (start > 3) media.addOption(":start-time=$start")
+        position = (start * 1000).toLong()
         player.media = media
         media.release()
 
         player.setEventListener { event ->
             when (event.type) {
-                MediaPlayer.Event.EndReached -> finish()
-                MediaPlayer.Event.EncounteredError -> {
-                    setResult(RESULT_OK, Intent().putExtra("error", "This stream could not be played."))
-                    finish()
+                MediaPlayer.Event.Playing -> { status.text = ""; playButton.text = "Pause" }
+                MediaPlayer.Event.Paused -> playButton.text = "Play"
+                MediaPlayer.Event.TimeChanged -> {
+                    // Real progress means the stream recovered.
+                    if (event.timeChanged > 0) { attempts = 0; status.text = ""; if (!live) position = event.timeChanged }
+                    showTime()
                 }
+                MediaPlayer.Event.EndReached -> if (live) reconnect() else finish()
+                MediaPlayer.Event.EncounteredError -> reconnect()
             }
         }
         Toast.makeText(this, intent.getStringExtra("title"), Toast.LENGTH_SHORT).show()
+        showControls()
+    }
+
+    /** Three more tries, resuming a movie where it stopped, before giving up. */
+    private fun reconnect() {
+        if (attempts >= 3) {
+            setResult(RESULT_OK, Intent().putExtra("error", "This stream could not be played after 3 tries."))
+            finish()
+            return
+        }
+        attempts++
+        status.text = "Trying again ($attempts of 3)…"
+        handler.postDelayed({
+            player.stop()
+            player.media?.let { m ->
+                if (position > 3000) m.addOption(":start-time=${position / 1000}")
+                player.media = m
+                m.release()
+            }
+            player.play()
+        }, attempts * 2000L)
+    }
+
+    private fun button(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        setTextColor(Color.WHITE)
+        // Borderless, but still highlights when the remote lands on it.
+        val ripple = android.util.TypedValue()
+        context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+        setBackgroundResource(ripple.resourceId)
+        isAllCaps = false
+        minWidth = 0
+        minimumWidth = 0
+        setOnClickListener { action(); showControls() }
+    }
+
+    private fun buildControls(): FrameLayout {
+        clock = TextView(this).apply { setTextColor(Color.WHITE) }
+        seekBar = SeekBar(this).apply {
+            max = 1000
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar, value: Int, fromUser: Boolean) {
+                    if (fromUser && player.length > 0) { player.time = player.length * value / 1000; showControls() }
+                }
+                override fun onStartTrackingTouch(s: SeekBar) {}
+                override fun onStopTrackingTouch(s: SeekBar) {}
+            })
+        }
+        playButton = button("Pause") { togglePlay() }
+        val transport = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            if (!live) addView(button("−10s") { seek(-10_000) }.apply { textSize = 18f })
+            addView(playButton.apply { textSize = 22f })
+            if (!live) addView(button("+10s") { seek(10_000) }.apply { textSize = 18f })
+        }
+        val options = LinearLayout(this).apply {
+            gravity = Gravity.END
+            addView(button("Audio / CC") { chooseTracks() })
+            if (!live) addView(button("Speed") { chooseSpeed() })
+            addView(button("Screen") { nextScale() })
+        }
+        val red = android.content.res.ColorStateList.valueOf(0xFFE50914.toInt())
+        seekBar.progressTintList = red
+        seekBar.thumbTintList = red
+        if (live) {
+            // Pinned at the end: a live stream cannot be scrubbed.
+            seekBar.progress = seekBar.max
+            seekBar.isEnabled = false
+            seekBar.isFocusable = false
+            clock.text = "● LIVE"
+            clock.setTextColor(0xFFE50914.toInt())
+        }
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(24, 8, 24, 8)
+            addView(seekBar, LinearLayout.LayoutParams(-1, -2))
+            addView(LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(clock, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(options)
+            })
+        }
+        return FrameLayout(this).apply {
+            addView(transport, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        }
+    }
+
+    private fun showControls() {
+        val wasHidden = bar.visibility != View.VISIBLE
+        bar.visibility = View.VISIBLE
+        if (wasHidden || !bar.hasFocus()) playButton.requestFocus()
+        handler.removeCallbacks(hide)
+        handler.postDelayed(hide, 5000)
+    }
+
+    private fun showTime() {
+        fun fmt(ms: Long) = android.text.format.DateUtils.formatElapsedTime(ms / 1000)
+        if (live || player.length <= 0) return
+        clock.text = "${fmt(player.time)} / ${fmt(player.length)}"
+        if (!seekBar.isPressed) seekBar.progress = (player.time * 1000 / player.length).toInt()
+    }
+
+    private fun togglePlay() { if (player.isPlaying) player.pause() else player.play() }
+
+    private fun chooseSpeed() {
+        val rates = floatArrayOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Playback speed")
+            .setItems(rates.map { "${it}x" }.toTypedArray()) { _, i -> player.rate = rates[i] }
+            .show()
+    }
+
+    private fun nextScale() {
+        val scales = MediaPlayer.ScaleType.values()
+        player.videoScale = scales[(player.videoScale.ordinal + 1) % scales.size]
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            val wasHidden = bar.visibility != View.VISIBLE
+            showControls()
+            if (wasHidden) return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onStart() {
@@ -92,12 +240,17 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
+        val open = bar.visibility == View.VISIBLE
+        if (open) showControls() // With the bar open, the remote moves between its buttons.
         when (code) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ->
-                if (player.isPlaying) player.pause() else player.play()
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> seek(-10_000)
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seek(10_000)
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CAPTIONS -> chooseTracks()
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> togglePlay()
+            KeyEvent.KEYCODE_MEDIA_REWIND -> seek(-10_000)
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seek(10_000)
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_CAPTIONS -> chooseTracks()
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (open) return super.onKeyDown(code, event) else seek(-10_000)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (open) return super.onKeyDown(code, event) else seek(10_000)
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN ->
+                if (open) return super.onKeyDown(code, event) else showControls()
             else -> return super.onKeyDown(code, event)
         }
         return true
@@ -126,6 +279,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         player.setEventListener(null)
         player.release()
         vlc.release()

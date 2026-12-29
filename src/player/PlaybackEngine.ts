@@ -179,7 +179,7 @@ export class PlaybackEngine {
     video.playbackRate = this.snapshot.playbackRate;
 
     const onPause = () => {
-      if (this.snapshot.status !== 'ended' && this.snapshot.status !== 'failed') {
+      if (!['ended', 'failed', 'reconnecting'].includes(this.snapshot.status)) {
         this.emit({ status: 'paused' });
       }
     };
@@ -393,7 +393,7 @@ export class PlaybackEngine {
 
     this.emit({
       status: 'loading',
-      currentTime: 0,
+      currentTime: opts?.isReconnect ? this.snapshot.currentTime : 0,
       duration: 0,
       bufferedEnd: 0,
       isLive: target.isLive,
@@ -631,11 +631,15 @@ export class PlaybackEngine {
     if (
       opts?.retriable !== false &&
       this.autoReconnectEnabled &&
-      this.currentTarget?.isLive &&
       attempt <= 3 &&
       !this.destroyed
     ) {
       const delayMs = Math.min(8000, attempt * 2000);
+      // A movie or episode carries on from where it stopped.
+      const at = this.snapshot.currentTime;
+      if (!this.currentTarget.isLive && at > 3) {
+        this.currentTarget = { ...this.currentTarget, resumePositionSeconds: at };
+      }
       this.emit({
         status: 'reconnecting',
         reconnectAttempt: attempt,
@@ -656,8 +660,12 @@ export class PlaybackEngine {
 
   async retry(): Promise<void> {
     if (!this.currentTarget) return;
+    const at = this.snapshot.currentTime;
+    const target = !this.currentTarget.isLive && at > 3
+      ? { ...this.currentTarget, resumePositionSeconds: at }
+      : this.currentTarget;
     this.emit({ reconnectAttempt: 0 });
-    await this.load(this.currentTarget);
+    await this.load(target);
   }
 
   togglePlayPause(): void {
