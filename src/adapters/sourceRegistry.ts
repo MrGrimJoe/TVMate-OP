@@ -70,13 +70,25 @@ export function streamNeedsResolution(url: string): boolean {
   return isStalkerPlaceholder(url) || hasXtreamCredentialTokens(url);
 }
 
+async function stalkerConfig(source: MediaSource, password?: string) {
+  return {
+    portalUrl: source.url!,
+    macAddress: source.macAddress!,
+    username: source.username,
+    password: password ?? (await resolveSourceSecret(source)),
+    deviceId: source.stalkerDeviceId,
+    serialNumber: source.stalkerSerial,
+    generatedIds: source.stalkerGeneratedIds ?? Boolean(source.lastSyncedAt),
+  };
+}
+
 export async function resolveStreamUrl(url: string, sourceId: string, sources: MediaSource[]): Promise<string> {
   if (isStalkerPlaceholder(url)) {
     const portal = sources.find((s) => s.id === sourceId);
     if (!portal || portal.type !== 'stalker' || !portal.url || !portal.macAddress) {
       throw new Error('The source for this stream was removed, so it can no longer be played.');
     }
-    return resolveStalkerStream({ portalUrl: portal.url, macAddress: portal.macAddress }, cmdFromPlaceholder(url));
+    return resolveStalkerStream(await stalkerConfig(portal), cmdFromPlaceholder(url));
   }
   if (!hasXtreamCredentialTokens(url)) return url;
   const source = sources.find((s) => s.id === sourceId);
@@ -109,10 +121,7 @@ export async function testSourceConnection(
     if (!source.url || !source.macAddress) {
       return { ok: false, message: 'Portal URL and MAC address are required.' };
     }
-    return testStalkerConnection({
-      portalUrl: source.url,
-      macAddress: source.macAddress,
-    });
+    return testStalkerConnection(await stalkerConfig(source, overrideSecret));
   }
 
   if (source.type === 'm3u' || source.type === 'xmltv') {
@@ -409,10 +418,7 @@ export async function refreshSourceData(
     if (!source.url || !source.macAddress) {
       throw new Error('Stalker source requires portal URL and MAC address.');
     }
-    const synced = await syncStalkerSource(source.id, {
-      portalUrl: source.url,
-      macAddress: source.macAddress,
-    });
+    const synced = await syncStalkerSource(source.id, await stalkerConfig(source));
     warnings.push(...synced.warnings);
     const live = await storeChannels(source.id, synced.channels, replaceAll, warnings);
     const movies = await storeVod(source.id, synced.vod, replaceAll, warnings);

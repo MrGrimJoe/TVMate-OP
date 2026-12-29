@@ -21,6 +21,14 @@ export interface StalkerConfig {
   portalUrl: string;
   macAddress: string;
   token?: string;
+  /** Optional login, for portals whose profile asks for one. */
+  username?: string;
+  password?: string;
+  /** Identity the provider registered for this box. */
+  deviceId?: string;
+  serialNumber?: string;
+  /** Sources synced before this option existed already sent IDs made from the MAC, so they keep doing so. */
+  generatedIds?: boolean;
 }
 
 export interface StalkerSyncResult {
@@ -187,26 +195,49 @@ async function openSession(config: StalkerConfig, endpoint: string): Promise<str
     throw new NetworkProblem('not_json', 'The portal accepted the connection but issued no session token. Check that this MAC address is registered with your provider.');
   }
 
-  const sn = (await sha256Hex(`sn:${mac}`)).slice(0, 13).toUpperCase();
-  const deviceId = (await sha256Hex(`dev:${mac}`)).toUpperCase();
-  await call(
-    endpoint,
-    {
-      type: 'stb',
-      action: 'get_profile',
-      hd: '1',
-      stb_type: 'MAG250',
-      sn,
-      device_id: deviceId,
-      device_id2: deviceId,
-      auth_second_step: '0',
-      num_banks: '2',
-      ver: 'ImageDescription: 0.2.18-r14-pub-250; PORTAL version: 5.5.0',
-    },
-    mac,
-    token,
-    'The portal profile'
-  );
+  // A portal ties a MAC to the first device ID it sees, so none is invented for a new source.
+  const sn = config.serialNumber?.trim() || (config.generatedIds ? (await sha256Hex(`sn:${mac}`)).slice(0, 13).toUpperCase() : '');
+  const deviceId = config.deviceId?.trim() || (config.generatedIds ? (await sha256Hex(`dev:${mac}`)).toUpperCase() : '');
+  const profile = (secondStep: boolean) =>
+    call(
+      endpoint,
+      {
+        type: 'stb',
+        action: 'get_profile',
+        hd: '1',
+        stb_type: 'MAG250',
+        sn,
+        device_id: deviceId,
+        device_id2: deviceId,
+        auth_second_step: secondStep ? '1' : '0',
+        num_banks: '2',
+        ver: 'ImageDescription: 0.2.18-r14-pub-250; PORTAL version: 5.5.0',
+      },
+      mac,
+      token,
+      'The portal profile'
+    );
+
+  let answer = await profile(false);
+  if (Number(answer.status) === 2) {
+    if (!config.username || !config.password) {
+      throw new Error('This portal asks for a username and password. Edit the source and enter them.');
+    }
+    const accepted = await callRaw(
+      endpoint,
+      { type: 'stb', action: 'do_auth', login: config.username, password: config.password, device_id: deviceId, device_id2: deviceId },
+      mac,
+      token,
+      'The portal login'
+    );
+    if (!accepted) throw new Error('The portal rejected the username or password.');
+    answer = await profile(true);
+  }
+  // Clones often send no status at all, which counts as accepted.
+  if (Number(answer.status || 0) !== 0) {
+    const reason = sanitizeText(String(answer.block_msg || answer.msg || '').replace(/<[^>]*>/g, ' '), 200).trim();
+    throw new Error(`The portal refused this device${reason ? `: ${reason}` : '. Check the subscription with your provider.'}`);
+  }
 
   sessions.set(key, { token, at: Date.now() });
   return token;
@@ -224,6 +255,7 @@ export function stalkerEndpointCandidates(raw: string): string[] {
   return [...new Set([
     `${root}/portal.php`,
     `${root}/server/load.php`,
+    `${root}/c/portal.php`,
     `${typed.origin}/stalker_portal/server/load.php`,
     `${typed.origin}/portal.php`,
     first,

@@ -45,6 +45,8 @@ export const SourceManagerView: React.FC = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [macAddress, setMacAddress] = useState('');
+  const [deviceId, setDeviceId] = useState('');
+  const [serial, setSerial] = useState('');
   const [xmltvUrl, setXmltvUrl] = useState('');
   const [selectedProfileIds, setSelectedProfileIds] = useState<string[]>(['profile_default']);
   const [isDefault, setIsDefault] = useState(false);
@@ -70,6 +72,8 @@ export const SourceManagerView: React.FC = () => {
       setUsername(src.username || '');
       setPassword('');
       setMacAddress(src.macAddress || '');
+      setDeviceId(src.stalkerDeviceId || '');
+      setSerial(src.stalkerSerial || '');
       setXmltvUrl(src.xmltvUrl || '');
       setSelectedProfileIds(
         src.profileIds.length > 0 ? src.profileIds : ['profile_default']
@@ -83,6 +87,8 @@ export const SourceManagerView: React.FC = () => {
       setUsername('');
       setPassword('');
       setMacAddress('');
+      setDeviceId('');
+      setSerial('');
       setXmltvUrl('');
       setSelectedProfileIds([settings.activeProfileId || 'profile_default']);
       setIsDefault(sources.length === 0);
@@ -195,6 +201,8 @@ export const SourceManagerView: React.FC = () => {
       url: url.trim() || undefined,
       username: username.trim() || undefined,
       macAddress: macAddress.trim() || undefined,
+      stalkerDeviceId: sourceType === 'stalker' ? deviceId.trim() || undefined : undefined,
+      stalkerSerial: sourceType === 'stalker' ? serial.trim() || undefined : undefined,
       xmltvUrl: xmltvUrl.trim() || undefined,
       hasEncryptedSecret: editingSource?.hasEncryptedSecret,
       secretRefId: editingSource?.secretRefId,
@@ -581,6 +589,22 @@ export const SourceManagerView: React.FC = () => {
                     placeholder="00:1A:79:XX:XX:XX"
                     className="h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 font-[var(--font-mono)] text-sm text-label"
                   />
+                  {([
+                    ['Username (only if the portal asks)', username, setUsername, 'text'],
+                    ['Password (only if the portal asks)', password, setPassword, 'password'],
+                    ['Device ID (only if your provider gave one)', deviceId, setDeviceId, 'text'],
+                    ['Serial number (only if your provider gave one)', serial, setSerial, 'text'],
+                  ] as const).map(([label, value, set, type]) => (
+                    <label key={label} className="mt-3 block text-xs font-medium text-label-2">
+                      {label}
+                      <input
+                        type={type}
+                        value={value}
+                        onChange={(e) => set(e.target.value)}
+                        className="mt-1 h-10 w-full rounded-lg border border-white/10 bg-canvas px-3 text-sm text-label"
+                      />
+                    </label>
+                  ))}
                 </div>
               )}
 

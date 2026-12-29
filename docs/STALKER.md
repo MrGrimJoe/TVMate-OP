@@ -8,6 +8,12 @@ placeholder and resolves it at play time. Nothing short-lived is saved.
 Movies are loaded with `type=vod` (`get_categories`, then `get_ordered_list` page by page, up to 1000 pages) and played
 with `create_link&type=vod`. Portal series are not loaded yet.
 
+## Device identity and login
+
+A portal ties a MAC to the first device ID it receives, so TVmate sends a device ID and serial number only if you enter
+them. Sources synced by earlier versions keep sending the generated ones; changing the MAC stops that. A username and
+password are needed only when the portal asks.
+
 ## The browser limit
 
 A portal identifies the device with a `Cookie: mac=00:1A:79:…` header. **Browsers do not allow a page to set the

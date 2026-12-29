@@ -96,6 +96,10 @@ export interface MediaSource {
   url?: string;
   username?: string;
   macAddress?: string;
+  stalkerDeviceId?: string;
+  stalkerSerial?: string;
+  /** Stalker only: send device IDs generated from the MAC (sources synced by earlier versions). */
+  stalkerGeneratedIds?: boolean;
   xmltvUrl?: string;
   hasEncryptedSecret?: boolean;
   secretRefId?: string;

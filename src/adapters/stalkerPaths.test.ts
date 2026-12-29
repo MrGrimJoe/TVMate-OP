@@ -38,3 +38,33 @@ describe('stalker recovery', () => {
     expect(url).toContain('stream=42');
   });
 });
+
+describe('stalker identity and login', () => {
+  const run = async (extra: object, profile: (q: URLSearchParams) => object) => {
+    const seen: URLSearchParams[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const q = new URL(url).searchParams;
+      seen.push(q);
+      const action = q.get('action');
+      const js = action === 'handshake' ? { token: 't' } : action === 'do_auth' ? true : profile(q);
+      return new Response(JSON.stringify({ js }));
+    }));
+    const result = await testStalkerConnection({ portalUrl: 'https://p.example/portal.php', macAddress: '00:1A:79:00:00:02', ...extra });
+    return { result, seen };
+  };
+
+  it('invents no device ID unless the source already used one', async () => {
+    expect((await run({}, () => ({}))).seen[1].get('device_id')).toBe('');
+    clearStalkerSessions();
+    expect((await run({ generatedIds: true }, () => ({}))).seen[1].get('device_id')).toHaveLength(64);
+  });
+  it('logs in when the profile asks for it', async () => {
+    const { result, seen } = await run({ username: 'u', password: 'p' }, (q) => ({ status: q.get('auth_second_step') === '1' ? 0 : 2 }));
+    expect(result.ok).toBe(true);
+    expect(seen.map((q) => q.get('action'))).toEqual(['handshake', 'get_profile', 'do_auth', 'get_profile']);
+  });
+  it('shows why the portal refused', async () => {
+    const { result } = await run({}, () => ({ status: 1, block_msg: 'Expired.<br/>Call us.' }));
+    expect(result.message).toMatch(/refused.*Expired\. Call us\./);
+  });
+});

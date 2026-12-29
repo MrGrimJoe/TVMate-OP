@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Stalker: new sources no longer send a device ID or serial made up from the MAC. Enter the ones your provider gave you,
+  if any. Sources synced before keep sending what they sent.
+- Stalker: portals that ask for a username and password are signed in to, and a refused device shows the portal's reason.
+- Stalker: `/c/portal.php` is tried as well.
 - Fixed: the installables build failed when GitHub had no Apple silicon runner free. The macOS app is now built on the
   Intel image, which produces both the Intel and Apple silicon `.dmg`.
 - Fixed: the Android App Bundle (TWA) workflow no longer depends on `setup-android@v3`, which fails on current runners.

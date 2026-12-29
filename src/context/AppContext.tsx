@@ -595,6 +595,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const repointed = Boolean(
         previous && (previous.url !== prepared.url || previous.username !== prepared.username || previous.macAddress !== prepared.macAddress)
       );
+      if (prepared.type === 'stalker') {
+        // A new source, or a new MAC, is a box the portal has not been told any generated ID for.
+        prepared.stalkerGeneratedIds =
+          previous && previous.macAddress === prepared.macAddress
+            ? previous.stalkerGeneratedIds ?? Boolean(previous.lastSyncedAt)
+            : false;
+      }
       if (options?.plainSecret) {
         const secretId = prepared.secretRefId || `sec_${prepared.id}`;
         prepared.secretRefId = secretId;
