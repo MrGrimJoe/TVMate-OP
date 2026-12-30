@@ -240,6 +240,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener('keydown', onKey);
   }, [searchOpen, selectedVod, selectedSeries]);
 
+  // A long sync announces the parts that are ready before it finishes.
+  useEffect(() => {
+    const reload = () => void loadAllFromDb();
+    window.addEventListener('tvmate:catalog', reload);
+    return () => window.removeEventListener('tvmate:catalog', reload);
+  }, [loadAllFromDb]);
+
   // Filter catalog cleanly by enabled sources, active profile, and active source selector
   const visibleSourceIds = useMemo(() => {
     const activeProfileId = settings.activeProfileId;

@@ -110,11 +110,11 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
       aria-modal="true"
       aria-label="Search"
       style={area ? { top: area.top, height: area.height } : undefined}
-      className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col bg-canvas sm:inset-0 sm:h-auto sm:items-center sm:justify-start sm:bg-black/80 sm:p-4 sm:pt-20"
+      className="page-in fixed inset-x-0 top-0 z-50 flex h-dvh flex-col items-center bg-canvas"
       onClick={onClose}
     >
       <div
-        className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-canvas sm:max-w-2xl sm:flex-none sm:rounded-xl sm:border sm:border-white/15 sm:bg-surface sm:shadow-2xl"
+        className="flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] sm:px-4 sm:py-3">
@@ -133,7 +133,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
               placeholder="Search"
               aria-label="Search your library"
               autoFocus
-              className="h-11 w-full rounded-lg bg-surface pl-9 pr-3 text-sm text-label placeholder:text-label-3 focus:outline-none sm:bg-canvas"
+              className="h-11 w-full rounded-lg bg-surface pl-9 pr-3 text-sm text-label placeholder:text-label-3 focus:outline-none "
             />
           </div>
           <button
@@ -146,7 +146,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
         </div>
 
         <div
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 sm:max-h-[65vh] sm:flex-none"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-3 "
           onTouchMove={() => inputRef.current?.blur()}
           aria-busy={searching}
         >

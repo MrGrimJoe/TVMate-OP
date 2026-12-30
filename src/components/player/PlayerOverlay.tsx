@@ -23,7 +23,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { PlaybackEngine, type PlaybackSnapshot } from '../../player/PlaybackEngine';
-import { hasNativeHost } from '../../platform/host';
+import { isAndroidHost, nativeImmersive, nativePip, hasNativeHost } from '../../platform/host';
 import { CaptureError, captureFromImage, captureFromVideo } from '../../recording/capture';
 import { LiveImage, type LiveImageHandle } from '../media/LiveImage';
 import { RecordButton } from '../recording/RecordButton';
@@ -171,11 +171,16 @@ export const PlayerOverlay: React.FC = () => {
   const open = Boolean(activePlayback);
   useEffect(() => {
     if (!open) return;
+    if (isAndroidHost()) {
+      nativeImmersive(true);
+      setIsFullscreen(true);
+    }
     if (!hasNativeHost() && window.matchMedia?.('(pointer: coarse)').matches && !document.fullscreenElement) {
       void containerRef.current?.requestFullscreen?.().catch(() => {});
     }
     // Closing removes the full screen element, and that change never reaches the document listener.
     return () => {
+      if (isAndroidHost()) nativeImmersive(false);
       setIsFullscreen(false);
       window.screen?.orientation?.unlock?.();
     };
@@ -263,6 +268,11 @@ export const PlayerOverlay: React.FC = () => {
   }, [activePlayback, channels, series, settings, parentalUnlocked]);
 
   const toggleFullscreen = async () => {
+    if (isAndroidHost()) {
+      nativeImmersive(!isFullscreen);
+      setIsFullscreen(!isFullscreen);
+      return;
+    }
     if (!containerRef.current) return;
     try {
       if (document.fullscreenElement) {
@@ -519,7 +529,8 @@ export const PlayerOverlay: React.FC = () => {
               {!(snap.status === 'unsupported' && activePlayback.drm?.length) && (
                 <button
                   type="button"
-                  onClick={() => void engineRef.current?.retry()}
+                  // A failure before playback (no address from the portal) has to ask for one again.
+                  onClick={() => activePlayback.preflightError ? playMedia({ ...activePlayback, preflightError: undefined }) : void engineRef.current?.retry()}
                   className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
@@ -1033,12 +1044,12 @@ export const PlayerOverlay: React.FC = () => {
             <button type="button" onClick={() => setActiveDrawer(activeDrawer ? null : 'menu')} aria-label="Settings" className={icon}>
               <Settings2 className="h-5 w-5" />
             </button>
-            {typeof document !== 'undefined' && document.pictureInPictureEnabled && (
-              <button type="button" onClick={() => void engineRef.current?.togglePictureInPicture()} aria-label="Picture-in-Picture" className={icon}>
+            {(isAndroidHost() || document.pictureInPictureEnabled) && (
+              <button type="button" onClick={() => { if (isAndroidHost()) nativePip(); else void engineRef.current?.togglePictureInPicture(); }} aria-label="Picture-in-Picture" className={icon}>
                 <PictureInPicture2 className="h-4 w-4" />
               </button>
             )}
-            <button type="button" onClick={() => void toggleFullscreen()} aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'} className={`${icon} [@media(pointer:coarse)]:hidden`}>
+            <button type="button" onClick={() => void toggleFullscreen()} aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'} className={icon}>
               {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>
           </div>

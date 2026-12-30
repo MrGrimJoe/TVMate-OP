@@ -59,7 +59,7 @@ describe('capabilities and navigation', () => {
     expect(nav.primary).toEqual(['live']);
     expect(nav.showNavigation).toBe(false);
     expect(nav.landing).toBe('live');
-    expect(nav.secondary).toEqual(['sources', 'settings']);
+    expect(nav.secondary).toEqual(['settings']);
   });
 
   it('shows only the sections that have content', () => {
@@ -68,7 +68,7 @@ describe('capabilities and navigation', () => {
       channels: [{ group: 'A' }], vod: [{ id: 'm' }],
     });
     const nav = planNavigation(cap);
-    expect(nav.primary).toEqual(['home', 'live', 'vod']);
+    expect(nav.primary).toEqual(['home', 'vod', 'live']);
     expect(nav.primary).not.toContain('series');
     expect(nav.primary).not.toContain('cameras');
     expect(nav.showNavigation).toBe(true);

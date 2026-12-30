@@ -403,6 +403,7 @@ export const LiveTvView: React.FC = () => {
             <p className="text-sm text-label-2">No channels here.</p>
           </div>
         ) : (
+          <div key={active} className="page-in">
           <div ref={listRef} style={{ paddingTop: win.padTop, paddingBottom: win.padBottom }}>
             {rows.slice(win.start, win.end).map((row) => (
               <div
@@ -435,6 +436,7 @@ export const LiveTvView: React.FC = () => {
                 })}
               </div>
             ))}
+          </div>
           </div>
         )}
       </section>

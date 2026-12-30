@@ -7,18 +7,15 @@ import {
   Home,
   Layers,
   Link2,
-  Menu,
   Search,
   Settings,
   Tv,
-  X,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { planNavigation } from '../../media/capabilities';
 import { useRecording } from '../../recording/RecordingContext';
 import type { AppSection } from '../../types/media';
-import { PWAInstallButton } from '../pwa/PWAInstallButton';
 
 interface NavMeta {
   label: string;
@@ -42,7 +39,7 @@ const NAV_META: Record<AppSection, NavMeta> = {
 
 /** Camera setup is part of Cameras, so Cameras stays highlighted while it is open. */
 const isActive = (id: AppSection, section: AppSection) =>
-  id === section || (id === 'cameras' && section === 'camera-setup') || (id === 'sources' && section === 'add');
+  id === section || (id === 'cameras' && section === 'camera-setup') || (id === 'settings' && (section === 'sources' || section === 'add'));
 
 /** On phones the header tucks away while you scroll down a long list and returns when you scroll up. */
 function useAutoHideHeader(enabled: boolean): boolean {
@@ -94,7 +91,6 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setSearchOpen,
     isSyncing,
   } = useApp();
-  const [menuOpen, setMenuOpen] = useState(false);
   const { sessions } = useRecording();
   const navPlan = useMemo(
     () => planNavigation(capabilities, { recordings: sessions.length }),
@@ -104,30 +100,26 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const enabledSources = sources.filter((s) => s.enabled);
   const { primary, secondary, showNavigation, landing } = navPlan;
 
-  // Phone tab bar: up to four content tabs, then a menu for everything else.
-  const tabs = primary.slice(0, 4);
-  const overflow = [...primary.slice(4), ...secondary];
-  const headerHidden = useAutoHideHeader(!menuOpen);
+  const headerHidden = useAutoHideHeader(true);
   // The welcome screen has its own link box and nothing to search.
   const welcome = section === 'home' && sources.length === 0 && capabilities.cameras === 0 && sessions.length === 0;
-
-  // A modal sheet must close on Escape.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [menuOpen]);
 
   useEffect(() => {
     document.documentElement.dataset.appearance = settings.appearance;
   }, [settings.appearance]);
 
+  // Pages slide in from the side they sit on in the navigation.
+  const order = [...primary, ...secondary];
+  const last = useRef(section);
+  const from = useRef(section);
+  if (last.current !== section) {
+    from.current = last.current;
+    last.current = section;
+  }
+  const forward = order.indexOf(section) === -1 || order.indexOf(section) >= order.indexOf(from.current);
+
   const go = (id: AppSection) => {
     setSection(id);
-    setMenuOpen(false);
     window.scrollTo({ top: 0 });
   };
 
@@ -176,7 +168,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
           {/* Only worth a control when there is something to choose between. */}
           {(multipleSources || profiles.length > 1) && (
-            <div className="hidden items-center gap-2 border-l border-white/[0.07] pl-4 md:flex">
+            <div className={`items-center gap-2 border-l border-white/[0.07] pl-4 md:flex ${section === 'settings' ? 'flex' : 'hidden'}`}>
               {multipleSources && (
                 <div className="relative">
                   <select
@@ -234,12 +226,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           {!showNavigation && (
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              aria-label="Menu"
-              aria-expanded={menuOpen}
+              onClick={() => go('settings')}
+              aria-label="Settings"
               className="inline-flex h-9 w-9 items-center justify-center rounded-md text-label-2 transition-colors hover:bg-hover hover:text-label"
             >
-              <Menu className="h-4 w-4" />
+              <Settings className="h-4 w-4" />
             </button>
           )}
         </div>
@@ -272,7 +263,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             showNavigation ? 'pb-[calc(5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
           }`}
         >
-          {children}
+          <div key={section} className={forward ? 'page-in' : 'page-in page-back'}>{children}</div>
         </main>
       </div>
 
@@ -280,9 +271,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <nav
           aria-label="Mobile navigation"
           data-chrome="tabbar"
-          className="fixed bottom-0 left-0 right-0 z-30 box-content flex h-16 border-t border-white/[0.08] bg-inset/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+          className="no-scrollbar fixed bottom-0 left-0 right-0 z-30 box-content flex h-16 snap-x overflow-x-auto bg-gradient-to-t from-canvas via-canvas/95 to-canvas/70 pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
-          {tabs.map((id) => {
+          {[...primary, ...secondary].map((id) => {
             const { label, icon: Icon } = NAV_META[id];
             const active = isActive(id, section);
             return (
@@ -290,9 +281,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 key={id}
                 type="button"
                 aria-current={active ? 'page' : undefined}
+                ref={active ? (el) => el?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }) : undefined}
                 onClick={() => go(id)}
-                className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-                  active ? 'text-accent-text' : 'text-label-2'
+                className={`flex min-h-[44px] w-[20%] min-w-[4.75rem] shrink-0 snap-start flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                  active ? 'text-label' : 'text-label-3'
                 }`}
               >
                 <Icon className="h-5 w-5" />
@@ -300,111 +292,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            aria-expanded={menuOpen}
-            className={`flex min-h-[44px] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
-              menuOpen || overflow.some((id) => isActive(id, section)) ? 'text-accent-text' : 'text-label-2'
-            }`}
-          >
-            <Menu className="h-5 w-5" />
-            <span>More</span>
-          </button>
         </nav>
       )}
 
-      {menuOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="More sections"
-          className="fixed inset-0 z-40 flex items-end bg-black/70 lg:items-start lg:justify-end lg:p-4 lg:pt-16"
-          onClick={() => setMenuOpen(false)}
-        >
-          <div
-            className="w-full rounded-t-2xl border-t border-white/10 bg-surface p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] lg:w-80 lg:rounded-xl lg:border lg:pb-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-sm font-semibold text-label">Menu</span>
-              <button
-                type="button"
-                onClick={() => setMenuOpen(false)}
-                className="flex h-10 w-10 items-center justify-center rounded-lg text-label-2 hover:bg-white/5"
-                aria-label="Close menu"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {(showNavigation ? overflow : [...primary, ...secondary]).map((id) => {
-                const { label, icon: Icon } = NAV_META[id];
-                const active = isActive(id, section);
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => go(id)}
-                    className={`flex min-h-[48px] items-center gap-3 rounded-lg border px-3.5 text-sm font-medium ${
-                      active ? 'border-accent-text/50 bg-hover text-white' : 'border-white/[0.07] bg-elevated text-label-2'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {multipleSources && (
-              <div className="mt-4">
-                <label htmlFor="menu-source" className="mb-1 block text-xs text-label-2">
-                  Show content from
-                </label>
-                <select
-                  id="menu-source"
-                  value={settings.activeSourceFilterId}
-                  onChange={(e) => void updateSettings({ activeSourceFilterId: e.target.value })}
-                  className="h-11 w-full rounded-lg border border-white/10 bg-elevated px-3 text-sm text-label"
-                >
-                  <option value="all">All sources ({enabledSources.length})</option>
-                  {enabledSources.map((src) => (
-                    <option key={src.id} value={src.id}>
-                      {src.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {profiles.length > 1 && (
-              <div className="mt-3">
-                <label htmlFor="menu-profile" className="mb-1 block text-xs text-label-2">
-                  Profile
-                </label>
-                <select
-                  id="menu-profile"
-                  value={settings.activeProfileId}
-                  onChange={(e) => void updateSettings({ activeProfileId: e.target.value })}
-                  className="h-11 w-full rounded-lg border border-white/10 bg-elevated px-3 text-sm text-label"
-                >
-                  {profiles.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="mt-4 flex justify-end">
-              <PWAInstallButton variant="compact" />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

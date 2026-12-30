@@ -1,116 +1,21 @@
-import { Heart, Layers, Loader2, Play, Search, X } from 'lucide-react';
-import { VirtualGrid } from '../ui/virtual';
+import { Heart, Loader2, Play, X } from 'lucide-react';
+import { PosterRows } from '../ui/Rows';
+import { categoryRows, categoryScores } from '../../media/recommend';
 import React, { useEffect, useMemo, useState } from 'react';
-import { resolveSourceSecret } from '../../adapters/sourceRegistry';
+import { loadStalkerSeasons, resolveSourceSecret } from '../../adapters/sourceRegistry';
 import { fetchXtreamSeriesSeasons } from '../../adapters/xtreamAdapter';
 import { useApp } from '../../context/AppContext';
 import type { Episode, PlaybackTarget, Season, SeriesItem } from '../../types/media';
 import { MediaArtwork } from '../ui/MediaArtwork';
 
 export const SeriesView: React.FC = () => {
-  const { series, setSelectedSeries } = useApp();
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
-
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of series) set.add(s.category);
-    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [series]);
-
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return series.filter((s) => {
-      if (selectedCategory !== 'All' && s.category !== selectedCategory) return false;
-      if (q) {
-        return (
-          s.title.toLowerCase().includes(q) ||
-          (s.genre || '').toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [series, selectedCategory, searchQuery]);
+  const { series, history, setSelectedSeries } = useApp();
+  const rows = useMemo(() => categoryRows(series, categoryScores(history, series)), [series, history]);
 
   return (
-    <div className="space-y-6 p-4 lg:p-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="sr-only">Series</h1>
-        </div>
-
-        <div className="relative sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-label-3" />
-          <input
-            type="search"
-            enterKeyHint="search"
-            autoComplete="off"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search series..."
-            className="h-9 w-full rounded-lg border border-white/10 bg-surface pl-9 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
-          />
-        </div>
-      </div>
-
-      <div className="chips no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] pb-3">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setSelectedCategory(cat)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-              selectedCategory === cat
-                ? 'bg-label text-canvas'
-                : 'bg-surface text-label-2 hover:bg-elevated hover:text-label'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="rounded-lg bg-transparent p-12 text-center">
-          <Layers className="mx-auto h-8 w-8 text-label-3" />
-          <p className="mt-3 text-sm font-medium text-label">No series found</p>
-          <p className="mt-1 text-xs text-label-2">
-            Add a provider or playlist that has series.
-          </p>
-        </div>
-      ) : (
-        <VirtualGrid
-          items={filtered}
-          getKey={(item) => item.id}
-          label="Series"
-          posterRatio={2 / 3}
-          captionHeight={48}
-          renderItem={(item) => (
-            <button
-              type="button"
-              data-nav-focusable="true"
-              onClick={() => setSelectedSeries(item)}
-              className="group block w-full min-w-0 text-left"
-            >
-              <div className="aspect-[2/3] overflow-hidden rounded-lg bg-transparent">
-                <MediaArtwork
-                  src={item.poster}
-                  alt={item.title}
-                  kind="poster"
-                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                />
-              </div>
-              <p className="mt-2 truncate text-sm font-medium text-label">{item.title}</p>
-              <p className="truncate text-xs text-label-2 tabular-nums">
-                {item.seasons.length > 0
-                  ? `${item.seasons.length} Season${item.seasons.length > 1 ? 's' : ''}`
-                  : item.category}
-                {item.year ? ` · ${item.year}` : ''}
-              </p>
-            </button>
-          )}
-        />
-      )}
+    <div className="py-4">
+      <h1 className="sr-only">Series</h1>
+      {rows.length ? <PosterRows rows={rows} onOpen={setSelectedSeries} /> : <p className="p-12 text-center text-sm text-label-2">No series yet.</p>}
     </div>
   );
 };
@@ -138,23 +43,20 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
     }
 
     const src = sources.find((s) => s.id === item.sourceId);
-    if (src?.type !== 'xtream' || !src.url || !src.username) return;
-
     const numericId = item.id.split('_xt_series_')[1];
-    if (!numericId) return;
+    const xtream = src?.type === 'xtream' && src.url && src.username && numericId;
+    if (!src || (!xtream && src.type !== 'stalker')) return;
 
     let cancelled = false;
     setLoadingSeasons(true);
     setSeasonError('');
 
-    resolveSourceSecret(src)
-      .then((password) =>
-        fetchXtreamSeriesSeasons(src.id, numericId, {
-          portalUrl: src.url!,
-          username: src.username!,
-          password,
-        })
-      )
+    (src.type === 'stalker'
+      ? loadStalkerSeasons(src, item.id)
+      : resolveSourceSecret(src).then((password) =>
+          fetchXtreamSeriesSeasons(src.id, numericId, { portalUrl: src.url!, username: src.username!, password })
+        )
+    )
       .then(async (fetched) => {
         if (cancelled) return;
         setSeasons(fetched);

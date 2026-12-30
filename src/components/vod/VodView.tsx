@@ -1,156 +1,23 @@
-import { Clock, Film, Heart, Play, RotateCcw, Search, X } from 'lucide-react';
-import { VirtualGrid } from '../ui/virtual';
-import React, { useMemo, useState } from 'react';
+import { Clock, Heart, Play, RotateCcw, X } from 'lucide-react';
+import { PosterRows } from '../ui/Rows';
+import { categoryRows, categoryScores } from '../../media/recommend';
+import React, { useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { VodItem } from '../../types/media';
 import { MediaArtwork } from '../ui/MediaArtwork';
 
 export const VodView: React.FC = () => {
   const { vod, history, setSelectedVod } = useApp();
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'recent' | 'title' | 'year'>('recent');
-
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of vod) set.add(item.category);
-    return ['All', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [vod]);
-
-  const progressByVodId = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const h of history) {
-      if (h.kind === 'vod' && h.durationSeconds > 0) {
-        map.set(h.itemId, Math.min(100, Math.round((h.positionSeconds / h.durationSeconds) * 100)));
-      }
-    }
-    return map;
-  }, [history]);
-
-  const filtered = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const list = vod.filter((item) => {
-      if (selectedCategory !== 'All' && item.category !== selectedCategory) return false;
-      if (q) {
-        return (
-          item.title.toLowerCase().includes(q) ||
-          (item.genre || '').toLowerCase().includes(q) ||
-          (item.year || '').includes(q)
-        );
-      }
-      return true;
-    });
-
-    if (sortBy === 'title') {
-      return [...list].sort((a, b) => a.title.localeCompare(b.title));
-    }
-    if (sortBy === 'year') {
-      return [...list].sort((a, b) => (b.year || '').localeCompare(a.year || ''));
-    }
-    return [...list].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
-  }, [vod, selectedCategory, searchQuery, sortBy]);
+  const rows = useMemo(() => {
+    if (!vod.length) return [];
+    const recent = [...vod].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 60);
+    return [['Recently added', recent] as [string, VodItem[]], ...categoryRows(vod, categoryScores(history, vod))];
+  }, [vod, history]);
 
   return (
-    <div className="space-y-6 p-4 lg:p-6">
-      {/* Header & Controls */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="sr-only">Movies</h1>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 sm:w-64 sm:flex-none">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-label-3" />
-            <input
-              type="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search movies, genres, year..."
-              className="h-9 w-full rounded-lg border border-white/10 bg-surface pl-9 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Category Filter Tabs */}
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] pb-2 chips">
-        <select
-          aria-label="Sort movies"
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value as 'recent' | 'title' | 'year')}
-          className="shrink-0 rounded-md bg-transparent px-2 text-xs font-medium text-label-2"
-        >
-          <option value="recent">Recently Added</option>
-          <option value="title">Title A–Z</option>
-          <option value="year">Release Year</option>
-        </select>
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setSelectedCategory(cat)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-              selectedCategory === cat
-                ? 'bg-label text-canvas'
-                : 'text-label-2 hover:text-label'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-
-      {/* Poster Grid */}
-      {filtered.length === 0 ? (
-        <div className="rounded-lg bg-transparent p-12 text-center">
-          <Film className="mx-auto h-8 w-8 text-label-3" />
-          <p className="mt-3 text-sm font-medium text-label">No movies found</p>
-          <p className="mt-1 text-xs text-label-2">
-            Adjust your filter or add an Xtream Codes / M3U VOD source in Source Manager.
-          </p>
-        </div>
-      ) : (
-        <VirtualGrid
-          items={filtered}
-          getKey={(item) => item.id}
-          label="Movies"
-          posterRatio={2 / 3}
-          captionHeight={48}
-          renderItem={(item) => {
-            const pct = progressByVodId.get(item.id) || 0;
-            return (
-              <button
-                type="button"
-                data-nav-focusable="true"
-                onClick={() => setSelectedVod(item)}
-                className="group block w-full min-w-0 text-left"
-              >
-                <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-transparent">
-                  <MediaArtwork
-                    src={item.poster}
-                    alt={item.title}
-                    kind="poster"
-                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
-                  />
-                  {pct > 2 && (
-                    <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/60">
-                      <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
-                    </div>
-                  )}
-                </div>
-                <p className="mt-2 truncate text-sm font-medium text-label">{item.title}</p>
-                <p className="truncate text-xs text-label-2 tabular-nums">
-                  {[item.year, item.runtimeMinutes ? `${item.runtimeMinutes}m` : undefined, item.rating]
-                    .filter(Boolean)
-                    .join(' · ') || item.category}
-                </p>
-              </button>
-            );
-          }}
-        />
-      )}
+    <div className="py-4">
+      <h1 className="sr-only">Movies</h1>
+      {rows.length ? <PosterRows rows={rows} onOpen={setSelectedVod} /> : <p className="p-12 text-center text-sm text-label-2">No movies yet.</p>}
     </div>
   );
 };

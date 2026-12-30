@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Stalker portals load series, keep going when a movie page fails, show posters with relative addresses, and show channels before the library finishes.
+- Full screen hides the Android system bars; the button shows on phones. Picture-in-picture on Android.
+- Movies and Series are rows by category, ordered by what you watch. Home has a different featured film each visit.
+- Search is its own page. Connections moved into Settings; the phone navigation slides.
+- "Try again" asks the portal for a fresh address after a failed start.
 - Movie sort sits in the category row, and the category buttons are shorter.
 - Audio and subtitle choices are remembered. Poster rows have arrows on desktop; swipe down closes a preview.
 - The player says so when you are offline.

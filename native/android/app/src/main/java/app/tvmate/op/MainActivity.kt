@@ -27,9 +27,25 @@ import java.util.concurrent.Executors
 private const val ORIGIN = "https://appassets.androidplatform.net"
 private const val MAX_BODY = 48 * 1024 * 1024
 
+fun setImmersive(window: android.view.Window, on: Boolean) {
+    val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+    val types = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+    bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    if (on) bars.hide(types) else bars.show(types)
+}
+
+fun enterPip(activity: android.app.Activity) {
+    if (android.os.Build.VERSION.SDK_INT < 26) return
+    runCatching {
+        activity.enterPictureInPictureMode(
+            android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build()
+        )
+    }
+}
+
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
-    private val io = Executors.newFixedThreadPool(4)
+    private val io = Executors.newFixedThreadPool(8)
     private var reply: JavaScriptReplyProxy? = null
     private var playId: Int? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -139,6 +155,9 @@ class MainActivity : ComponentActivity() {
                 respond(id, true, JSONObject().put("isTv", mode == Configuration.UI_MODE_TYPE_TELEVISION))
             }
             "exit" -> finish()
+            "immersive" -> runOnUiThread { setImmersive(window, msg.optBoolean("on")); requestedOrientation =
+                if (msg.optBoolean("on")) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            "pip" -> runOnUiThread { enterPip(this) }
             "play" -> {
                 if (playId != null) return respond(id, false, null, "A stream is already open")
                 playId = id

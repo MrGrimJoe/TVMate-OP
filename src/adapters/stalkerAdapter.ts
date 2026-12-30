@@ -3,7 +3,7 @@ import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkPro
 import { describeReply, parsePortalJson } from '../net/portalJson';
 import { hasNativeFetch } from '../platform/host';
 import { sanitizeText, sanitizeUrl } from '../security/cryptoVault';
-import type { Channel, VodItem } from '../types/media';
+import type { Channel, Season, VodItem, SeriesItem } from '../types/media';
 
 /**
  * Stalker / Ministra middleware client.
@@ -35,6 +35,7 @@ export interface StalkerConfig {
 export interface StalkerSyncResult {
   channels: Channel[];
   vod: VodItem[];
+  series: SeriesItem[];
   warnings: string[];
   token?: string;
   profileName?: string;
@@ -61,7 +62,10 @@ export function stalkerPlaceholderFor(cmd: string): string {
 
 export function cmdFromPlaceholder(url: string): string {
   const body = url.slice(STALKER_CMD_PREFIX.length);
-  return body.startsWith('vod:') ? `vod:${decodeURIComponent(body.slice(4))}` : decodeURIComponent(body);
+  if (!body.startsWith('vod:')) return decodeURIComponent(body);
+  // An episode carries its number after the command, on a second line.
+  const [cmd, episode] = body.slice(4).split('|');
+  return `vod:${decodeURIComponent(cmd)}${episode ? `\n${episode}` : ''}`;
 }
 
 export function normalizeStalkerEndpoint(raw: string): string {
@@ -331,70 +335,138 @@ async function pagedChannels(endpoint: string, mac: string, token: string): Prom
 const VOD_CMD = 'vod:';
 const MAX_VOD_PAGES = 1000;
 
-/** Portals hand movies out a page at a time (usually 14), unlike channels. */
-async function loadStalkerMovies(
-  sourceId: string,
-  endpoint: string,
-  mac: string,
-  token: string
-): Promise<{ vod: VodItem[]; warnings: string[] }> {
-  const vod: VodItem[] = [];
-  const warnings: string[] = [];
-  const categories = new Map<string, string>();
-  const page = (p: number) => {
-    const ask = () =>
-      call(endpoint, { type: 'vod', action: 'get_ordered_list', category: '*', sortby: 'added', p: String(p) }, mac, token, 'The movie list');
-    return ask().catch(ask);
-  };
-  const add = (payload: Record<string, unknown>) => {
-    for (const entry of Array.isArray(payload.data) ? payload.data : []) {
-      const row = asRecord(entry);
-      const cmd = typeof row.cmd === 'string' ? row.cmd.trim() : '';
-      if (!cmd || String(row.is_series) === '1') continue;
-      const poster = typeof row.screenshot_uri === 'string' && row.screenshot_uri ? sanitizeUrl(row.screenshot_uri) : null;
-      vod.push({
-        id: `${sourceId}_stk_vod_${row.id ?? vod.length + 1}`,
-        sourceId,
-        title: sanitizeText(row.name, 180) || 'Untitled Movie',
-        streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${encodeURIComponent(cmd)}`,
-        formatHint: 'unknown',
-        poster: poster?.valid ? poster.url : undefined,
-        category: categories.get(String(row.category_id)) || 'Movies',
-        description: sanitizeText(row.description || '', 600) || undefined,
-        year: sanitizeText(row.year || '', 20) || undefined,
-        addedAt: Date.parse(String(row.added)) || Date.now(),
-      });
-    }
-  };
-
+/** Portals often give posters relative to their own address. */
+function artwork(row: Record<string, unknown>, endpoint: string): string | undefined {
+  const raw = String(row.screenshot_uri || row.cover_big || row.cover || '').trim();
+  if (!raw) return undefined;
   try {
-    const list = await callRaw(endpoint, { type: 'vod', action: 'get_categories' }, mac, token, 'The movie categories');
+    const checked = sanitizeUrl(new URL(raw, endpoint).toString());
+    return checked.valid ? checked.url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const PARALLEL_PAGES = 6;
+
+/**
+ * Movies and series both arrive a page at a time (usually 14). A page that keeps failing is counted and
+ * skipped, so one bad reply does not cost the rest of the library.
+ */
+async function loadPaged(type: 'vod' | 'series', label: string, endpoint: string, mac: string, token: string) {
+  const categories = new Map<string, string>();
+  const rows: Record<string, unknown>[] = [];
+  const warnings: string[] = [];
+  try {
+    const list = await callRaw(endpoint, { type, action: 'get_categories' }, mac, token, `The ${label} categories`);
     for (const row of Array.isArray(list) ? list : []) {
       const r = asRecord(row);
       if (typeof r.title === 'string') categories.set(String(r.id), sanitizeText(r.title, 80));
     }
   } catch {
-    // Categories only label movies.
+    // Categories only group titles.
   }
-
+  const page = (p: number) => {
+    const ask = () => call(endpoint, { type, action: 'get_ordered_list', category: '*', sortby: 'added', p: String(p) }, mac, token, `The ${label} list`);
+    return ask().catch(ask);
+  };
+  const add = (payload: Record<string, unknown>) => {
+    if (Array.isArray(payload.data)) rows.push(...payload.data.map(asRecord));
+  };
+  let failed = 0;
   try {
     const head = await page(1);
     add(head);
-    const size = Number(head.max_page_items) || (Array.isArray(head.data) ? head.data.length : 0);
+    const size = Number(head.max_page_items) || rows.length;
     const pages = size ? Math.ceil((Number(head.total_items) || 0) / size) : 1;
     const last = Math.min(pages, MAX_VOD_PAGES);
-    for (let p = 2; p <= last; p += 4) {
-      const batch = Array.from({ length: Math.min(4, last - p + 1) }, (_, i) => page(p + i));
-      for (const payload of await Promise.all(batch)) add(payload);
+    for (let p = 2; p <= last; p += PARALLEL_PAGES) {
+      const batch = Array.from({ length: Math.min(PARALLEL_PAGES, last - p + 1) }, (_, i) => page(p + i));
+      for (const result of await Promise.allSettled(batch)) {
+        if (result.status === 'fulfilled') add(result.value);
+        else failed++;
+      }
+      // A portal that has stopped answering is not asked hundreds more times.
+      if (failed >= PARALLEL_PAGES * 3) break;
     }
-    if (pages > MAX_VOD_PAGES) warnings.push(`Only the newest ${vod.length} movies were loaded; the portal has more.`);
+    if (failed) warnings.push(`The ${label} list did not load completely (${failed} or more pages failed). Refresh to try again.`);
+    if (pages > MAX_VOD_PAGES) warnings.push(`Only the newest ${rows.length} titles were loaded from the ${label} list.`);
   } catch (err) {
-    warnings.push(`Movies did not load completely: ${err instanceof Error ? err.message : 'unknown error'}`);
+    // Portals without this section are normal, so only the movie list is worth a warning.
+    if (type === 'vod') warnings.push(`Movies did not load completely: ${err instanceof Error ? err.message : 'unknown error'}`);
   }
-  return { vod, warnings };
+  return { rows, categories, warnings };
 }
 
-export async function syncStalkerSource(sourceId: string, config: StalkerConfig): Promise<StalkerSyncResult> {
+function shared(row: Record<string, unknown>, endpoint: string, categories: Map<string, string>, fallback: string) {
+  return {
+    poster: artwork(row, endpoint),
+    category: categories.get(String(row.category_id)) || fallback,
+    description: sanitizeText(row.description || '', 600) || undefined,
+    year: sanitizeText(row.year || '', 20) || undefined,
+  };
+}
+
+async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: string, token: string) {
+  const movies = await loadPaged('vod', 'movie', endpoint, mac, token);
+  const shows = await loadPaged('series', 'series', endpoint, mac, token);
+  const vod: VodItem[] = [];
+  for (const row of movies.rows) {
+    const cmd = typeof row.cmd === 'string' ? row.cmd.trim() : '';
+    if (!cmd || String(row.is_series) === '1') continue;
+    vod.push({
+      id: `${sourceId}_stk_vod_${row.id ?? vod.length + 1}`,
+      sourceId,
+      title: sanitizeText(row.name, 180) || 'Untitled Movie',
+      streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${encodeURIComponent(cmd)}`,
+      formatHint: 'unknown',
+      addedAt: Date.parse(String(row.added)) || Date.now(),
+      ...shared(row, endpoint, movies.categories, 'Movies'),
+    });
+  }
+  const series: SeriesItem[] = shows.rows.filter((r) => r.id !== undefined).map((row) => ({
+    id: `${sourceId}_stk_series_${row.id}`,
+    sourceId,
+    title: sanitizeText(row.name, 180) || 'Untitled Series',
+    seasons: [],
+    ...shared(row, endpoint, shows.categories, 'Series'),
+  }));
+  return { vod, series, warnings: [...movies.warnings, ...shows.warnings] };
+}
+
+/** Seasons are asked for when a show is opened. */
+export async function fetchStalkerSeasons(config: StalkerConfig, seriesId: string): Promise<Season[]> {
+  const [sourceId, showId] = seriesId.split('_stk_series_');
+  const mac = config.macAddress.trim();
+  return withSession(config, async (endpoint, token) => {
+    const res = await call(endpoint, { type: 'series', action: 'get_ordered_list', movie_id: showId, season_id: '0', episode_id: '0', p: '1' }, mac, token, 'The season list');
+    const data = (Array.isArray(res.data) ? res.data.map(asRecord) : []).filter((r) => Array.isArray(r.series) && typeof r.cmd === 'string');
+    const seasons = data.map((row, i) => {
+      const seasonNumber = Number(/(\d+)\s*$/.exec(String(row.name))?.[1]) || i + 1;
+      return {
+        seasonNumber,
+        title: sanitizeText(row.name, 80) || `Season ${seasonNumber}`,
+        episodes: (row.series as unknown[]).map(Number).filter(Boolean).map((n) => ({
+          id: `${seriesId}_s${seasonNumber}e${n}`,
+          seasonNumber,
+          episodeNumber: n,
+          title: `Episode ${n}`,
+          streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${encodeURIComponent(String(row.cmd))}|${n}`,
+          formatHint: 'unknown' as const,
+          sourceId,
+        })),
+      };
+    });
+    if (!seasons.length) throw new Error('The portal listed no episodes for this show.');
+    return seasons.sort((a, b) => a.seasonNumber - b.seasonNumber);
+  });
+}
+
+export async function syncStalkerSource(
+  sourceId: string,
+  config: StalkerConfig,
+  onChannels?: (channels: Channel[]) => Promise<unknown>
+): Promise<StalkerSyncResult> {
   if (!validateMacAddress(config.macAddress)) throw new Error('MAC address must follow AA:BB:CC:DD:EE:FF format.');
   const mac = config.macAddress.trim();
   const { endpoint, token } = await connect(config);
@@ -454,19 +526,21 @@ export async function syncStalkerSource(sourceId: string, config: StalkerConfig)
     });
   });
 
-  const movies = await loadStalkerMovies(sourceId, endpoint, mac, token);
-  return { channels, vod: movies.vod, warnings: movies.warnings, token };
+  // Channels are usable now; the library can take minutes on a large portal.
+  await onChannels?.(channels);
+  const library = await loadStalkerLibrary(sourceId, endpoint, mac, token);
+  return { channels, ...library, token };
 }
 
 /** Asks the portal for the real, short-lived address behind a channel command. */
 export async function resolveStalkerStream(config: StalkerConfig, stored: string): Promise<string> {
   const type = stored.startsWith(VOD_CMD) ? 'vod' : 'itv';
-  const cmd = type === 'vod' ? stored.slice(VOD_CMD.length) : stored;
+  const [cmd, episode] = (type === 'vod' ? stored.slice(VOD_CMD.length) : stored).split('\n');
   const mac = config.macAddress.trim();
   return withSession(config, async (endpoint, token) => {
     const link = await call(
       endpoint,
-      { type, action: 'create_link', cmd, forced_storage: 'undefined', disable_ip_check: '0' },
+      { type, action: 'create_link', cmd, ...(episode ? { series: episode } : {}), forced_storage: 'undefined', disable_ip_check: '0' },
       mac,
       token,
       'The stream request'

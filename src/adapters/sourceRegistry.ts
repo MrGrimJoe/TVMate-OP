@@ -8,6 +8,7 @@ import { parseM3uPlaylist } from './m3uAdapter';
 import {
   cmdFromPlaceholder,
   isStalkerPlaceholder,
+  fetchStalkerSeasons,
   resolveStalkerStream,
   syncStalkerSource,
   testStalkerConnection,
@@ -83,6 +84,9 @@ async function stalkerConfig(source: MediaSource, password?: string) {
     generatedIds: source.stalkerGeneratedIds ?? Boolean(source.lastSyncedAt),
   };
 }
+
+export const loadStalkerSeasons = async (source: MediaSource, seriesId: string) =>
+  fetchStalkerSeasons(await stalkerConfig(source), seriesId);
 
 export async function resolveStreamUrl(url: string, sourceId: string, sources: MediaSource[]): Promise<string> {
   if (isStalkerPlaceholder(url)) {
@@ -421,11 +425,15 @@ export async function refreshSourceData(
     if (!source.url || !source.macAddress) {
       throw new Error('Stalker source requires portal URL and MAC address.');
     }
-    const synced = await syncStalkerSource(source.id, await stalkerConfig(source));
+    const synced = await syncStalkerSource(source.id, await stalkerConfig(source), async (channels) => {
+      await storeChannels(source.id, channels, replaceAll, []);
+      globalThis.window?.dispatchEvent(new Event('tvmate:catalog'));
+    });
     warnings.push(...synced.warnings);
     const live = await storeChannels(source.id, synced.channels, replaceAll, warnings);
     const movies = await storeVod(source.id, synced.vod, replaceAll, warnings);
-    if (!live && !movies) {
+    const shows = await storeSeries(source.id, synced.series, replaceAll, warnings);
+    if (!live && !movies && !shows) {
       throw new Error('The portal signed in but listed no channels or movies. Check that this MAC address is active with your provider.');
     }
 
@@ -433,7 +441,7 @@ export async function refreshSourceData(
       ...source,
       lastSyncedAt: Date.now(),
       status: { state: 'connected', message: 'Stalker portal synced', checkedAt: Date.now(), partial: isPartial(warnings) },
-      itemCounts: { live, vod: movies, series: 0, epg: 0 },
+      itemCounts: { live, vod: movies, series: shows, epg: 0 },
     };
     await localDb.saveSource(updated);
     return { source: updated, warnings };

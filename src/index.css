@@ -203,3 +203,14 @@ main > *, img.fade-in { animation: fade-in 200ms ease; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Pages slide in from the direction of travel. */
+@keyframes page-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes page-back { from { opacity: 0; transform: translateX(-32px); } }
+.page-in { animation: page-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.page-in.page-back { animation-name: page-back; }
+/* Rows off screen are not painted. */
+.row-lazy { content-visibility: auto; contain-intrinsic-size: auto 270px; }
+@keyframes hero-drift { from { transform: scale(1.08); opacity: 0; } }
+.hero-drift { animation: hero-drift 900ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .page-in, .hero-drift { animation: none; } }

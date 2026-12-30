@@ -158,6 +158,7 @@ class PlayerActivity : ComponentActivity() {
             addView(button("Audio / CC") { chooseTracks() })
             if (!live) addView(button("Speed") { chooseSpeed() })
             addView(button("Screen") { nextScale() })
+            if (android.os.Build.VERSION.SDK_INT >= 26) addView(button("Mini") { enterPip(this@PlayerActivity) })
         }
         val red = android.content.res.ColorStateList.valueOf(0xFFE50914.toInt())
         seekBar.progressTintList = red
@@ -224,6 +225,16 @@ class PlayerActivity : ComponentActivity() {
             if (wasHidden) return true
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) setImmersive(window, true)
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, config: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inPip, config)
+        if (inPip) { handler.removeCallbacks(hide); bar.visibility = View.GONE }
     }
 
     override fun onStart() {

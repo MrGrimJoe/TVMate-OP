@@ -82,10 +82,10 @@ export interface NavExtras {
 
 export function planNavigation(cap: Capabilities, extras: NavExtras = {}): NavPlan {
   const content: SectionId[] = [];
-  if (cap.channels > 0) content.push('live');
-  if (cap.channels > 0 && cap.hasEpg) content.push('guide');
   if (cap.movies > 0) content.push('vod');
   if (cap.series > 0) content.push('series');
+  if (cap.channels > 0) content.push('live');
+  if (cap.channels > 0 && cap.hasEpg) content.push('guide');
   if (cap.cameras > 0) content.push('cameras');
 
   // Home earns its place only when it can show more than a single list.
@@ -104,7 +104,6 @@ export function planNavigation(cap: Capabilities, extras: NavExtras = {}): NavPl
     // A page exists only once there is something for it. Camera users also get Recordings, to set up backup first.
     secondary: [
       ...(cap.cameras > 0 && !hasRecordings ? (['recordings'] as SectionId[]) : []),
-      'sources',
       'settings',
     ],
     showNavigation: primary.length >= 2,

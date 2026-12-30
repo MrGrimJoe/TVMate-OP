@@ -3,6 +3,8 @@ import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { channelNumberLabel, channelTarget } from '../../media/channels';
 import { resolveHomeWidgets, type HomeLayout, type HomeWidgetId } from '../../media/homeLayout';
+import { PosterRows } from '../ui/Rows';
+import { categoryRows, categoryScores } from '../../media/recommend';
 import { MediaArtwork } from '../ui/MediaArtwork';
 import { CustomizeHome } from './CustomizeHome';
 import { WelcomeView } from '../welcome/WelcomeView';
@@ -70,7 +72,16 @@ export const HomeView: React.FC = () => {
   const { sessions } = useRecording();
 
   // A banner only when there is artwork to show. A name on a blank panel is not a banner.
-  const featuredVod = useMemo(() => vod.find((v) => v.backdrop || v.poster) ?? null, [vod]);
+  const [seed] = useState(Math.random);
+  const scores = useMemo(() => categoryScores(history, [...vod, ...series]), [history, vod, series]);
+  // A different film each visit, drawn from the most watched category when there is one.
+  const featuredVod = useMemo(() => {
+    const art = vod.filter((v) => v.backdrop || v.poster);
+    const top = categoryRows(art, scores)[0];
+    const pool = top && scores.get(top[0]) ? top[1] : art;
+    return pool[Math.floor(seed * pool.length)] ?? null;
+  }, [vod, scores, seed]);
+  const picks = useMemo(() => categoryRows(vod, scores).slice(0, 8), [vod, scores]);
 
   const continueWatching = useMemo(
     () =>
@@ -159,7 +170,7 @@ export const HomeView: React.FC = () => {
                 src={featuredVod.backdrop || featuredVod.poster}
                 alt=""
                 kind="backdrop"
-                className="absolute inset-0 h-full w-full object-cover opacity-70"
+                className="hero-drift absolute inset-0 h-full w-full object-cover opacity-80"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/50 to-transparent" />
               <div data-hero-content className="absolute inset-0 flex items-end p-5 lg:p-8">
@@ -362,6 +373,8 @@ export const HomeView: React.FC = () => {
       {visible.map((w) => (
         <React.Fragment key={w.id}>{renderWidget(w.id)}</React.Fragment>
       ))}
+
+      {picks.length > 1 && <PosterRows rows={picks} onOpen={setSelectedVod} />}
 
       {visible.length === 0 && (
         <p className="px-6 pt-12 text-center text-sm text-label-2">Everything on Home is hidden.</p>

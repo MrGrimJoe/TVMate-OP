@@ -47,6 +47,12 @@ function call<T>(type: string, payload: object = {}): Promise<T> {
 export const nativePlay = (request: NativePlayRequest) => call<void>('play', request);
 export const nativeExit = () => bridge()?.postMessage(JSON.stringify({ type: 'exit' }));
 
+/** Hides or shows the system bars; a WebView cannot do this itself. */
+export const nativeImmersive = (on: boolean) => bridge()?.postMessage(JSON.stringify({ type: 'immersive', on }));
+export const nativePip = () => bridge()?.postMessage(JSON.stringify({ type: 'pip' }));
+/** The Android app is the only wrapper with system bars and picture-in-picture to manage. */
+export const isAndroidHost = () => hasNativeHost() && /Android/i.test(navigator.userAgent);
+
 // A plain loop: playlists run to tens of megabytes, where a per-byte callback is noticeably slow.
 const decode = (b64: string) => {
   const raw = atob(b64);
