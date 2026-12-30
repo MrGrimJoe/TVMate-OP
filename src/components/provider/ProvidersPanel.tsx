@@ -133,7 +133,7 @@ export const ProvidersPanel: React.FC = () => {
         <button
           type="submit"
           disabled={!input.trim()}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-pressed disabled:opacity-50"
+          className="rounded-lg bg-label px-4 py-2 text-sm font-semibold text-canvas hover:opacity-85 disabled:opacity-50"
         >
           Review
         </button>

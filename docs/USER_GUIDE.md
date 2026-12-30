@@ -114,3 +114,8 @@ remote to show the controls.
 
 Play and skip 10 seconds are in the middle. Captions, settings (quality, speed, screen fit, stream info),
 picture-in-picture and (on desktop) full screen are at the bottom right. On live streams, press LIVE to catch up.
+
+## Getting around
+
+Double-tap a side of a movie to skip 10 seconds. Swipe down on a preview to close it. On desktop, hover a row to page
+through it. Your last audio and subtitle choice is picked again when a video offers it.

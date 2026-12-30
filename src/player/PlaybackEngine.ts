@@ -183,7 +183,18 @@ export class PlaybackEngine {
         this.emit({ status: 'paused' });
       }
     };
+    // A picture that freezes without an error is treated as a failure after 15 seconds.
+    let stall: number | undefined;
+    const clearStall = () => window.clearTimeout(stall);
+    for (const name of ['playing', 'timeupdate', 'pause', 'ended', 'emptied']) video.addEventListener(name, clearStall);
+    this.cleanups.push(() => {
+      clearStall();
+      for (const name of ['playing', 'timeupdate', 'pause', 'ended', 'emptied']) video.removeEventListener(name, clearStall);
+    });
+
     const onWaiting = () => {
+      clearStall();
+      if (!video.paused) stall = window.setTimeout(() => this.handlePlaybackFailure('The stream stopped responding.'), 15_000);
       if (this.snapshot.status === 'playing' || this.snapshot.status === 'loading') {
         this.emit({ status: 'buffering' });
       }
@@ -736,6 +747,8 @@ export class PlaybackEngine {
   }
 
   setAudioTrack(trackId: string): void {
+    const label = trackId === 'off' ? 'off' : this.snapshot.audioTracks.find((t) => t.id === trackId)?.label;
+    try { if (label) localStorage.setItem('tvmate.audio', label); } catch { /* storage is optional */ }
     if (this.hls) {
       this.hls.audioTrack = Number(trackId);
     } else if (this.dashPlayer) {
@@ -749,6 +762,8 @@ export class PlaybackEngine {
   }
 
   setSubtitleTrack(trackId: string): void {
+    const label = trackId === 'off' ? 'off' : this.snapshot.subtitleTracks.find((t) => t.id === trackId)?.label;
+    try { if (label) localStorage.setItem('tvmate.subtitle', label); } catch { /* storage is optional */ }
     if (this.hls) {
       if (trackId.startsWith('hls_sub_')) {
         this.hls.subtitleTrack = Number(trackId.replace('hls_sub_', ''));

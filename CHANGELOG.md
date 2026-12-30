@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Movie sort sits in the category row, and the category buttons are shorter.
+- Audio and subtitle choices are remembered. Poster rows have arrows on desktop; swipe down closes a preview.
+- The player says so when you are offline.
+- Main buttons are white (black in the light theme) instead of blue.
+- Touch: press feedback, double-tap a side to skip, no pull bounce. Rows snap, pages fade in,
+  each page remembers its scroll position, and "reduce motion" turns animation off.
+- Titles without artwork show their name on the card.
+- A stream that freezes for 15 seconds is reconnected.
 - The app is now just called TVMate everywhere you see a name.
 - Search is rebuilt for phones: a full-screen sheet that follows the keyboard, a Cancel button, larger rows, more results, and no lag on big libraries.
   The search boxes on Movies and Series no longer have a misplaced icon.

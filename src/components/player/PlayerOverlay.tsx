@@ -340,6 +340,19 @@ export const PlayerOverlay: React.FC = () => {
     if (snap?.status === 'playing' && !activeDrawer) bumpHud();
   }, [snap?.status, activeDrawer]);
 
+  // Pick the audio and subtitle choice made last time, when this video offers it.
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine || !snap) return;
+    try {
+      const audio = snap.audioTracks.find((t) => t.label === localStorage.getItem('tvmate.audio'));
+      if (audio && audio.id !== snap.currentAudioTrackId) engine.setAudioTrack(audio.id);
+      const wanted = localStorage.getItem('tvmate.subtitle');
+      const sub = snap.subtitleTracks.find((t) => t.label === wanted);
+      if (sub && sub.id !== snap.currentSubtitleTrackId) engine.setSubtitleTrack(sub.id);
+    } catch { /* storage is optional */ }
+  }, [snap?.audioTracks, snap?.subtitleTracks]);
+
   if (!activePlayback) return null;
 
   const shown = hudVisible || snap?.status === 'paused' || Boolean(activeDrawer);
@@ -423,7 +436,12 @@ export const PlayerOverlay: React.FC = () => {
           bumpHud();
           if (activeDrawer) setActiveDrawer(null);
         }}
-        onDoubleClick={() => void toggleFullscreen()}
+        onDoubleClick={(e) => {
+          // Touch: double-tap a side to skip. Mouse and live TV: full screen.
+          if (!activePlayback.isLive && window.matchMedia?.('(pointer: coarse)').matches) {
+            engineRef.current?.seekRelative(e.clientX < window.innerWidth / 2 ? -10 : 10);
+          } else void toggleFullscreen();
+        }}
       >
         {snap?.stats.engineName === 'Embed' ? (
           <iframe
@@ -496,13 +514,13 @@ export const PlayerOverlay: React.FC = () => {
               <AlertTriangle className="h-6 w-6 text-amber-400" />
             </div>
             <h3 className="mt-4 text-lg font-semibold text-label">{activePlayback.isLive ? 'This channel isn’t responding' : 'This video couldn’t be played'}</h3>
-            {(activePlayback.kind !== 'channel' || activePlayback.preflightError) && <p className="mt-2 max-w-md text-sm text-label-2">{snap.errorMessage}</p>}
+            {(activePlayback.kind !== 'channel' || activePlayback.preflightError) && <p className="mt-2 max-w-md text-sm text-label-2">{navigator.onLine ? snap.errorMessage : 'You are offline. Check your internet connection.'}</p>}
             <div className="mt-5 flex items-center gap-3">
               {!(snap.status === 'unsupported' && activePlayback.drm?.length) && (
                 <button
                   type="button"
                   onClick={() => void engineRef.current?.retry()}
-                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
+                  className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>Try again</span>
@@ -543,7 +561,7 @@ export const PlayerOverlay: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => playMedia(adjacentTargets.next!)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
+                  className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85"
                 >
                   <span>Next Episode</span>
                   <ChevronRight className="h-4 w-4" />
@@ -699,7 +717,7 @@ export const PlayerOverlay: React.FC = () => {
                       }}
                       className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-xs ${
                         snap.currentQualityId === q.id
-                          ? 'bg-accent text-white'
+                          ? 'bg-label text-canvas'
                           : 'text-label hover:bg-white/5'
                       }`}
                     >
@@ -733,7 +751,7 @@ export const PlayerOverlay: React.FC = () => {
                         onClick={() => engineRef.current?.setAudioTrack(t.id)}
                         className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs ${
                           snap.currentAudioTrackId === t.id
-                            ? 'bg-accent text-white'
+                            ? 'bg-label text-canvas'
                             : 'text-label hover:bg-white/5'
                         }`}
                       >
@@ -766,7 +784,7 @@ export const PlayerOverlay: React.FC = () => {
                     onClick={() => engineRef.current?.setSubtitleTrack('off')}
                     className={`flex w-full rounded-md px-3 py-1.5 text-xs ${
                       snap?.currentSubtitleTrackId === 'off'
-                        ? 'bg-accent text-white'
+                        ? 'bg-label text-canvas'
                         : 'text-label hover:bg-white/5'
                     }`}
                   >
@@ -779,7 +797,7 @@ export const PlayerOverlay: React.FC = () => {
                       onClick={() => engineRef.current?.setSubtitleTrack(sub.id)}
                       className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs ${
                         snap.currentSubtitleTrackId === sub.id
-                          ? 'bg-accent text-white'
+                          ? 'bg-label text-canvas'
                           : 'text-label hover:bg-white/5'
                       }`}
                     >
@@ -839,7 +857,7 @@ export const PlayerOverlay: React.FC = () => {
                       }}
                       className={`rounded-md py-2 font-[var(--font-mono)] text-xs tabular-nums ${
                         snap?.playbackRate === rate
-                          ? 'bg-accent text-white'
+                          ? 'bg-label text-canvas'
                           : 'bg-elevated text-label hover:bg-hover'
                       }`}
                     >
@@ -866,7 +884,7 @@ export const PlayerOverlay: React.FC = () => {
                       }}
                       className={`rounded-md py-2 text-xs uppercase ${
                         snap?.aspectRatio === mode
-                          ? 'bg-accent text-white'
+                          ? 'bg-label text-canvas'
                           : 'bg-elevated text-label hover:bg-hover'
                       }`}
                     >

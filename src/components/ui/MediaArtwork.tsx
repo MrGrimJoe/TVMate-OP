@@ -34,7 +34,7 @@ export const MediaArtwork: React.FC<MediaArtworkProps> = ({
         loading="lazy"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={className}
+        className={`fade-in ${className}`}
       />
     );
   }
@@ -53,7 +53,7 @@ export const MediaArtwork: React.FC<MediaArtworkProps> = ({
   // Icon only: every place that shows artwork already prints the title beside or under it.
   return (
     <div className={`flex items-center justify-center bg-surface ${className}`} role="img" aria-label={alt}>
-      {kind === 'backdrop' ? <Tv className="h-7 w-7 text-label-3" /> : <Film className="h-6 w-6 text-label-3" />}
+      {kind === 'backdrop' ? <Tv className="h-7 w-7 text-label-3" /> : <span className="line-clamp-3 px-2 text-center text-xs font-medium text-label-2">{alt || <Film className="h-6 w-6" />}</span>}
     </div>
   );
 };

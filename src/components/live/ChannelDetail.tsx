@@ -74,7 +74,7 @@ export const ChannelDetail: React.FC<{
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={onPlay} className={`${btn} bg-accent text-white hover:bg-accent-pressed`}>
+        <button type="button" onClick={onPlay} className={`${btn} bg-label text-canvas hover:opacity-85`}>
           <Maximize2 className="h-4 w-4" /> Full screen
         </button>
         <button type="button" onClick={onFavorite} aria-pressed={favorite} className={`${btn} text-label-2 hover:bg-white/5 hover:text-label`}>

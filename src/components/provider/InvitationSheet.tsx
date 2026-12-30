@@ -181,7 +181,7 @@ const ConsentForm: React.FC<{
         <button
           type="submit"
           disabled={expired}
-          className="rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-pressed active:scale-[0.99] disabled:opacity-50"
+          className="rounded-xl bg-label px-5 py-3 text-sm font-semibold text-canvas hover:opacity-85 active:scale-[0.99] disabled:opacity-50"
         >
           Accept and connect
         </button>
@@ -295,7 +295,7 @@ export const InvitationSheet: React.FC = () => {
             <button
               type="button"
               onClick={declineInvitation}
-              className="mt-2 w-full rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-pressed"
+              className="mt-2 w-full rounded-xl bg-label px-5 py-3 text-sm font-semibold text-canvas hover:opacity-85"
             >
               Start watching
             </button>
@@ -319,7 +319,7 @@ export const InvitationSheet: React.FC = () => {
                 <button
                   type="button"
                   onClick={preview && invitation.errorCode !== 'disclosure_changed' ? returnToReview : retryPreview}
-                  className="rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-pressed"
+                  className="rounded-xl bg-label px-5 py-3 text-sm font-semibold text-canvas hover:opacity-85"
                 >
                   Try again
                 </button>

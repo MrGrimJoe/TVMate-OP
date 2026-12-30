@@ -15,8 +15,18 @@ interface RailProps {
   children: React.ReactNode;
 }
 
-const ContentRail: React.FC<RailProps> = ({ title, actionLabel, onAction, children }) => (
-  <section className="space-y-3" aria-label={title}>
+const ContentRail: React.FC<RailProps> = ({ title, actionLabel, onAction, children }) => {
+  const row = React.useRef<HTMLDivElement>(null);
+  const page = (dir: number) => row.current?.scrollBy({ left: dir * row.current.clientWidth * 0.8, behavior: 'smooth' });
+  return (
+  <section className="group/rail relative space-y-3" aria-label={title}>
+    {([-1, 1] as const).map((dir) => (
+      // Mouse only: touch screens swipe.
+      <button key={dir} type="button" tabIndex={-1} aria-label={dir < 0 ? `Scroll ${title} back` : `Scroll ${title} forward`} onClick={() => page(dir)}
+        className={`absolute top-1/2 z-10 h-16 w-8 text-3xl text-label opacity-0 drop-shadow group-hover/rail:opacity-100 [@media(pointer:coarse)]:hidden ${dir < 0 ? 'left-0' : 'right-0'}`}>
+        {dir < 0 ? '‹' : '›'}
+      </button>
+    ))}
     <div className="flex items-center justify-between px-4 lg:px-6">
       <h2 className="text-base font-semibold tracking-tight text-label lg:text-lg">{title}</h2>
       {actionLabel && onAction && (
@@ -30,9 +40,10 @@ const ContentRail: React.FC<RailProps> = ({ title, actionLabel, onAction, childr
         </button>
       )}
     </div>
-    <div className="no-scrollbar flex gap-3.5 overflow-x-auto px-4 pb-1 lg:px-6">{children}</div>
+    <div ref={row} className="rail no-scrollbar flex gap-3.5 overflow-x-auto px-4 pb-1 lg:px-6">{children}</div>
   </section>
-);
+  );
+};
 
 const posterCard = 'group w-32 shrink-0 text-left sm:w-36';
 
@@ -121,7 +132,7 @@ export const HomeView: React.FC = () => {
           <button
             type="button"
             onClick={() => setSection('add')}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-pressed"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-label px-4 text-sm font-medium text-canvas hover:opacity-85"
           >
             <FolderPlus className="h-4 w-4" />
             Add a link
@@ -177,7 +188,7 @@ export const HomeView: React.FC = () => {
                           drm: featuredVod.drm,
                         })
                       }
-                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
+                      className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-label px-5 text-sm font-medium text-canvas hover:opacity-85"
                     >
                       <Play className="h-4 w-4" /> Play
                     </button>

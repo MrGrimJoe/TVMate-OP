@@ -71,22 +71,21 @@ export const VodView: React.FC = () => {
               className="h-9 w-full rounded-lg border border-white/10 bg-surface pl-9 pr-3 text-xs text-label placeholder:text-label-3 focus:border-accent-text focus:outline-none"
             />
           </div>
-
-          <select
-            aria-label="Sort movies"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'recent' | 'title' | 'year')}
-            className="h-9 rounded-lg bg-transparent px-2 text-xs font-medium text-label"
-          >
-            <option value="recent">Recently Added</option>
-            <option value="title">Title A–Z</option>
-            <option value="year">Release Year</option>
-          </select>
         </div>
       </div>
 
       {/* Category Filter Tabs */}
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] pb-3">
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] pb-2 chips">
+        <select
+          aria-label="Sort movies"
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as 'recent' | 'title' | 'year')}
+          className="shrink-0 rounded-md bg-transparent px-2 text-xs font-medium text-label-2"
+        >
+          <option value="recent">Recently Added</option>
+          <option value="title">Title A–Z</option>
+          <option value="year">Release Year</option>
+        </select>
         {categories.map((cat) => (
           <button
             key={cat}
@@ -94,7 +93,7 @@ export const VodView: React.FC = () => {
             onClick={() => setSelectedCategory(cat)}
             className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               selectedCategory === cat
-                ? 'bg-accent text-white'
+                ? 'bg-label text-canvas'
                 : 'text-label-2 hover:text-label'
             }`}
           >
@@ -200,6 +199,8 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
       onClick={onClose}
     >
       <div
+        onTouchStart={(e) => { e.currentTarget.dataset.y = e.currentTarget.scrollTop > 0 ? '' : String(e.touches[0].clientY); }}
+        onTouchEnd={(e) => { const y = e.currentTarget.dataset.y; if (y && e.changedTouches[0].clientY - Number(y) > 110) onClose(); }}
         className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-white/10 bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
@@ -268,7 +269,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                     <button
                       type="button"
                       onClick={() => launchPlay(true)}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
+                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-label px-5 text-sm font-medium text-canvas hover:opacity-85"
                     >
                       <Play className="h-4 w-4 fill-current" />
                       <span className="tabular-nums">
@@ -289,7 +290,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
                   <button
                     type="button"
                     onClick={() => launchPlay(false)}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-label px-5 text-sm font-medium text-canvas hover:opacity-85"
                   >
                     <Play className="h-4 w-4 fill-current" />
                     <span>Play Movie</span>

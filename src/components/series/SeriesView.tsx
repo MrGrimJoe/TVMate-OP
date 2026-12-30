@@ -53,7 +53,7 @@ export const SeriesView: React.FC = () => {
         </div>
       </div>
 
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] pb-3">
+      <div className="chips no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] pb-3">
         {categories.map((cat) => (
           <button
             key={cat}
@@ -61,7 +61,7 @@ export const SeriesView: React.FC = () => {
             onClick={() => setSelectedCategory(cat)}
             className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               selectedCategory === cat
-                ? 'bg-accent text-white'
+                ? 'bg-label text-canvas'
                 : 'bg-surface text-label-2 hover:bg-elevated hover:text-label'
             }`}
           >
@@ -219,6 +219,8 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
       onClick={onClose}
     >
       <div
+        onTouchStart={(e) => { e.currentTarget.dataset.y = e.currentTarget.scrollTop > 0 ? '' : String(e.touches[0].clientY); }}
+        onTouchEnd={(e) => { const y = e.currentTarget.dataset.y; if (y && e.changedTouches[0].clientY - Number(y) > 110) onClose(); }}
         className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-white/10 bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
@@ -270,7 +272,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                 <button
                   type="button"
                   onClick={() => playEpisode(firstPlayable)}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-5 text-sm font-medium text-white hover:bg-accent-pressed"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-label px-5 text-sm font-medium text-canvas hover:opacity-85"
                 >
                   <Play className="h-4 w-4 fill-current" />
                   <span>Play S{firstPlayable.seasonNumber}E{firstPlayable.episodeNumber}</span>
@@ -321,7 +323,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
                     onClick={() => setActiveSeasonNum(s.seasonNumber)}
                     className={`rounded-md px-3.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                       activeSeason?.seasonNumber === s.seasonNumber
-                        ? 'bg-accent text-white'
+                        ? 'bg-label text-canvas'
                         : 'bg-elevated text-label-2 hover:text-white'
                     }`}
                   >

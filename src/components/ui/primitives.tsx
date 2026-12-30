@@ -31,7 +31,7 @@ export function Panel({ title, description, children, className = '' }: { title?
 
 type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-white hover:bg-accent-pressed disabled:bg-white/10 disabled:text-label-3',
+  primary: 'bg-label text-canvas hover:opacity-85 disabled:bg-white/10 disabled:text-label-3',
   secondary: 'border border-white/10 bg-elevated text-label hover:bg-hover disabled:text-label-3',
   quiet: 'text-label-2 hover:bg-white/5 hover:text-label disabled:text-label-3',
   danger: 'border border-white/10 bg-elevated text-red-300 hover:bg-hover disabled:text-label-3',

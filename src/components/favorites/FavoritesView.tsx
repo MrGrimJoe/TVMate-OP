@@ -36,7 +36,7 @@ export const FavoritesView: React.FC = () => {
               type="button"
               onClick={() => setTab('favorites')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-                tab === 'favorites' ? 'bg-accent text-white' : 'text-label-2 hover:text-white'
+                tab === 'favorites' ? 'bg-label text-canvas' : 'text-label-2 hover:text-canvas'
               }`}
             >
               <Heart className="h-3.5 w-3.5" />
@@ -46,7 +46,7 @@ export const FavoritesView: React.FC = () => {
               type="button"
               onClick={() => setTab('history')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium ${
-                tab === 'history' ? 'bg-accent text-white' : 'text-label-2 hover:text-white'
+                tab === 'history' ? 'bg-label text-canvas' : 'text-label-2 hover:text-canvas'
               }`}
             >
               <History className="h-3.5 w-3.5" />

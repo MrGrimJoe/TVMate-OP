@@ -35,7 +35,7 @@ export const WelcomeView: React.FC = () => {
           spellCheck={false}
           className="min-h-[52px] w-full rounded-lg border border-white/15 bg-surface px-4 text-base text-label placeholder:text-label-3 focus:border-accent-text"
         />
-        <button type="submit" disabled={!link.trim()} className="min-h-[52px] shrink-0 rounded-lg bg-accent px-6 text-sm font-semibold text-white hover:bg-accent-pressed disabled:opacity-50">
+        <button type="submit" disabled={!link.trim()} className="min-h-[52px] shrink-0 rounded-lg bg-label px-6 text-sm font-semibold text-canvas hover:opacity-85 disabled:opacity-50">
           Continue
         </button>
       </form>

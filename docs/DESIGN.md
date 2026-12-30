@@ -95,3 +95,8 @@ than Home, Live TV and Settings have had no individual review; the player is unt
 Implementation: `src/recede.css`, keyed on `data-appearance="recede"` on `<html>`, plus `data-chrome`, `data-hero`
 and `data-card` hooks in the shell and Home. The theme redefines the surface tokens, so components keep using
 the same semantic classes.
+
+## Controls and motion
+
+Primary buttons use the label colour on the canvas colour. Red marks progress and LIVE; blue marks selection and focus.
+Touch targets are at least 44pt, motion lasts 200 ms or less and follows "reduce motion".

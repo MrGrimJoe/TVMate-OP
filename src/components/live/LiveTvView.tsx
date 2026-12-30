@@ -358,7 +358,7 @@ export const LiveTvView: React.FC = () => {
                 <p className="text-sm font-semibold text-label">This channel isn’t responding</p>
                 <div className="flex flex-wrap justify-center gap-2">
                   <button type="button" onClick={() => void engineRef.current?.retry()} className="h-11 rounded-lg bg-elevated px-4 text-sm font-medium text-label">Try again</button>
-                  <button type="button" onClick={() => setSelectedId(list[(list.findIndex((c) => c.id === selected.id) + 1) % list.length]?.id ?? selected.id)} className="h-11 rounded-lg bg-accent px-4 text-sm font-medium text-white">Next channel</button>
+                  <button type="button" onClick={() => setSelectedId(list[(list.findIndex((c) => c.id === selected.id) + 1) % list.length]?.id ?? selected.id)} className="h-11 rounded-lg bg-label px-4 text-sm font-medium text-canvas">Next channel</button>
                   <button type="button" onClick={() => playFullscreen(selected)} className="h-11 rounded-lg px-3 text-sm text-label-2">Full screen</button>
                 </div>
               </div>

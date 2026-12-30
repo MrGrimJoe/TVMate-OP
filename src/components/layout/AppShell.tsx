@@ -134,6 +134,15 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const title = NAV_META[section]?.label ?? 'TVMate';
   const multipleSources = enabledSources.length >= 2;
 
+  // Each page keeps its own scroll position; one not visited yet starts at the top.
+  const scrollPositions = useRef<Record<string, number>>({});
+  useEffect(() => {
+    window.scrollTo(0, scrollPositions.current[section] ?? 0);
+    const remember = () => { scrollPositions.current[section] = window.scrollY; };
+    window.addEventListener('scroll', remember, { passive: true });
+    return () => window.removeEventListener('scroll', remember);
+  }, [section]);
+
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-label">
       {/* Sync is ambient: a hairline at the very top, nothing else, and only while it is happening. */}

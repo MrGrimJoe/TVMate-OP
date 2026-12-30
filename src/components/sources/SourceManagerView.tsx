@@ -257,7 +257,7 @@ export const SourceManagerView: React.FC = () => {
           <button
             type="button"
             onClick={() => openEditor()}
-            className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
+            className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85"
           >
             <FolderPlus className="h-4 w-4" />
             <span>Add source manually</span>
@@ -659,7 +659,7 @@ export const SourceManagerView: React.FC = () => {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85 disabled:opacity-50"
               >
                 {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Save &amp; Sync</span>

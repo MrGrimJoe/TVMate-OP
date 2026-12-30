@@ -320,7 +320,7 @@ export const SettingsView: React.FC = () => {
               />
               <button
                 type="submit"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-xs font-medium text-white hover:bg-accent-pressed"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-label px-3.5 text-xs font-medium text-canvas hover:opacity-85"
               >
                 <Unlock className="h-3.5 w-3.5" />
                 <span>Unlock Vault</span>
@@ -382,7 +382,7 @@ export const SettingsView: React.FC = () => {
               type="button"
               disabled={!rec.settings.driveClientId || rec.drive.busy}
               onClick={() => void rec.connectDrive()}
-              className="inline-flex h-9 items-center rounded-lg bg-accent px-3.5 text-xs font-medium text-white hover:bg-accent-pressed disabled:opacity-50"
+              className="inline-flex h-9 items-center rounded-lg bg-label px-3.5 text-xs font-medium text-canvas hover:opacity-85 disabled:opacity-50"
             >
               {rec.drive.busy ? 'Waiting for Google…' : 'Sign in with Google Drive'}
             </button>

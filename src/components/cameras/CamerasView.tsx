@@ -189,7 +189,7 @@ const CameraTile: React.FC<CameraTileProps> = ({
                 <button
                   type="button"
                   onClick={onToggleConnect}
-                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
+                  className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
                   <span>Connect Stream</span>
@@ -410,7 +410,7 @@ export const CamerasView: React.FC = () => {
                 }}
                 className={`rounded-md px-2.5 py-1.5 font-[var(--font-mono)] text-xs font-medium tabular-nums transition-colors ${
                   !focusedCameraId && layout === count
-                    ? 'bg-accent text-white'
+                    ? 'bg-label text-canvas'
                     : 'text-label-2 hover:text-white'
                 } ${count === 16 ? 'hidden md:inline-block' : ''}`}
               >
@@ -444,7 +444,7 @@ export const CamerasView: React.FC = () => {
           <button
             type="button"
             onClick={() => openEditor()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-medium text-white hover:bg-accent-pressed"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-label px-3.5 py-2 text-xs font-medium text-canvas hover:opacity-85"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Add Camera</span>

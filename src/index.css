@@ -187,3 +187,19 @@ input.scrub::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px;
 input.scrub::-moz-range-track { height: 4px; background: rgb(255 255 255 / 0.3); }
 input.scrub::-moz-range-progress { height: 4px; background: #e50914; }
 input.scrub::-moz-range-thumb { width: 13px; height: 13px; border: 0; background: #e50914; }
+
+/* Touch and motion feel. */
+html { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+button, a, [role='button'] { touch-action: manipulation; }
+button { transition: transform 150ms ease, opacity 150ms ease, background-color 150ms ease; }
+button:active:not(:disabled) { transform: scale(0.97); }
+button.group:focus-visible { transform: scale(1.04); }
+/* Category chips are deliberately shorter than other touch targets. */
+@media (pointer: coarse) { .chips > button, .chips > select { min-height: 32px; height: 32px; min-width: 3.5rem; } .chips > select { font-size: 12px !important; } }
+.rail { scroll-snap-type: x proximity; scroll-padding-inline: 1rem; overscroll-behavior-x: contain; }
+.rail > * { scroll-snap-align: start; }
+@keyframes fade-in { from { opacity: 0; } }
+main > *, img.fade-in { animation: fade-in 200ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

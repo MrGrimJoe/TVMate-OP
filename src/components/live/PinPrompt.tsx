@@ -74,7 +74,7 @@ export const PinPrompt: React.FC<{
           <button
             type="submit"
             disabled={pin.length < 4 || busy}
-            className="h-10 rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-pressed disabled:opacity-50"
+            className="h-10 rounded-lg bg-label px-4 text-sm font-medium text-canvas hover:opacity-85 disabled:opacity-50"
           >
             Unlock
           </button>
