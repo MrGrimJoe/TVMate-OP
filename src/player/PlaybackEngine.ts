@@ -553,6 +553,12 @@ export class PlaybackEngine {
         startSeconds: target.isLive ? undefined : target.resumePositionSeconds,
       });
       if (token !== this.loadToken) return;
+      if (!target.isLive && result?.positionSeconds && result.positionSeconds > 0) {
+        this.emit({
+          currentTime: result.positionSeconds,
+          ...(result.durationSeconds && result.durationSeconds > 0 ? { duration: result.durationSeconds } : {}),
+        });
+      }
       if (result?.zap && this.onNativeZap) this.onNativeZap(result.zap);
       else this.onNativeClosed?.();
     } catch (err) {

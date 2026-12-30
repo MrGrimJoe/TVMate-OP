@@ -324,7 +324,7 @@ export async function refreshSourceData(
     const live = await storeChannels(source.id, parsed.channels, replaceAll, warnings);
     const split = splitSeries(movies, source.id);
     const vodCount = await storeVod(source.id, split.movies, replaceAll, warnings);
-    await localDb.replaceSourceSeries(source.id, split.series);
+    const seriesCount = await storeSeries(source.id, split.series, replaceAll, warnings);
 
     let epgCount = 0;
     const epgUrl = source.xmltvUrl || parsed.detectedEpgUrls[0];
@@ -348,7 +348,7 @@ export async function refreshSourceData(
       itemCounts: {
         live,
         vod: vodCount,
-        series: split.series.length,
+        series: seriesCount,
         epg: epgCount,
       },
     };
@@ -391,8 +391,14 @@ export async function refreshSourceData(
 
     warnings.push(...synced.warnings);
     const live = await storeChannels(source.id, synced.channels, replaceAll, warnings);
-    const movies = await storeVod(source.id, synced.vod, replaceAll, warnings);
-    const shows = await storeSeries(source.id, synced.series, replaceAll, warnings);
+    const vodPartial = synced.warnings.some((w) => w.startsWith('The movie list did not load completely') || w.startsWith('Movies did not load completely'));
+    const seriesPartial = synced.warnings.some((w) => w.startsWith('The series list did not load completely'));
+    const savedVodCount = !replaceAll && vodPartial ? (await localDb.getVod()).filter((v) => v.sourceId === source.id).length : 0;
+    const savedSeriesCount = !replaceAll && seriesPartial ? (await localDb.getSeries()).filter((s) => s.sourceId === source.id).length : 0;
+    const movies = savedVodCount > 0 ? savedVodCount : await storeVod(source.id, synced.vod, replaceAll, warnings);
+    const shows = savedSeriesCount > 0 ? savedSeriesCount : await storeSeries(source.id, synced.series, replaceAll, warnings);
+    if (savedVodCount > 0) warnings.push(`Kept the ${savedVodCount} movies saved earlier because this refresh was incomplete.`);
+    if (savedSeriesCount > 0) warnings.push(`Kept the ${savedSeriesCount} series saved earlier because this refresh was incomplete.`);
 
     // Provider guide (xmltv.php). A failure here must not fail the whole sync.
     let xtreamEpgCount = 0;
@@ -434,8 +440,14 @@ export async function refreshSourceData(
     });
     warnings.push(...synced.warnings);
     const live = await storeChannels(source.id, synced.channels, replaceAll, warnings);
-    const movies = await storeVod(source.id, synced.vod, replaceAll, warnings);
-    const shows = await storeSeries(source.id, synced.series, replaceAll, warnings);
+    const vodPartial = synced.warnings.some((w) => w.startsWith('The movie list did not load completely') || w.startsWith('Movies did not load completely'));
+    const seriesPartial = synced.warnings.some((w) => w.startsWith('The series list did not load completely'));
+    const savedVodCount = !replaceAll && vodPartial ? (await localDb.getVod()).filter((v) => v.sourceId === source.id).length : 0;
+    const savedSeriesCount = !replaceAll && seriesPartial ? (await localDb.getSeries()).filter((s) => s.sourceId === source.id).length : 0;
+    const movies = savedVodCount > 0 ? savedVodCount : await storeVod(source.id, synced.vod, replaceAll, warnings);
+    const shows = savedSeriesCount > 0 ? savedSeriesCount : await storeSeries(source.id, synced.series, replaceAll, warnings);
+    if (savedVodCount > 0) warnings.push(`Kept the ${savedVodCount} movies saved earlier because this refresh was incomplete.`);
+    if (savedSeriesCount > 0) warnings.push(`Kept the ${savedSeriesCount} series saved earlier because this refresh was incomplete.`);
     if (!live && !movies && !shows) {
       throw new Error('The portal signed in but listed no channels or movies. Check that this MAC address is active with your provider.');
     }

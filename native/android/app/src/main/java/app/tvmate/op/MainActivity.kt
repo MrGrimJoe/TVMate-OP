@@ -25,7 +25,7 @@ import java.net.URL
 import java.util.concurrent.Executors
 
 private const val ORIGIN = "https://appassets.androidplatform.net"
-private const val MAX_BODY = 48 * 1024 * 1024
+private const val MAX_BODY = 80 * 1024 * 1024
 
 fun setImmersive(window: android.view.Window, on: Boolean) {
     val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -61,7 +61,12 @@ class MainActivity : ComponentActivity() {
         val id = playId ?: return@registerForActivityResult
         playId = null
         val error = result.data?.getStringExtra("error")
-        respond(id, error == null, JSONObject().put("zap", result.data?.getStringExtra("zap")), error)
+        val data = JSONObject().put("zap", result.data?.getStringExtra("zap"))
+        result.data?.let { intent ->
+            if (intent.hasExtra("positionSeconds")) data.put("positionSeconds", intent.getDoubleExtra("positionSeconds", 0.0))
+            if (intent.hasExtra("durationSeconds")) data.put("durationSeconds", intent.getDoubleExtra("durationSeconds", 0.0))
+        }
+        respond(id, error == null, data, error)
     }
     private var cameraRequest: PermissionRequest? = null
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -112,6 +117,12 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame || request.url.toString().startsWith(ORIGIN)) return false
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
+                return true
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // Recover from a WebView renderer crash (common on low-memory TV boxes) instead of killing the app.
+                runOnUiThread { recreate() }
                 return true
             }
         }
@@ -178,10 +189,12 @@ class MainActivity : ComponentActivity() {
                 if (msg.optBoolean("on")) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
             "pip" -> runOnUiThread { enterPip(this) }
             "play" -> {
-                if (playId != null) return respond(id, false, null, "A stream is already open")
+                // If another player instance is active (e.g. in PiP), release the old callback and let the new stream take over.
+                playId?.let { oldId -> respond(oldId, true, JSONObject()) }
                 playId = id
                 player.launch(
                     Intent(this, PlayerActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         .putExtra("url", msg.getString("url"))
                         .putExtra("title", msg.optString("title"))
                         .putExtra("live", msg.optBoolean("isLive"))

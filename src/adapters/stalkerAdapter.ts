@@ -412,9 +412,38 @@ async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: strin
   const movies = await loadPaged('vod', 'movie', endpoint, mac, token);
   const shows = await loadPaged('series', 'series', endpoint, mac, token);
   const vod: VodItem[] = [];
+  const seenSeries = new Set<string>();
+  const series: SeriesItem[] = shows.rows.filter((r) => r.id !== undefined).map((row) => {
+    const id = `${sourceId}_stk_series_${row.id}`;
+    seenSeries.add(id);
+    return {
+      id,
+      sourceId,
+      title: sanitizeText(row.name, 180) || 'Untitled Series',
+      seasons: [],
+      ...shared(row, endpoint, shows.categories, 'Series'),
+    };
+  });
   for (const row of movies.rows) {
+    if (String(row.is_series) === '1') {
+      // Some portals list series inside the VOD catalog instead of type=series.
+      if (row.id !== undefined) {
+        const id = `${sourceId}_stk_series_${row.id}`;
+        if (!seenSeries.has(id)) {
+          seenSeries.add(id);
+          series.push({
+            id,
+            sourceId,
+            title: sanitizeText(row.name, 180) || 'Untitled Series',
+            seasons: [],
+            ...shared(row, endpoint, movies.categories, 'Series'),
+          });
+        }
+      }
+      continue;
+    }
     const cmd = typeof row.cmd === 'string' ? row.cmd.trim() : '';
-    if (!cmd || String(row.is_series) === '1') continue;
+    if (!cmd) continue;
     vod.push({
       id: `${sourceId}_stk_vod_${row.id ?? vod.length + 1}`,
       sourceId,
@@ -425,13 +454,6 @@ async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: strin
       ...shared(row, endpoint, movies.categories, 'Movies'),
     });
   }
-  const series: SeriesItem[] = shows.rows.filter((r) => r.id !== undefined).map((row) => ({
-    id: `${sourceId}_stk_series_${row.id}`,
-    sourceId,
-    title: sanitizeText(row.name, 180) || 'Untitled Series',
-    seasons: [],
-    ...shared(row, endpoint, shows.categories, 'Series'),
-  }));
   return { vod, series, warnings: [...movies.warnings, ...shows.warnings] };
 }
 
@@ -440,8 +462,24 @@ export async function fetchStalkerSeasons(config: StalkerConfig, seriesId: strin
   const [sourceId, showId] = seriesId.split('_stk_series_');
   const mac = config.macAddress.trim();
   return withSession(config, async (endpoint, token) => {
-    const res = await call(endpoint, { type: 'series', action: 'get_ordered_list', movie_id: showId, season_id: '0', episode_id: '0', p: '1' }, mac, token, 'The season list');
-    const data = (Array.isArray(res.data) ? res.data.map(asRecord) : []).filter((r) => Array.isArray(r.series) && typeof r.cmd === 'string');
+    const rawRows: Record<string, unknown>[] = [];
+    for (let p = 1; p <= MAX_VOD_PAGES; p++) {
+      const res = await call(
+        endpoint,
+        { type: 'series', action: 'get_ordered_list', movie_id: showId, season_id: '0', episode_id: '0', p: String(p) },
+        mac,
+        token,
+        'The season list'
+      );
+      const batch = Array.isArray(res.data) ? res.data.map(asRecord) : [];
+      rawRows.push(...batch);
+      const total = Number(res.total_items) || 0;
+      const size = Number(res.max_page_items) || batch.length;
+      if (!batch.length || (total > 0 && rawRows.length >= total) || (total === 0 && size > 0 && batch.length < size)) {
+        break;
+      }
+    }
+    const data = rawRows.filter((r) => Array.isArray(r.series) && typeof r.cmd === 'string');
     const seasons = data.map((row, i) => {
       const seasonNumber = Number(/(\d+)\s*$/.exec(String(row.name))?.[1]) || i + 1;
       return {

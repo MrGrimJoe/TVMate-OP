@@ -41,9 +41,11 @@ class PlayerActivity : ComponentActivity() {
     private val hide = Runnable { bar.visibility = View.GONE }
     private var attempts = 0
     private var position = 0L
+    private var duration = 0L
     private var live = false
     private var digits = ""
     private val sendDigits = Runnable { zap(digits) }
+    private var retryRunnable: Runnable? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -92,26 +94,45 @@ class PlayerActivity : ComponentActivity() {
                 MediaPlayer.Event.Paused -> playButton.text = "Play"
                 MediaPlayer.Event.TimeChanged -> {
                     // Real progress means the stream recovered.
-                    if (event.timeChanged > 0) { attempts = 0; status.text = ""; if (!live) position = event.timeChanged }
+                    if (event.timeChanged > 0) {
+                        attempts = 0
+                        status.text = ""
+                        if (!live) {
+                            position = event.timeChanged
+                            if (player.length > 0) duration = player.length
+                        }
+                    }
                     showTime()
                 }
-                MediaPlayer.Event.EndReached -> if (live) reconnect() else finish()
+                MediaPlayer.Event.EndReached -> if (live) reconnect() else { setProgressResult(); finish() }
                 MediaPlayer.Event.EncounteredError -> reconnect()
             }
         }
         showControls()
     }
 
+    /** Saves the latest VOD position into the Activity result for resume history. */
+    private fun setProgressResult(extra: Intent = Intent()) {
+        if (!live && position > 0) {
+            extra.putExtra("positionSeconds", position / 1000.0)
+            if (duration > 0) extra.putExtra("durationSeconds", duration / 1000.0)
+        }
+        setResult(RESULT_OK, extra)
+    }
+
     /** Three more tries, resuming a movie where it stopped, before giving up. */
     private fun reconnect() {
         if (attempts >= 3) {
-            setResult(RESULT_OK, Intent().putExtra("error", "This stream could not be played after 3 tries."))
+            setProgressResult(Intent().putExtra("error", "This stream could not be played after 3 tries."))
             finish()
             return
         }
         attempts++
         status.text = "Trying again ($attempts of 3)…"
-        handler.postDelayed({
+        retryRunnable?.let { handler.removeCallbacks(it) }
+        val r = Runnable {
+            retryRunnable = null
+            if (isFinishing || isDestroyed) return@Runnable
             player.stop()
             player.media?.let { m ->
                 if (position > 3000) m.addOption(":start-time=${position / 1000}")
@@ -119,7 +140,9 @@ class PlayerActivity : ComponentActivity() {
                 m.release()
             }
             player.play()
-        }, attempts * 2000L)
+        }
+        retryRunnable = r
+        handler.postDelayed(r, attempts * 2000L)
     }
 
     private fun button(label: String, action: () -> Unit) = Button(this).apply {
@@ -262,9 +285,18 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        retryRunnable?.let { handler.removeCallbacks(it) }
+        retryRunnable = null
+        handler.removeCallbacks(sendDigits)
+        if (!live && isFinishing) setProgressResult()
         player.pause()
         player.detachViews()
         super.onStop()
+    }
+
+    override fun finish() {
+        if (!live && position > 0) setProgressResult()
+        super.finish()
     }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
