@@ -44,7 +44,8 @@ function call<T>(type: string, payload: object = {}): Promise<T> {
 }
 
 /** Resolves when the native player is closed. */
-export const nativePlay = (request: NativePlayRequest) => call<void>('play', request);
+/** `zap` is set when a channel key closed the player: "next", "prev", "last" or a channel number. */
+export const nativePlay = (request: NativePlayRequest) => call<{ zap?: string } | undefined>('play', request);
 export const nativeExit = () => bridge()?.postMessage(JSON.stringify({ type: 'exit' }));
 
 /** Hides or shows the system bars; a WebView cannot do this itself. */

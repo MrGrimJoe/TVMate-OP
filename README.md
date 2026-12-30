@@ -9,6 +9,20 @@ The full product specification is in [`docs/SPEC.md`](docs/SPEC.md).
 
 A new install starts empty, on a welcome screen; pages appear as your links add content.
 
+## New in 0.7 beta
+
+Channel zapping (Page Up/Down, number entry, last channel), plain failure reasons, guide time correction,
+background playlist parsing, encrypted backup, sleep timer and subtitle size. Details in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Phone login for TVs
+
+It works with no setup. **Temporary, for the first version:** the sealed login travels through the free public
+[ntfy.sh](https://ntfy.sh) service, which needs no account. It never has the key, but it can keep the sealed text for
+about 12 hours, it limits how much one address may send, and it can be down.
+
+To use your own relay instead, run `cd relay && npx wrangler deploy`, set `VITE_TVMATE_PAIR_URL` to the address it
+prints (a repository variable, or `.env` locally) and rebuild.
+
 ## Run it
 
 ```bash

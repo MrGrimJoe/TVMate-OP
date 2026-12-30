@@ -1,5 +1,5 @@
 import { Heart, Loader2, Play, X } from 'lucide-react';
-import { PosterRows } from '../ui/Rows';
+import { PosterGrid, PosterRows } from '../ui/Rows';
 import { categoryRows, categoryScores } from '../../media/recommend';
 import React, { useEffect, useMemo, useState } from 'react';
 import { loadStalkerSeasons, resolveSourceSecret } from '../../adapters/sourceRegistry';
@@ -11,11 +11,16 @@ import { MediaArtwork } from '../ui/MediaArtwork';
 export const SeriesView: React.FC = () => {
   const { series, history, setSelectedSeries } = useApp();
   const rows = useMemo(() => categoryRows(series, categoryScores(history, series)), [series, history]);
+  // A category earns a sliding row with three or more titles; unlabelled libraries show as a grid.
+  const sliding = rows.length > 1 ? rows.filter(([, items]) => items.length >= 3) : [];
+  const loose = rows.filter((row) => !sliding.includes(row)).flatMap(([, items]) => items);
 
   return (
     <div className="py-4">
       <h1 className="sr-only">Series</h1>
-      {rows.length ? <PosterRows rows={rows} onOpen={setSelectedSeries} /> : <p className="p-12 text-center text-sm text-label-2">No series yet.</p>}
+      {sliding.length > 0 && <PosterRows rows={sliding} onOpen={setSelectedSeries} />}
+      {loose.length > 0 && <div className={sliding.length ? 'mt-7' : ''}><PosterGrid items={loose} onOpen={setSelectedSeries} /></div>}
+      {!series.length && <p className="p-12 text-center text-sm text-label-2">No series yet.</p>}
     </div>
   );
 };
@@ -158,7 +163,7 @@ export const SeriesDetailModal: React.FC<{ item: SeriesItem; onClose: () => void
               {seasons.length > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{seasons.length} Seasons</span>
+                  <span className="tabular-nums">{seasons.length} {seasons.length === 1 ? 'Season' : 'Seasons'}</span>
                 </>
               )}
             </div>

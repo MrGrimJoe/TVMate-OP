@@ -25,6 +25,7 @@ jobs:
         run: bun install --frozen-lockfile && bun run build:site
         env:
           VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
+          VITE_TVMATE_PAIR_URL: ${{ vars.VITE_TVMATE_PAIR_URL }}
       - name: Commit to the site repo
         if: steps.gate.outputs.go == 'true'
         run: |

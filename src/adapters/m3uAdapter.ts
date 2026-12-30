@@ -61,7 +61,8 @@ export function isHlsMediaManifest(content: string): boolean {
 
 export function parseM3uPlaylist(
   content: string,
-  sourceId: string
+  sourceId: string,
+  keepHeaders: boolean = hasNativeHost()
 ): M3uParseResult {
   if (!content || typeof content !== 'string') {
     throw new Error('Playlist content is empty.');
@@ -182,7 +183,7 @@ export function parseM3uPlaylist(
     }
     pendingKodi = {};
     // Only a native wrapper can send these headers; it reads them from a "url|Name=value" suffix.
-    if (hasNativeHost() && pendingHeaders.length && !drm && !urlCheck.url.includes('|')) {
+    if (keepHeaders && pendingHeaders.length && !drm && !urlCheck.url.includes('|')) {
       urlCheck.url += `|${pendingHeaders.join('&')}`;
     }
     pendingHeaders = [];

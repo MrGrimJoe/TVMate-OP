@@ -1,10 +1,11 @@
+import { openDeviceSecret } from '../security/deviceSecret';
 import { fetchRetry } from '../net/retry';
 import { splitSeries } from './m3uSeries';
 import { assertNotMixedContent, explainFetchError, httpStatusProblem, NetworkProblem } from '../net/diagnose';
 import { localDb } from '../db/indexedDb';
 import { credentialVault } from '../security/cryptoVault';
 import type { Channel, MediaSource, SeriesItem, VodItem } from '../types/media';
-import { parseM3uPlaylist } from './m3uAdapter';
+import { parseM3uAsync } from './parseM3uAsync';
 import {
   cmdFromPlaceholder,
   isStalkerPlaceholder,
@@ -51,6 +52,8 @@ export async function resolveSourceSecret(source: MediaSource): Promise<string> 
   if (cached !== undefined) return cached;
 
   const encrypted = await localDb.getVaultSecret(source.secretRefId);
+  const onDevice = !encrypted && source.deviceSecret ? await openDeviceSecret(source.deviceSecret) : undefined;
+  if (onDevice !== undefined) return onDevice;
   if (!encrypted) {
     throw new Error(
       `The password for "${source.name}" was only kept for the previous session. Edit the source and enter it again, or enable the encrypted vault in Settings to keep it between visits.`
@@ -307,7 +310,7 @@ export async function refreshSourceData(
       throw new Error('No playlist URL or imported M3U file content available to refresh.');
     }
 
-    const parsed = parseM3uPlaylist(text, source.id);
+    const parsed = await parseM3uAsync(text, source.id);
     warnings.push(...parsed.warnings);
 
     // Some panels leave movies out of the playlist but still list them through the Xtream API.

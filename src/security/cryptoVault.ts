@@ -90,7 +90,9 @@ export function redactUrl(rawUrl: string): string {
       /\/(live|movie|series|timeshift)\/[^/]+\/[^/]+\//i,
       '/$1/***/***/'
     );
-    const sensitiveParams = ['password', 'pass', 'pwd', 'token', 'auth', 'key', 'sig', 'signature', 'secret'];
+    // The short Xtream form has no prefix: /<user>/<password>/<number>.
+    parsed.pathname = parsed.pathname.replace(/^\/[^/*]+\/[^/*]+\/(\d+(\.\w+)?)$/, '/***/***/$1');
+    const sensitiveParams = ['password', 'pass', 'pwd', 'token', 'auth', 'key', 'sig', 'signature', 'secret', 'mac'];
     for (const key of Array.from(parsed.searchParams.keys())) {
       if (sensitiveParams.some((p) => key.toLowerCase().includes(p))) {
         parsed.searchParams.set(key, '[REDACTED]');

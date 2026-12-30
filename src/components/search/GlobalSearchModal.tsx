@@ -1,4 +1,4 @@
-import { Camera, Film, FolderCog, Layers, Search, Tv } from 'lucide-react';
+import { Camera, FolderCog, Search, Tv } from 'lucide-react';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { channelTarget, matchesChannelQuery } from '../../media/channels';
@@ -40,7 +40,10 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
     setSelectedVod,
     setSelectedSeries,
     setSection,
+    section,
   } = useApp();
+  const scope = section === 'live' ? 'live' : section === 'vod' ? 'movies' : section === 'series' ? 'series' : 'all';
+  const label = scope === 'live' ? 'Search channels' : scope === 'movies' ? 'Search movies' : scope === 'series' ? 'Search series' : 'Search';
 
   const [query, setQuery] = useState('');
   // Typing stays instant on a big library; the lists catch up a moment later.
@@ -83,15 +86,16 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
 
     const matchedSources = take(sources, (x) => x.name.toLowerCase().includes(q), 6);
 
+    const inScope = <T,>(list: T[], ...scopes: string[]) => (scope === 'all' || scopes.includes(scope) ? list : []);
     return {
-      matchedChannels,
-      matchedVod,
-      matchedSeries,
-      matchedEpisodes,
-      matchedCameras,
-      matchedSources,
+      matchedChannels: inScope(matchedChannels, 'live'),
+      matchedVod: inScope(matchedVod, 'movies'),
+      matchedSeries: inScope(matchedSeries, 'series'),
+      matchedEpisodes: scope === 'series' && matchedSeries.length ? [] : inScope(matchedEpisodes, 'series'),
+      matchedCameras: inScope(matchedCameras),
+      matchedSources: inScope(matchedSources),
     };
-  }, [deferred, channels, vod, series, cameras, sources, episodes]);
+  }, [deferred, channels, vod, series, cameras, sources, episodes, scope]);
 
   const totalResults = results
     ? results.matchedChannels.length +
@@ -130,7 +134,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
               spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search"
+              placeholder={label}
               aria-label="Search your library"
               autoFocus
               className="h-11 w-full rounded-lg bg-surface pl-9 pr-3 text-sm text-label placeholder:text-label-3 focus:outline-none "
@@ -152,7 +156,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
         >
           {!deferred.trim() && !query.trim() ? (
             <p className="py-8 text-center text-xs text-label-3">
-              Search channels, movies, series, cameras and connections.
+              {scope === 'all' ? 'Find anything in your library.' : `${label} by name.`}
             </p>
           ) : searching ? (
             <p className="py-8 text-center text-xs text-label-3">Searching…</p>
@@ -185,50 +189,26 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
                 )}
 
                 {results.matchedVod.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="px-2 text-[11px] font-semibold text-label-3">Movies</p>
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
                     {results.matchedVod.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          setSelectedVod(item);
-                        }}
-                        className="flex w-full items-center gap-3 min-h-[48px] rounded-lg px-2.5 py-2 text-left hover:bg-white/5"
-                      >
-                        <MediaArtwork
-                          src={item.poster}
-                          alt={item.title}
-                          kind="logo"
-                          className="h-8 w-8 shrink-0 rounded object-cover"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm text-label">{item.title}</p>
-                          <p className="truncate text-xs text-label-3">{item.category}</p>
+                      <button key={item.id} type="button" onClick={() => { onClose(); setSelectedVod(item); }} className="min-w-0 text-left">
+                        <div className="aspect-[2/3] overflow-hidden rounded-md bg-surface">
+                          <MediaArtwork src={item.poster} alt={item.title} kind="poster" className="h-full w-full object-cover" />
                         </div>
-                        <Film className="h-4 w-4 shrink-0 text-label-3" />
+                        <p className="mt-1 truncate text-xs text-label-2">{item.title}</p>
                       </button>
                     ))}
                   </div>
                 )}
 
                 {results.matchedSeries.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="px-2 text-[11px] font-semibold text-label-3">Series</p>
-                    {results.matchedSeries.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          setSelectedSeries(s);
-                        }}
-                        className="flex w-full items-center gap-3 min-h-[48px] rounded-lg px-2.5 py-2 text-left hover:bg-white/5"
-                      >
-                        <Layers className="h-4 w-4 shrink-0 text-accent-text" />
-                        <span className="truncate text-sm text-label">{s.title}</span>
-                        <span className="ml-auto text-xs text-label-3">{s.category}</span>
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+                    {results.matchedSeries.map((item) => (
+                      <button key={item.id} type="button" onClick={() => { onClose(); setSelectedSeries(item); }} className="min-w-0 text-left">
+                        <div className="aspect-[2/3] overflow-hidden rounded-md bg-surface">
+                          <MediaArtwork src={item.poster} alt={item.title} kind="poster" className="h-full w-full object-cover" />
+                        </div>
+                        <p className="mt-1 truncate text-xs text-label-2">{item.title}</p>
                       </button>
                     ))}
                   </div>

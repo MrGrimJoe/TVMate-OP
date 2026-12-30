@@ -42,6 +42,8 @@ class PlayerActivity : ComponentActivity() {
     private var attempts = 0
     private var position = 0L
     private var live = false
+    private var digits = ""
+    private val sendDigits = Runnable { zap(digits) }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -254,6 +256,8 @@ class PlayerActivity : ComponentActivity() {
         super.onStart()
         if (isFinishing) return
         player.attachViews(video, null, false, false)
+        // Cover the whole screen; the Screen button still offers the other fits.
+        player.videoScale = MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
         player.play()
     }
 
@@ -265,6 +269,22 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         val open = bar.visibility == View.VISIBLE
+        if (live) {
+            when (code) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> return zap("next")
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> return zap("prev")
+                KeyEvent.KEYCODE_LAST_CHANNEL, KeyEvent.KEYCODE_DEL -> return zap("last")
+                KeyEvent.KEYCODE_DPAD_UP -> if (!open) return zap("next")
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (!open) return zap("prev")
+                in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> {
+                    digits = (digits + (code - KeyEvent.KEYCODE_0)).takeLast(5)
+                    status.text = digits
+                    handler.removeCallbacks(sendDigits)
+                    handler.postDelayed(sendDigits, 1500)
+                    return true
+                }
+            }
+        }
         if (open) showControls() // With the bar open, the remote moves between its buttons.
         when (code) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> togglePlay()
@@ -277,6 +297,13 @@ class PlayerActivity : ComponentActivity() {
                 if (open) return super.onKeyDown(code, event) else showControls()
             else -> return super.onKeyDown(code, event)
         }
+        return true
+    }
+
+    /** The web app owns the channel list, so it picks the next one and opens the player again. */
+    private fun zap(to: String): Boolean {
+        setResult(RESULT_OK, Intent().putExtra("zap", to))
+        finish()
         return true
     }
 

@@ -30,6 +30,13 @@ private const val MAX_BODY = 48 * 1024 * 1024
 fun setImmersive(window: android.view.Window, on: Boolean) {
     val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
     val types = androidx.core.view.WindowInsetsCompat.Type.systemBars()
+    // Lets full screen video reach into the notch area instead of leaving a black strip.
+    if (android.os.Build.VERSION.SDK_INT >= 28) {
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (on) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+    }
     bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if (on) bars.hide(types) else bars.show(types)
 }
@@ -54,7 +61,12 @@ class MainActivity : ComponentActivity() {
         val id = playId ?: return@registerForActivityResult
         playId = null
         val error = result.data?.getStringExtra("error")
-        respond(id, error == null, JSONObject(), error)
+        respond(id, error == null, JSONObject().put("zap", result.data?.getStringExtra("zap")), error)
+    }
+    private var cameraRequest: PermissionRequest? = null
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        cameraRequest?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
+        cameraRequest = null
     }
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         fileCallback?.onReceiveValue(uri?.let { arrayOf(it) } ?: emptyArray())
@@ -116,6 +128,13 @@ class MainActivity : ComponentActivity() {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
             override fun onPermissionRequest(request: PermissionRequest) {
+                // QR scanning. Only the app itself, and Android asks the person first.
+                if (request.origin.toString().startsWith(ORIGIN) && PermissionRequest.RESOURCE_VIDEO_CAPTURE in request.resources) {
+                    cameraRequest?.deny()
+                    cameraRequest = request
+                    cameraPermission.launch(android.Manifest.permission.CAMERA)
+                    return
+                }
                 // Only the app itself may use the DRM module; embedded pages get nothing.
                 val drm = PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
                 if (request.origin.toString().startsWith(ORIGIN) && drm in request.resources) {

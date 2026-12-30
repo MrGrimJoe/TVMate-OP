@@ -1,17 +1,10 @@
 import {
-  AlertCircle,
-  CheckCircle2,
-  Edit3,
+  ChevronDown,
   FileUp,
   FolderPlus,
   KeyRound,
   Link2,
   Loader2,
-  Power,
-  RefreshCw,
-  Star,
-  Trash2,
-  Wifi,
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -22,6 +15,8 @@ import { tokenAdapterRegistry } from '../../adapters/tokenAdapter';
 import { useApp } from '../../context/AppContext';
 import { redactUrl, sanitizeUrl } from '../../security/cryptoVault';
 import type { MediaSource, SourceType } from '../../types/media';
+import { ForwardConnection } from '../pair/ForwardConnection';
+import { TvLogin } from '../pair/TvLogin';
 
 export const SourceManagerView: React.FC = () => {
   const {
@@ -38,6 +33,8 @@ export const SourceManagerView: React.FC = () => {
   } = useApp();
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [pairing, setPairing] = useState(false);
+  const tv = document.documentElement.dataset.tv === 'true';
   const [editingSource, setEditingSource] = useState<MediaSource | null>(null);
   const [sourceType, setSourceType] = useState<SourceType>('m3u');
   const [name, setName] = useState('');
@@ -209,6 +206,7 @@ export const SourceManagerView: React.FC = () => {
       status: { state: 'idle' },
       lastSyncedAt: editingSource?.lastSyncedAt,
       itemCounts: editingSource?.itemCounts,
+      config: editingSource?.config,
     };
 
     const res = await saveSource(source, {
@@ -248,20 +246,27 @@ export const SourceManagerView: React.FC = () => {
           <button
             type="button"
             onClick={() => setSection('add')}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-surface px-3.5 py-2 text-xs font-medium text-label hover:bg-elevated"
+            className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-sm font-medium text-canvas hover:opacity-85"
           >
-            <Link2 className="h-3.5 w-3.5 text-accent-text" />
+            <Link2 className="h-4 w-4" />
             <span>Add link</span>
           </button>
 
           <button
             type="button"
             onClick={() => openEditor()}
-            className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85"
+            className="inline-flex items-center gap-2 px-2 py-2 text-sm font-medium text-label-2 hover:text-label"
           >
             <FolderPlus className="h-4 w-4" />
-            <span>Add source manually</span>
+            <span>Enter details manually</span>
           </button>
+
+          {(tv || sources.length > 0) && (
+            <button type="button" onClick={() => setPairing(true)} className="inline-flex items-center gap-2 px-2 py-2 text-sm font-medium text-label-2 hover:text-label">
+              {tv ? 'Log in with phone' : 'Forward connection'}
+            </button>
+          )}
+          {pairing && (tv ? <TvLogin onClose={() => setPairing(false)} /> : <ForwardConnection onClose={() => setPairing(false)} />)}
         </div>
       </div>
 
@@ -279,138 +284,61 @@ export const SourceManagerView: React.FC = () => {
         </div>
       )}
 
-      {/* Source Cards */}
-      <div className="space-y-3">
+      {/* Connections */}
+      <ul className="divide-y divide-white/[0.07]">
         {sources.map((src) => {
           const isBusy = busySourceId === src.id;
+          const state = src.status.state;
+          const counts = src.itemCounts
+            ? ([[src.itemCounts.live, 'channels'], [src.itemCounts.vod, 'movies'], [src.itemCounts.series, 'series']] as const)
+                .filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(' · ')
+            : '';
+          const act = 'py-2 text-sm font-medium text-label-2 hover:text-label disabled:opacity-50';
           return (
-            <div
-              key={src.id}
-              className={`rounded-xl border p-4 transition-colors ${
-                src.enabled
-                  ? 'border-white/[0.08] bg-surface'
-                  : 'border-white/[0.04] bg-inset opacity-70'
-              }`}
-            >
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-base font-semibold text-label">{src.name}</span>
-                    <span className="text-label-3">·</span>
-                    <span className="font-[var(--font-mono)] uppercase text-label-2">
-                      {src.type}
+            <li key={src.id} className={src.enabled ? '' : 'opacity-60'}>
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-center gap-3 py-4">
+                  <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${state === 'connected' ? 'bg-emerald-400' : state === 'error' ? 'bg-red-400' : 'bg-white/30'}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base font-medium text-label">{src.name}</span>
+                    <span className="block truncate text-xs text-label-2">
+                      {[src.type.toUpperCase(), src.isDefault ? 'Default' : '', src.enabled ? counts : 'Off'].filter(Boolean).join(' · ')}
                     </span>
-                    {src.isDefault && (
-                      <>
-                        <span className="text-label-3">·</span>
-                        <span className="font-medium text-accent-text">Default</span>
-                      </>
-                    )}
-                  </div>
-
-                  {src.url && (
-                    <p className="truncate font-[var(--font-mono)] text-[11px] text-label-3">
-                      {redactUrl(src.url)}
-                    </p>
+                    {state === 'error' && <span className="block text-xs text-red-400">{src.status.message}</span>}
+                  </span>
+                  {isBusy ? <Loader2 className="h-4 w-4 animate-spin text-label-2" /> : <ChevronDown className="h-4 w-4 text-label-3 transition-transform group-open:rotate-180" />}
+                </summary>
+                <div className="pb-3 pl-5">
+                  {src.url && <p className="truncate text-xs text-label-3">{redactUrl(src.url)}</p>}
+                  {state !== 'error' && src.status.message && <p className="text-xs text-label-3">{src.status.message}</p>}
+                  {(src.itemCounts?.epg ?? 0) > 0 && (
+                    <label className="flex items-center gap-2 py-1 text-xs text-label-2">
+                      Guide time
+                      <select
+                        value={src.config?.epgTimeOffsetHours ?? 0}
+                        onChange={(e) => void saveSource({ ...src, config: { ...src.config, epgTimeOffsetHours: Number(e.target.value) } }, { syncAfterSave: false })}
+                        className="rounded-md border border-white/10 bg-surface px-2 py-1 text-label"
+                      >
+                        {Array.from({ length: 25 }, (_, i) => i - 12).map((h) => (
+                          <option key={h} value={h}>{h === 0 ? 'As sent' : `${h > 0 ? '+' : ''}${h} h`}</option>
+                        ))}
+                      </select>
+                    </label>
                   )}
-
-                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-                    <span
-                      className={`inline-flex items-center gap-1.5 ${
-                        src.status.state === 'connected'
-                          ? 'text-emerald-400'
-                          : src.status.state === 'error'
-                          ? 'text-red-400'
-                          : 'text-label-2'
-                      }`}
-                    >
-                      {src.status.state === 'connected' ? (
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      ) : src.status.state === 'error' ? (
-                        <AlertCircle className="h-3.5 w-3.5" />
-                      ) : (
-                        <Wifi className="h-3.5 w-3.5" />
-                      )}
-                      <span>{src.status.message || 'Configured'}</span>
-                    </span>
-
-                    {src.itemCounts && (
-                      <span className="font-[var(--font-mono)] text-[11px] text-label-2 tabular-nums">
-                        {src.itemCounts.live} Live · {src.itemCounts.vod} Movies ·{' '}
-                        {src.itemCounts.series} Series · {src.itemCounts.epg} EPG
-                      </span>
-                    )}
+                  <div className="flex flex-wrap gap-x-5">
+                    <button type="button" disabled={isBusy} onClick={() => void handleSync(src.id)} className={act}>Refresh</button>
+                    <button type="button" disabled={isBusy} onClick={() => void handleTest(src.id)} className={act}>Test</button>
+                    <button type="button" onClick={() => openEditor(src)} aria-label={`Edit ${src.name}`} className={act}>Edit</button>
+                    <button type="button" onClick={() => void toggleSourceEnabled(src.id)} title={src.enabled ? 'Disable source' : 'Enable source'} className={act}>{src.enabled ? 'Turn off' : 'Turn on'}</button>
+                    {!src.isDefault && <button type="button" onClick={() => void setDefaultSource(src.id)} title="Set as default source" className={act}>Make default</button>}
+                    <button type="button" onClick={() => void deleteSource(src.id)} aria-label={`Remove ${src.name}`} className={`${act} !text-red-400`}>Remove</button>
                   </div>
                 </div>
-
-                {/* Source Actions */}
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleTest(src.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-elevated px-2.5 text-xs font-medium text-label hover:bg-hover disabled:opacity-50"
-                  >
-                    {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wifi className="h-3.5 w-3.5" />}
-                    <span>Test</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => void handleSync(src.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-white/10 bg-elevated px-2.5 text-xs font-medium text-label hover:bg-hover disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${isBusy ? 'animate-spin' : ''}`} />
-                    <span>Refresh</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void toggleSourceEnabled(src.id)}
-                    title={src.enabled ? 'Disable source' : 'Enable source'}
-                    className={`flex h-8 w-8 items-center justify-center rounded-md border border-white/10 ${
-                      src.enabled
-                        ? 'bg-elevated text-emerald-400 hover:bg-hover'
-                        : 'bg-canvas text-label-3 hover:text-white'
-                    }`}
-                  >
-                    <Power className="h-3.5 w-3.5" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void setDefaultSource(src.id)}
-                    title="Set as default source"
-                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:text-amber-400"
-                  >
-                    <Star className={`h-3.5 w-3.5 ${src.isDefault ? 'fill-amber-400 text-amber-400' : ''}`} />
-                  </button>
-
-                  <button
-                      type="button"
-                      onClick={() => openEditor(src)}
-                      aria-label={`Edit ${src.name}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:text-white"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-
-                  <button
-                    type="button"
-                    onClick={() => void deleteSource(src.id)}
-                    aria-label={`Remove ${src.name}`}
-                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 bg-elevated text-label-2 hover:bg-red-500/15 hover:text-red-400"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
+              </details>
+            </li>
           );
         })}
-      </div>
-
+      </ul>
 
       {/* Add / Edit Source Modal */}
       {modalOpen && (

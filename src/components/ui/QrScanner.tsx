@@ -5,6 +5,7 @@ import { Button } from './primitives';
 interface Props {
   onResult: (text: string) => void;
   onClose: () => void;
+  hint?: string;
 }
 
 type Detector = { detect: (v: CanvasImageSource) => Promise<Array<{ rawValue: string }>> };
@@ -13,7 +14,7 @@ type Detector = { detect: (v: CanvasImageSource) => Promise<Array<{ rawValue: st
  * Reads a QR code with the camera. Uses the browser's own detector where there is one, and a small
  * decoder (loaded only now) where there is not, so it works on desktop Windows and Linux as well.
  */
-export const QrScanner: React.FC<Props> = ({ onResult, onClose }) => {
+export const QrScanner: React.FC<Props> = ({ onResult, onClose, hint = 'Point the camera at a code that contains a stream or camera address.' }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +89,7 @@ export const QrScanner: React.FC<Props> = ({ onResult, onClose }) => {
           {!error && <div aria-hidden="true" className="pointer-events-none absolute inset-8 rounded-md border border-white/60" />}
         </div>
         <div className="space-y-3 p-4">
-          {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : <p className="text-sm text-label-2">Point the camera at a code that contains a stream or camera address.</p>}
+          {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : <p className="text-sm text-label-2">{hint}</p>}
           <Button onClick={onClose} className="w-full">Cancel</Button>
         </div>
       </div>

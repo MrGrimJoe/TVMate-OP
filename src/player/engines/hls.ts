@@ -127,7 +127,7 @@ export async function startHls(
         const detail = `${data.details}${data.error?.message ? `: ${data.error.message}` : ''}`;
         host.fail(explainDrmFailure(`DRM error (${detail}).`), { retriable: false });
       } else if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR) {
-        host.fail('HLS network error while fetching stream segments.');
+        host.fail(`HLS network error while fetching stream segments.${data.response?.code ? ` HTTP ${data.response.code}` : ''}`);
       } else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR) {
         // Try to recover a few times; a stream that keeps failing decode will never recover.
         if (host.allowHlsMediaRecovery()) {

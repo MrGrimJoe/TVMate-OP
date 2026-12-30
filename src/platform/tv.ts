@@ -51,7 +51,11 @@ function onKey(e: KeyboardEvent): void {
   const inLayer = Boolean(active && active !== document.body && active !== layer && layer.contains(active));
 
   // In the player with no control selected, left/right keep their seek meaning.
-  if (layer.hasAttribute('data-tv-player') && !inLayer && (dir === 'ArrowLeft' || dir === 'ArrowRight')) return;
+  // With no control selected: live TV keeps Up/Down for channels, video keeps Left/Right for seeking.
+  if (layer.hasAttribute('data-tv-player') && !inLayer) {
+    const vertical = dir === 'ArrowUp' || dir === 'ArrowDown';
+    if (layer.hasAttribute('data-live') ? vertical : !vertical) return;
+  }
   // Sliders and text fields keep left/right until the caret reaches an edge.
   if (active instanceof HTMLInputElement && (dir === 'ArrowLeft' || dir === 'ArrowRight')) {
     if (active.type === 'range') return;

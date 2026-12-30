@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+## 0.7.0 beta
+
+- Log a TV in with your phone by QR code; the connection moves to the TV and is removed from the phone. Goes through ntfy.sh for now; the relay in `relay/` is optional.
+- Full screen covers the whole screen (web, Android, Android VLC player, LG). Fit brings the bars back.
+- Channel keys and number entry work in the Android VLC player.
+- A failure with no stated cause now asks the server and says what it answered.
+- Android app: the camera works for QR scanning.
+- A failed live channel now says why: refused, gone, unreachable, wrong format or stalled.
+- Live TV: Page Up/Down change channel, typing a number jumps to it, L or Backspace returns to the last one.
+  In TV mode Up/Down change channel while no control is selected.
+- Guide time correction per connection, for guides that run hours early or late.
+- Large playlists are read in the background so the screen stays responsive.
+- Encrypted backup and restore in Settings, under About and storage.
+- Sleep timer, subtitle size, and next/previous on media keys.
+- Editing a connection no longer drops its extra settings.
+
+- Playback errors no longer print the stream address, which could include a password.
+- "1 Season" reads correctly, and the player settings menu fits a sideways phone.
+- Phone home banner shows the whole poster when a title has no wide artwork.
+- Search only looks in the page you opened it from; films and series show as posters.
+- Series with few or no categories show as a grid; categories with three or more titles slide.
+- Connections is a plain list with actions under each row. Picture-in-picture hides the controls.
+- Updated a build-tool dependency (minimatch) that had a security warning.
 - Stalker portals load series, keep going when a movie page fails, show posters with relative addresses, and show channels before the library finishes.
 - Full screen hides the Android system bars; the button shows on phones. Picture-in-picture on Android.
 - Movies and Series are rows by category, ordered by what you watch. Home has a different featured film each visit.

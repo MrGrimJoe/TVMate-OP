@@ -28,7 +28,10 @@ import { CaptureError, captureFromImage, captureFromVideo } from '../../recordin
 import { LiveImage, type LiveImageHandle } from '../media/LiveImage';
 import { RecordButton } from '../recording/RecordButton';
 import { redactUrl } from '../../security/cryptoVault';
-import type { AspectRatioMode } from '../../types/media';
+import type { AspectRatioMode, Channel, PlaybackTarget } from '../../types/media';
+import { channelTarget } from '../../media/channels';
+import { failureReason, GENERIC_FAILURE, investigateFailure } from '../../player/failureReason';
+import { zapKey } from '../../player/zap';
 
 function formatTime(secs: number): string {
   if (!Number.isFinite(secs) || secs < 0) return '00:00';
@@ -42,6 +45,16 @@ function formatTime(secs: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+const SUB_SIZES = { small: 'text-sm sm:text-base', normal: 'text-base sm:text-lg', large: 'text-xl sm:text-3xl' };
+type SubSize = keyof typeof SUB_SIZES;
+const readSubSize = (): SubSize => {
+  try {
+    const v = localStorage.getItem('tvmate.subtitleSize');
+    if (v === 'small' || v === 'large') return v;
+  } catch { /* storage is optional */ }
+  return 'normal';
+};
+
 export const PlayerOverlay: React.FC = () => {
   const {
     activePlayback,
@@ -54,6 +67,7 @@ export const PlayerOverlay: React.FC = () => {
     toggleFavorite,
     isFavorite,
     parentalUnlocked,
+    updateSettings,
   } = useApp();
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
 
@@ -69,9 +83,28 @@ export const PlayerOverlay: React.FC = () => {
   const [hudVisible, setHudVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeDrawer, setActiveDrawer] = useState<
-    null | 'menu' | 'tracks' | 'quality' | 'speed' | 'aspect' | 'stats' | 'shortcuts'
+    null | 'menu' | 'tracks' | 'quality' | 'speed' | 'aspect' | 'stats' | 'sleep' | 'shortcuts'
   >(null);
   const [subLoadMsg, setSubLoadMsg] = useState('');
+  const [subSize, setSubSize] = useState(readSubSize);
+  const [sleepAt, setSleepAt] = useState(0);
+  useEffect(() => {
+    if (!sleepAt) return;
+    const id = window.setTimeout(() => { setSleepAt(0); closePlayer(); }, Math.max(0, sleepAt - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [sleepAt, closePlayer]);
+
+  // When the engines give no cause, ask the server what it says about the address.
+  const [found, setFound] = useState<{ url: string; reason: string } | null>(null);
+  const failedUrl = snap?.status === 'failed' && !activePlayback?.preflightError &&
+    failureReason(snap.errorMessage, navigator.onLine) === GENERIC_FAILURE ? activePlayback?.streamUrl : undefined;
+  useEffect(() => {
+    setFound(null);
+    if (!failedUrl) return;
+    let live = true;
+    void investigateFailure(failedUrl).then((reason) => { if (live && reason) setFound({ url: failedUrl, reason }); });
+    return () => { live = false; };
+  }, [failedUrl]);
 
   const snapRef = useRef<PlaybackSnapshot | null>(null);
   snapRef.current = snap;
@@ -106,6 +139,7 @@ export const PlayerOverlay: React.FC = () => {
     }
     engine.configure({
       onNativeClosed: closePlayer,
+      onNativeZap: (zap) => nativeZap.current(zap),
       aspectRatio: settings.defaultAspectRatio,
       playbackRate: settings.defaultPlaybackSpeed,
     });
@@ -149,6 +183,8 @@ export const PlayerOverlay: React.FC = () => {
     hideTimerRef.current = window.setTimeout(() => {
       if (!activeDrawer && snap?.status === 'playing') {
         setHudVisible(false);
+        // On a TV, hidden controls must not keep the remote: Up/Down go back to changing channel.
+        if (document.documentElement.dataset.tv === 'true') (document.activeElement as HTMLElement | null)?.blur();
       }
     }, 3200);
   };
@@ -187,7 +223,7 @@ export const PlayerOverlay: React.FC = () => {
   }, [open]);
 
   // Prev / Next navigation for Live channels & Series episodes
-  const adjacentTargets = useMemo(() => {
+  const adjacentTargets = useMemo((): { prev: PlaybackTarget | null; next: PlaybackTarget | null; all?: Channel[] } => {
     if (!activePlayback) return { prev: null, next: null };
     if (activePlayback.kind === 'channel') {
       const zappable = channels.filter(
@@ -198,10 +234,11 @@ export const PlayerOverlay: React.FC = () => {
               !(c.locked || settings.lockedChannelIds.includes(c.id) || settings.lockedGroups.includes(c.group))))
       );
       const idx = zappable.findIndex((c) => c.id === activePlayback.id);
-      if (idx === -1) return { prev: null, next: null };
+      if (idx === -1) return { prev: null, next: null, all: zappable };
       const prevCh = idx > 0 ? zappable[idx - 1] : null;
       const nextCh = idx < zappable.length - 1 ? zappable[idx + 1] : null;
       return {
+        all: zappable,
         prev: prevCh
           ? {
               id: prevCh.id,
@@ -267,6 +304,47 @@ export const PlayerOverlay: React.FC = () => {
     return { prev: null, next: null };
   }, [activePlayback, channels, series, settings, parentalUnlocked]);
 
+  useEffect(() => {
+    if (!activePlayback) { setSleepAt(0); setTyped(''); }
+  }, [activePlayback]);
+
+  // Channel numbers typed on a remote or keyboard, and the channel watched before this one.
+  const [typed, setTyped] = useState('');
+  const current = useRef<PlaybackTarget | null>(null);
+  const previous = useRef<PlaybackTarget | null>(null);
+  useEffect(() => {
+    if (activePlayback?.kind !== 'channel') return;
+    if (current.current && current.current.id !== activePlayback.id) previous.current = current.current;
+    current.current = activePlayback;
+  }, [activePlayback]);
+
+  useEffect(() => {
+    if (!typed) return;
+    const id = window.setTimeout(() => {
+      const hit = adjacentTargets.all?.find((c) => c.numberFromSource && c.number === Number(typed));
+      if (hit) {
+        setTyped('');
+        playMedia(channelTarget(hit));
+      } else if (!typed.endsWith('?')) setTyped(`${typed}?`);
+      else setTyped('');
+    }, 1500);
+    return () => window.clearTimeout(id);
+  }, [typed]);
+
+  // Headset and keyboard "next / previous" keys.
+  useEffect(() => {
+    const session = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
+    if (!session) return;
+    const set = (action: MediaSessionAction, to: PlaybackTarget | null) => {
+      try { session.setActionHandler(action, to ? () => playMedia(to) : null); } catch { /* not offered here */ }
+    };
+    set('nexttrack', adjacentTargets.next);
+    set('previoustrack', adjacentTargets.prev);
+    return () => { set('nexttrack', null); set('previoustrack', null); };
+  }, [adjacentTargets, playMedia]);
+
+  const last = () => (previous.current && adjacentTargets.all?.some((c) => c.id === previous.current!.id) ? previous.current : null);
+
   const toggleFullscreen = async () => {
     if (isAndroidHost()) {
       nativeImmersive(!isFullscreen);
@@ -285,6 +363,15 @@ export const PlayerOverlay: React.FC = () => {
     }
   };
 
+  // Channel keys pressed inside the Android VLC player, which closes to hand them over.
+  const nativeZap = useRef<(zap: string) => void>(() => {});
+  nativeZap.current = (zap) => {
+    const hit = /^\d+$/.test(zap) ? adjacentTargets.all?.find((c) => c.numberFromSource && c.number === Number(zap)) : undefined;
+    const to = hit ? channelTarget(hit) : zap === 'next' ? adjacentTargets.next : zap === 'prev' ? adjacentTargets.prev : zap === 'last' ? last() : null;
+    // At the end of the list or an unknown number: reopen the channel that was on.
+    playMedia(to ?? { ...activePlayback! });
+  };
+
   // Keyboard shortcuts (VLC philosophy)
   useEffect(() => {
     if (!activePlayback) return;
@@ -293,6 +380,20 @@ export const PlayerOverlay: React.FC = () => {
       bumpHud();
       const engine = engineRef.current;
       if (!engine) return;
+
+      if (activePlayback.kind === 'channel' && !e.ctrlKey && !e.metaKey && !e.altKey && !activeDrawer) {
+        const focused = Boolean(document.activeElement && document.activeElement !== containerRef.current && containerRef.current?.contains(document.activeElement));
+        const zap = zapKey(e, document.documentElement.dataset.tv === 'true', focused);
+        if (zap) {
+          e.preventDefault();
+          if (zap.kind === 'digit') setTyped((t) => (t.replace(/.*\?$/, '') + zap.digit).slice(-5));
+          else {
+            const to = zap.kind === 'last' ? last() : zap.by === 1 ? adjacentTargets.next : adjacentTargets.prev;
+            if (to) playMedia(to);
+          }
+          return;
+        }
+      }
 
       switch (e.key.toLowerCase()) {
         case ' ':
@@ -378,7 +479,12 @@ export const PlayerOverlay: React.FC = () => {
       : null;
   const favorited = favKind ? isFavorite(favKind, activePlayback.id) : false;
 
+  // A TV is always full screen. "fit" becomes a cover there unless the person asked for bars back.
+  const filling = (isFullscreen || document.documentElement.dataset.tv === 'true') &&
+    settings.fillFullScreen !== false && (snap?.aspectRatio ?? 'fit') === 'fit';
   const aspectClass = (() => {
+    // Fixed and behind the controls, so it reaches under notches and safe-area padding.
+    if (filling) return 'fixed inset-0 -z-10 h-full w-full object-cover';
     switch (snap?.aspectRatio) {
       case 'fill':
         return 'h-full w-full object-fill';
@@ -415,7 +521,7 @@ export const PlayerOverlay: React.FC = () => {
       onTouchStart={(e) => {
         bumpHud();
         const t = e.touches[0];
-        swipeStart.current = (e.target as HTMLElement).closest('video') ? { x: t.clientX, y: t.clientY } : null;
+        swipeStart.current = (e.target as HTMLElement).matches('video, [data-surface]') ? { x: t.clientX, y: t.clientY } : null;
       }}
       onTouchEnd={(e) => {
         const from = swipeStart.current;
@@ -428,6 +534,7 @@ export const PlayerOverlay: React.FC = () => {
       }}
       data-force-dark="true"
       data-tv-player
+      data-live={activePlayback.kind === 'channel' ? '' : undefined}
       className="safe-overlay touch-none fixed inset-0 z-50 flex flex-col bg-black text-label select-none"
     >
       {/* Hidden external subtitle file picker */}
@@ -439,9 +546,16 @@ export const PlayerOverlay: React.FC = () => {
         className="hidden"
       />
 
+      {typed && (
+        <div role="status" className="absolute right-6 top-6 z-40 rounded-md bg-black/80 px-4 py-2 text-2xl font-semibold tabular-nums text-white">
+          {typed.endsWith('?') ? `No channel ${typed.slice(0, -1)}` : typed}
+        </div>
+      )}
+
       {/* Video Surface */}
       <div
-        className="relative flex flex-1 items-center justify-center overflow-hidden bg-black"
+        data-surface
+        className={`relative flex flex-1 items-center justify-center overflow-hidden ${filling ? '' : 'bg-black'}`}
         onClick={() => {
           bumpHud();
           if (activeDrawer) setActiveDrawer(null);
@@ -477,6 +591,7 @@ export const PlayerOverlay: React.FC = () => {
             ref={videoRef}
             playsInline
             className={aspectClass}
+            data-sub-size={subSize}
           />
         )}
 
@@ -496,7 +611,7 @@ export const PlayerOverlay: React.FC = () => {
         {/* Active External Subtitle Overlay */}
         {snap?.activeSubtitleText && (
           <div className="pointer-events-none absolute bottom-24 left-1/2 z-20 max-w-2xl -translate-x-1/2 px-4 text-center">
-            <span className="inline-block whitespace-pre-line rounded bg-black/80 px-3 py-1.5 text-base font-medium leading-snug text-white shadow-lg sm:text-lg">
+            <span className={`inline-block whitespace-pre-line rounded bg-black/80 px-3 py-1.5 font-medium leading-snug text-white shadow-lg ${SUB_SIZES[subSize]}`}>
               {snap.activeSubtitleText}
             </span>
           </div>
@@ -524,7 +639,7 @@ export const PlayerOverlay: React.FC = () => {
               <AlertTriangle className="h-6 w-6 text-amber-400" />
             </div>
             <h3 className="mt-4 text-lg font-semibold text-label">{activePlayback.isLive ? 'This channel isn’t responding' : 'This video couldn’t be played'}</h3>
-            {(activePlayback.kind !== 'channel' || activePlayback.preflightError) && <p className="mt-2 max-w-md text-sm text-label-2">{navigator.onLine ? snap.errorMessage : 'You are offline. Check your internet connection.'}</p>}
+            <p className="mt-2 max-w-md text-sm text-label-2">{activePlayback.preflightError && navigator.onLine ? snap.errorMessage : found && found.url === activePlayback.streamUrl ? found.reason : failureReason(snap.errorMessage, navigator.onLine)}</p>
             <div className="mt-5 flex items-center gap-3">
               {!(snap.status === 'unsupported' && activePlayback.drm?.length) && (
                 <button
@@ -699,14 +814,20 @@ export const PlayerOverlay: React.FC = () => {
         >
           {activeDrawer === 'menu' && (
             <div className="space-y-1">
+              {activePlayback.kind === 'channel' && last() && last()!.id !== activePlayback.id && (
+                <button type="button" onClick={() => playMedia(last()!)} className="flex w-full rounded-md px-3 py-2.5 text-left text-sm text-label hover:bg-white/5">
+                  Back to {last()!.title}
+                </button>
+              )}
               {([
                 ['quality', 'Quality'],
                 ['tracks', 'Audio and subtitles'],
                 ...(live ? [] : [['speed', 'Playback speed']]),
                 ['aspect', 'Screen fit'],
                 ['stats', 'Stream info'],
-                ['shortcuts', 'Keyboard shortcuts'],
-              ] as Array<['quality' | 'tracks' | 'speed' | 'aspect' | 'stats' | 'shortcuts', string]>).map(([id, label]) => (
+                ['sleep', sleepAt ? `Sleep timer (${Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000))} min left)` : 'Sleep timer'],
+                ...(window.matchMedia?.('(pointer: coarse)').matches ? [] : [['shortcuts', 'Keyboard shortcuts']]),
+              ] as Array<['quality' | 'tracks' | 'speed' | 'aspect' | 'stats' | 'sleep' | 'shortcuts', string]>).map(([id, label]) => (
                 <button key={id} type="button" onClick={() => setActiveDrawer(id)} className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm text-label hover:bg-white/5">
                   <span>{label}</span>
                   <ChevronRight className="h-4 w-4 text-label-3" />
@@ -822,6 +943,24 @@ export const PlayerOverlay: React.FC = () => {
 
                 {subLoadMsg && <p className="mt-1.5 text-[11px] text-label-2">{subLoadMsg}</p>}
 
+                <div className="flex items-center gap-1.5 pt-1">
+                  <span className="mr-auto text-xs text-label-2">Subtitle size</span>
+                  {(Object.keys(SUB_SIZES) as SubSize[]).map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      aria-pressed={subSize === size}
+                      onClick={() => {
+                        setSubSize(size);
+                        try { localStorage.setItem('tvmate.subtitleSize', size); } catch { /* storage is optional */ }
+                      }}
+                      className={`rounded-md px-2 py-1 text-xs capitalize ${subSize === size ? 'bg-label text-canvas' : 'bg-elevated text-label'}`}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                </div>
+
                 {/* Subtitle Sync Controls */}
                 {snap && snap.currentSubtitleTrackId !== 'off' && (
                   <div className="mt-3 flex items-center justify-between rounded-md border border-white/10 bg-canvas px-2.5 py-1.5 text-xs">
@@ -893,10 +1032,12 @@ export const PlayerOverlay: React.FC = () => {
                       type="button"
                       onClick={() => {
                         engineRef.current?.setAspectRatio(mode);
+                        // Choosing Fit while full screen means the whole picture, bars included.
+                        if (isFullscreen || document.documentElement.dataset.tv === 'true') void updateSettings({ fillFullScreen: mode !== 'fit' });
                         setActiveDrawer(null);
                       }}
                       className={`rounded-md py-2 text-xs uppercase ${
-                        snap?.aspectRatio === mode
+                        (filling ? 'cover' : snap?.aspectRatio) === mode
                           ? 'bg-label text-canvas'
                           : 'bg-elevated text-label hover:bg-hover'
                       }`}
@@ -946,6 +1087,24 @@ export const PlayerOverlay: React.FC = () => {
             </div>
           )}
 
+          {activeDrawer === 'sleep' && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-label-2">Stop playing after</p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[0, 15, 30, 45, 60, 90].map((min) => (
+                  <button
+                    key={min}
+                    type="button"
+                    onClick={() => { setSleepAt(min ? Date.now() + min * 60000 : 0); setActiveDrawer(null); }}
+                    className="rounded-md bg-elevated py-2 text-xs text-label hover:bg-hover"
+                  >
+                    {min ? `${min} min` : 'Off'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {activeDrawer === 'shortcuts' && (
             <div className="space-y-2 text-xs">
               <p className="font-semibold text-label-2">Keyboard Shortcuts</p>
@@ -962,6 +1121,16 @@ export const PlayerOverlay: React.FC = () => {
                 <span className="text-right font-[var(--font-mono)]">F</span>
                 <span className="text-label-2">Picture-in-Picture</span>
                 <span className="text-right font-[var(--font-mono)]">P</span>
+                {activePlayback.kind === 'channel' && (
+                  <>
+                    <span className="text-label-2">Next / previous channel</span>
+                    <span className="text-right font-[var(--font-mono)]">PgUp / PgDn</span>
+                    <span className="text-label-2">Go to channel number</span>
+                    <span className="text-right font-[var(--font-mono)]">0–9</span>
+                    <span className="text-label-2">Last channel</span>
+                    <span className="text-right font-[var(--font-mono)]">L</span>
+                  </>
+                )}
               </div>
             </div>
           )}

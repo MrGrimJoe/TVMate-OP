@@ -103,6 +103,8 @@ export interface MediaSource {
   xmltvUrl?: string;
   hasEncryptedSecret?: boolean;
   secretRefId?: string;
+  /** The password sealed with a key that never leaves this device (TV logged in from a phone). */
+  deviceSecret?: import('../security/deviceSecret').DeviceSecret;
   /** Set when this source was delivered by a provider invitation; links it to its provider connection. */
   providerConnectionId?: string;
   status: SourceConnectionStatus;
@@ -300,6 +302,8 @@ export interface AppSettings {
   /** 'recede' is an experimental look where chrome fades into the background. */
   appearance: 'standard' | 'recede';
   defaultAspectRatio: AspectRatioMode;
+  /** In full screen, cover the whole screen instead of showing bars. On unless turned off. */
+  fillFullScreen?: boolean;
   defaultPlaybackSpeed: number;
   autoReconnect: boolean;
   preferLowLatencyHls: boolean;

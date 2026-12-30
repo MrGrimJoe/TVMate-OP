@@ -271,7 +271,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         <nav
           aria-label="Mobile navigation"
           data-chrome="tabbar"
-          className="no-scrollbar fixed bottom-0 left-0 right-0 z-30 box-content flex h-16 snap-x overflow-x-auto bg-gradient-to-t from-canvas via-canvas/95 to-canvas/70 pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="no-scrollbar fixed bottom-0 left-0 right-0 z-30 box-content flex h-16 snap-x overflow-x-auto border-t border-white/[0.07] bg-canvas pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           {[...primary, ...secondary].map((id) => {
             const { label, icon: Icon } = NAV_META[id];
@@ -283,7 +283,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 aria-current={active ? 'page' : undefined}
                 ref={active ? (el) => el?.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' }) : undefined}
                 onClick={() => go(id)}
-                className={`flex min-h-[44px] w-[20%] min-w-[4.75rem] shrink-0 snap-start flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                className={`flex min-h-[44px] min-w-[4.75rem] shrink-0 grow basis-0 snap-start flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
                   active ? 'text-label' : 'text-label-3'
                 }`}
               >

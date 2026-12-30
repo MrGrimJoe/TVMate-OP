@@ -1,7 +1,9 @@
+import { applyGuideOffsets } from '../media/guideOffset';
 import { looksLikeTv } from '../platform/tv';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { deriveCapabilities, planNavigation, type Capabilities, type NavPlan } from '../media/capabilities';
 import { orderChannels } from '../media/channels';
+import { sealForDevice } from '../security/deviceSecret';
 import { refreshSourceData, resolveStreamUrl, streamNeedsResolution, testSourceConnection } from '../adapters/sourceRegistry';
 import { dueSources } from '../adapters/autoRefresh';
 import { sortByTitle } from '../db/order';
@@ -93,7 +95,7 @@ interface AppContextValue {
   clearWatchHistory: () => Promise<void>;
   saveSource: (
     source: MediaSource,
-    options?: { plainSecret?: string; rawPlaylistText?: string; rawXmltvText?: string; syncAfterSave?: boolean }
+    options?: { plainSecret?: string; rawPlaylistText?: string; rawXmltvText?: string; syncAfterSave?: boolean; rememberOnDevice?: boolean }
   ) => Promise<{ ok: boolean; message: string; warnings?: string[] }>;
   deleteSource: (sourceId: string) => Promise<void>;
   toggleSourceEnabled: (sourceId: string) => Promise<void>;
@@ -291,8 +293,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [series, visibleSourceIds]
   );
   const filteredEpg = useMemo(
-    () => epg.filter((e) => visibleSourceIds.has(e.sourceId)),
-    [epg, visibleSourceIds]
+    () => applyGuideOffsets(epg.filter((e) => visibleSourceIds.has(e.sourceId)), sources),
+    [epg, visibleSourceIds, sources]
   );
 
   const capabilities = useMemo(
@@ -594,7 +596,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const saveSource = useCallback(
     async (
       source: MediaSource,
-      options?: { plainSecret?: string; rawPlaylistText?: string; rawXmltvText?: string; syncAfterSave?: boolean }
+      options?: { plainSecret?: string; rawPlaylistText?: string; rawXmltvText?: string; syncAfterSave?: boolean; rememberOnDevice?: boolean }
     ) => {
       let prepared = { ...source };
       let secretWarning: string | undefined;
@@ -605,9 +607,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (prepared.type === 'stalker') {
         // A new source, or a new MAC, is a box the portal has not been told any generated ID for.
         prepared.stalkerGeneratedIds =
-          previous && previous.macAddress === prepared.macAddress
-            ? previous.stalkerGeneratedIds ?? Boolean(previous.lastSyncedAt)
-            : false;
+          !previous
+            ? prepared.stalkerGeneratedIds ?? false
+            : previous.macAddress === prepared.macAddress
+              ? previous.stalkerGeneratedIds ?? Boolean(previous.lastSyncedAt)
+              : false;
       }
       if (options?.plainSecret) {
         const secretId = prepared.secretRefId || `sec_${prepared.id}`;
@@ -623,6 +627,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           secretWarning = settings.vaultEnabled
             ? 'The vault is locked, so this password was kept for this session only. Unlock the vault in Settings and save again to store it encrypted.'
             : 'The password is kept in memory for this session only. Enable the encrypted vault in Settings to keep it between visits.';
+        }
+        if (options.rememberOnDevice && !prepared.hasEncryptedSecret && credentialVault.isWebCryptoAvailable()) {
+          prepared.deviceSecret = await sealForDevice(options.plainSecret);
+          secretWarning = undefined;
+        } else {
+          delete prepared.deviceSecret;
         }
       }
 

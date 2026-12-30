@@ -32,3 +32,12 @@ the page), `Permissions-Policy: camera=(self), microphone=()` (camera only for Q
 ## Reporting a problem
 
 Open an issue without including a real address, token or password.
+
+## Phone login
+
+The TV's QR code holds a random session id and a 256-bit key. The phone seals one connection with AES-GCM, so the
+relay sees only the session id and ciphertext. By default the relay is the public ntfy.sh (temporary), which may
+cache the ciphertext for about 12 hours. The Worker in `relay/` instead takes one offer and one answer per session
+and wipes it after ten minutes. Anyone who photographs the code while it is on screen could send their own
+connection to that TV, or read the login sent to it. The TV stores the password under a non-exportable key in
+IndexedDB: this stops it leaking through backups, not someone who controls the device.

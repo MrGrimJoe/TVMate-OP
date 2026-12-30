@@ -18,6 +18,11 @@ export function installTvHost(): void {
   };
   w.tvmateNative = bridge;
 
+  // Samsung only sends number and channel keys to apps that ask for them.
+  for (const key of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'ChannelUp', 'ChannelDown', 'PreviousChannel']) {
+    try { w.tizen?.tvinputdevice.registerKey(key); } catch { /* not on this model */ }
+  }
+
   function exit() {
     if (w.tizen) w.tizen.application.getCurrentApplication().exit();
     else window.close();
@@ -26,7 +31,7 @@ export function installTvHost(): void {
   function play(msg: { url: string }, done: (error?: string) => void) {
     const [url, suffix = ''] = msg.url.split('|');
     const surface = document.createElement(tizen ? 'object' : 'video') as any;
-    surface.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;background:#000;z-index:999';
+    surface.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000;z-index:999';
     if (tizen) surface.type = 'application/avplayer';
     document.body.appendChild(surface);
     document.documentElement.dataset.tvPlaying = 'true';

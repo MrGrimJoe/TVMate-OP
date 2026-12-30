@@ -2,13 +2,24 @@
 
 ```bash
 bun run lint     # type check, strict mode
-bun run test     # unit tests (vitest): 228 tests in 20 files
+bun run test     # unit tests (vitest): see the runner's summary
 bun run build    # production build and PWA precache
 ```
 
 CI (`.github/workflows/ci.yml`) runs all three on every pull request and on every branch except `main`, plus
 `npm audit --omit=dev --audit-level=moderate`. Make the `check` job a required status check (Settings → Branches) so a
 failing change cannot be merged. The deploy workflow runs lint and tests again before it publishes.
+
+## Browser check of player and settings features
+
+`scripts/e2e/features.mjs` serves `dist/` with a mock playlist and guide and drives headless Chromium: zapping,
+number entry, TV-mode arrows, failure reasons, sleep timer, guide correction, worker parsing and backup.
+
+```bash
+bun run build && cd scripts/e2e
+npm i --no-save puppeteer-core @sparticuz/chromium
+node features.mjs     # needs ffmpeg for the test video
+```
 
 ## What the unit tests cover
 
@@ -25,6 +36,7 @@ failing change cannot be merged. The deploy workflow runs lint and tests again b
 | `catchup.test.ts` | Timeshift address building, archive length units, eligibility |
 | `theme.test.ts` | Light stylesheet is generated and up to date, covers every white-alpha utility used, contrast ≥ 4.5:1 |
 | `legacy-demo.test.ts` | Demo data from older builds is removed; your own sources and repointed cameras stay |
+| `failureReason`, `zap`, `guideOffset`, `parseM3uAsync`, `backup` | Failure wording never leaks addresses, remote keys, guide shifting, worker fallback, encrypted backup and PIN retention |
 | `headers.test.ts` | CSP directives, no inline scripts or handlers in `index.html` |
 
 The engine tests were mutation-checked: raising the reconnect cap, ignoring the stale-load token, and never resetting

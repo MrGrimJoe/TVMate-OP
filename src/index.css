@@ -214,3 +214,9 @@ main > *, img.fade-in { animation: fade-in 200ms ease; }
 @keyframes hero-drift { from { transform: scale(1.08); opacity: 0; } }
 .hero-drift { animation: hero-drift 900ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .page-in, .hero-drift { animation: none; } }
+
+@media (max-height: 260px) { [data-tv-player] button, [data-tv-player] input, [data-tv-player] h2 { display: none !important; } }
+
+/* Subtitle size for tracks the browser draws itself. */
+video[data-sub-size='small']::cue { font-size: 80%; }
+video[data-sub-size='large']::cue { font-size: 150%; }

@@ -100,7 +100,19 @@ Sources with a web address refresh themselves once their saved copy is 2 hours o
 playing. If part of it did not load, they try again after 15 minutes. You can refresh at any time from **Connections**. If a provider suddenly sends no channels, movies or series, the
 saved ones are kept and a warning says so. An encrypted vault must be unlocked for its sources to refresh.
 
+## Log a TV in with your phone
+
+1. On the TV, press **Log in with phone** (on the welcome screen, or under Connections). A QR code appears.
+2. On your phone, open TVMate, go to Settings, **Connections**, **Forward connection**, and point the camera at it.
+3. Choose the connection. The TV signs in, and only then is it **removed from the phone**, with its history there.
+
+The code works once and expires after ten minutes. A playlist imported from a file cannot be sent. The TV keeps
+the password on the device (or in its vault if that is unlocked); backups do not carry a device-kept password.
+
 ## Full screen
+
+Full screen covers the whole screen, so a picture of a different shape loses some at the edges. To see all of it,
+with black bars, open the player menu, **Screen fit**, **Fit**. Bars that are part of the video itself remain.
 
 On a phone or tablet, full screen stays landscape. iPhone browsers do not allow a page to do this.
 
@@ -119,3 +131,31 @@ picture-in-picture and (on desktop) full screen are at the bottom right. On live
 
 Double-tap a side of a movie to skip 10 seconds. Swipe down on a preview to close it. On desktop, hover a row to page
 through it. Your last audio and subtitle choice is picked again when a video offers it.
+
+## Changing channel
+
+While a live channel plays: **Page Up / Page Down** (or your remote's channel keys) for the next or previous
+channel, type a **channel number** to jump to it, and **L** or **Backspace** to go back to the last one.
+On a TV, **Up / Down** change channel while no button is selected; press Left or Right to reach the buttons.
+Numbers work only when your playlist or provider supplies them. On touch screens, swipe up or down.
+
+## Guide shows the wrong times
+
+Settings > Connections, open the connection, and pick a **Guide time** correction. It appears once the
+connection has guide data.
+
+## Backup and restore
+
+Settings > About and storage > Backup. Choose a passphrase of at least 8 characters and save the file; restore
+it on another device with the same passphrase, then refresh each connection. The passphrase cannot be recovered.
+Not included: the catalog itself, imported playlist files, recordings, and passwords kept only for one session.
+A parental PIN already set on the device is kept.
+
+## Sleep timer and subtitle size
+
+Both are in the player: Settings > Sleep timer, and Audio and subtitles > Subtitle size (size appears with
+the subtitle choices). The sleep timer is cancelled when you close the player.
+
+## Why a channel failed
+
+The player shows a short reason. "Refused access" usually means an expired account or too many devices at once.

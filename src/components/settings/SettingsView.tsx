@@ -1,3 +1,4 @@
+import { BackupPanel } from './BackupPanel';
 import { KeyRound, Lock, Plus, Shield, Trash2, Unlock, User } from 'lucide-react';
 import React, { lazy, Suspense, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -445,6 +446,8 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 )}
+
+      {page === 'about' && <BackupPanel />}
 
       {page === 'about' && <Suspense fallback={null}>
         <ProvidersPanel />

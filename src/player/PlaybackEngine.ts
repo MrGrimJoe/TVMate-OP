@@ -3,7 +3,6 @@ import type Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 import { classifyMediaUrl } from '../media/urlClassifier';
 import { hasNativeHost, nativePlay } from '../platform/host';
-import { redactUrl } from '../security/cryptoVault';
 import type { AspectRatioMode, DrmConfig, MediaFormat, PlaybackTarget } from '../types/media';
 import {
   DRM_LABELS,
@@ -107,6 +106,7 @@ export class PlaybackEngine {
   private preferLowLatency = false;
   /** Set only by the main player: previews and camera tiles must never open a full-screen player. */
   private onNativeClosed: (() => void) | null = null;
+  private onNativeZap: ((zap: string) => void) | null = null;
   private destroyed = false;
   /** Incremented on every load/stop so slow async work from a previous stream can bail out. */
   private loadToken = 0;
@@ -160,8 +160,10 @@ export class PlaybackEngine {
     aspectRatio?: AspectRatioMode;
     playbackRate?: number;
     onNativeClosed?: () => void;
+    onNativeZap?: (zap: string) => void;
   }): void {
     if (opts.onNativeClosed) this.onNativeClosed = opts.onNativeClosed;
+    if (opts.onNativeZap) this.onNativeZap = opts.onNativeZap;
     if (opts.autoReconnect !== undefined) this.autoReconnectEnabled = opts.autoReconnect;
     if (opts.preferLowLatency !== undefined) this.preferLowLatency = opts.preferLowLatency;
     if (opts.aspectRatio !== undefined) this.emit({ aspectRatio: opts.aspectRatio });
@@ -528,7 +530,7 @@ export class PlaybackEngine {
         this.emit({ status: 'paused' });
       } else {
         this.handlePlaybackFailure(
-          `Could not start playback for ${redactUrl(target.streamUrl)}. Verify CORS headers and media codec support.`
+          'The stream didn’t start. Try again, or pick another title.'
         );
       }
     }
@@ -544,13 +546,15 @@ export class PlaybackEngine {
     this.teardownAdapters();
     this.emit({ status: 'paused', errorMessage: undefined, stats: { engineName: 'None', formatLabel: 'Native' } });
     try {
-      await nativePlay({
+      const result = await nativePlay({
         url: target.streamUrl,
         title: target.title,
         isLive: target.isLive,
         startSeconds: target.isLive ? undefined : target.resumePositionSeconds,
       });
-      if (token === this.loadToken) this.onNativeClosed?.();
+      if (token !== this.loadToken) return;
+      if (result?.zap && this.onNativeZap) this.onNativeZap(result.zap);
+      else this.onNativeClosed?.();
     } catch (err) {
       if (token === this.loadToken) {
         this.emit({ status: 'failed', errorMessage: err instanceof Error ? err.message : 'Native playback failed.' });

@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { TvLogin } from '../pair/TvLogin';
 import { firstUrlIn, setLinkDraft, setSourceDraft } from '../../nav/drafts';
 
 /** The first screen of a new install: one box for a link, and the three things that are not a link. */
 export const WelcomeView: React.FC = () => {
   const { setSection } = useApp();
   const [link, setLink] = useState('');
+  const [phone, setPhone] = useState(false);
+  const tv = document.documentElement.dataset.tv === 'true';
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,6 +26,13 @@ export const WelcomeView: React.FC = () => {
   return (
     <div className="mx-auto w-full max-w-xl px-5 py-10 sm:py-20">
       <h1 className="text-3xl font-bold tracking-tight text-label sm:text-4xl">What do you want to watch?</h1>
+
+      {tv && (
+        <button type="button" onClick={() => setPhone(true)} className="mt-6 min-h-[52px] w-full rounded-lg bg-label px-6 text-sm font-semibold text-canvas hover:opacity-85">
+          Log in with phone
+        </button>
+      )}
+      {phone && <TvLogin onClose={() => setPhone(false)} />}
 
       <form onSubmit={submit} className="mt-6 flex flex-col gap-2 sm:flex-row">
         <label htmlFor="welcome-link" className="sr-only">Your link</label>

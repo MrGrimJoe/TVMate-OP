@@ -48,3 +48,20 @@ export function PosterRows<T extends Card>({ rows, onOpen }: { rows: [string, T[
     </div>
   );
 }
+
+export function PosterGrid<T extends Card>({ items, onOpen }: { items: T[]; onOpen: (item: T) => void }) {
+  const [shown, setShown] = useState(30);
+  return (
+    <div className="grid grid-cols-3 gap-3 px-4 sm:grid-cols-4 lg:grid-cols-7 lg:px-6">
+      {items.slice(0, shown).map((item) => (
+        <button key={item.id} type="button" data-nav-focusable="true" onClick={() => onOpen(item)} className="group min-w-0 text-left">
+          <div className="aspect-[2/3] overflow-hidden rounded-md bg-surface">
+            <MediaArtwork src={item.poster} alt={item.title} kind="poster" className="h-full w-full object-cover" />
+          </div>
+          <p className="mt-1.5 truncate text-xs text-label-2">{item.title}</p>
+        </button>
+      ))}
+      {shown < items.length && <More onSee={() => setShown((n) => n + 30)} />}
+    </div>
+  );
+}

@@ -165,13 +165,16 @@ export const HomeView: React.FC = () => {
       case 'featured':
         return featuredVod ? (
           <section data-hero aria-label="Featured" className="relative overflow-hidden border-b border-white/[0.07] bg-inset">
-            <div className="relative h-[280px] sm:h-[340px] lg:h-[390px]">
+            <div className="relative h-[420px] overflow-hidden sm:h-[340px] lg:h-[390px]">
               <MediaArtwork
                 src={featuredVod.backdrop || featuredVod.poster}
                 alt=""
                 kind="backdrop"
-                className="hero-drift absolute inset-0 h-full w-full object-cover opacity-80"
+                className={`hero-drift absolute inset-0 h-full w-full object-cover opacity-80 ${featuredVod.backdrop ? '' : 'max-sm:blur-2xl max-sm:opacity-40'}`}
               />
+              {!featuredVod.backdrop && featuredVod.poster && (
+                <img src={featuredVod.poster} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.hidden = true; }} className="absolute left-1/2 top-4 h-56 -translate-x-1/2 rounded-lg shadow-2xl sm:hidden" />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-canvas via-canvas/50 to-transparent" />
               <div data-hero-content className="absolute inset-0 flex items-end p-5 lg:p-8">
                 <div className="max-w-2xl">

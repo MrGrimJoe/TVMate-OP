@@ -55,6 +55,7 @@ jobs:
       - name: Build
         env:
           VITE_TVMATE_API_URL: ${{ vars.TVMATE_API_URL }}
+          VITE_TVMATE_PAIR_URL: ${{ vars.VITE_TVMATE_PAIR_URL }}
           ANDROID_PACKAGE_NAME: ${{ vars.ANDROID_PACKAGE_NAME }}
           ANDROID_SHA256_CERT_FINGERPRINTS: ${{ vars.ANDROID_SHA256_CERT_FINGERPRINTS }}
         run: bun run build
