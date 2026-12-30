@@ -374,7 +374,7 @@ export const HomeView: React.FC = () => {
         <React.Fragment key={w.id}>{renderWidget(w.id)}</React.Fragment>
       ))}
 
-      {picks.length > 1 && <PosterRows rows={picks} onOpen={setSelectedVod} />}
+      {picks.length > 0 && <PosterRows rows={picks} onOpen={setSelectedVod} />}
 
       {visible.length === 0 && (
         <p className="px-6 pt-12 text-center text-sm text-label-2">Everything on Home is hidden.</p>

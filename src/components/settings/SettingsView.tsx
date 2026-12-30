@@ -1,4 +1,3 @@
-import { PWAInstallButton } from '../pwa/PWAInstallButton';
 import { KeyRound, Lock, Plus, Shield, Trash2, Unlock, User } from 'lucide-react';
 import React, { lazy, Suspense, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -81,7 +80,6 @@ export const SettingsView: React.FC = () => {
 ) : (
 <>
 <h1 className="sr-only">Settings</h1>
-<PWAInstallButton variant="compact" />
 <button type="button" onClick={() => setSection('sources')} className="flex min-h-[52px] w-full items-center justify-between rounded-lg bg-surface px-4 text-sm font-medium text-label">
   <span>Connections</span>
   <span aria-hidden="true" className="text-label-3">›</span>
