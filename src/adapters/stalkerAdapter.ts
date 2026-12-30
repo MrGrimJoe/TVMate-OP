@@ -45,6 +45,7 @@ export interface StalkerSyncResult {
 export const STALKER_CMD_PREFIX = 'tvmate-stalker://';
 
 const MAC_RE = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
+const STB_AGENT = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
 const STB_HEADERS = { 'X-User-Agent': 'Model: MAG250; Link: WiFi' } as const;
 const TOKEN_TTL_MS = 10 * 60 * 1000;
 
@@ -145,7 +146,7 @@ async function callRaw(
   // Portals identify the box by cookie and agent, which only a native wrapper can send.
   if (hasNativeFetch()) {
     headers.Cookie = `mac=${encodeURIComponent(mac)}; stb_lang=en; timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
-    headers['User-Agent'] = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
+    headers['User-Agent'] = STB_AGENT;
     // Many portals answer only requests that look like they came from their own /c/ page.
     headers['X-User-Agent'] = 'Model: MAG250; Link: WiFi';
     headers.Referer = `${new URL(endpoint).origin}${new URL(endpoint).pathname.replace(/\/(server\/load|portal)\.php$/, '')}/c/`;
@@ -553,6 +554,7 @@ export async function resolveStalkerStream(config: StalkerConfig, stored: string
     if (!checked?.valid) {
       throw new Error('The portal did not return a stream address. The subscription may have expired or the MAC address may be in use on another device.');
     }
-    return checked.url;
+    // Stream servers often refuse a player that does not look like the box. Only a wrapper's player can say so.
+    return hasNativeFetch() ? `${checked.url}|User-Agent=${encodeURIComponent(STB_AGENT)}` : checked.url;
   });
 }

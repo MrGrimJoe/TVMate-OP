@@ -48,3 +48,10 @@ describe('Stalker library', () => {
     expect(link.searchParams.get('series')).toBe('2');
   });
 });
+
+describe('Stalker playback address', () => {
+  it('carries no header suffix in a plain browser', async () => {
+    portal([]);
+    expect(await resolveStalkerStream(config, 'vod:x')).toBe('https://cdn.test/a.mkv');
+  });
+});

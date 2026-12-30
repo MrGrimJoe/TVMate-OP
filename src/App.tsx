@@ -1,4 +1,5 @@
 import React, { lazy, Suspense } from 'react';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { HomeView } from './components/home/HomeView';
 import { AppShell } from './components/layout/AppShell';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
@@ -90,6 +91,7 @@ const MainRouter: React.FC = () => {
 
   return (
     <AppShell>
+      <ErrorBoundary key={section}>
       <Suspense fallback={<ViewFallback />}>
       {section === 'home' && <HomeView />}
       {section === 'live' && <LiveTvView />}
@@ -105,7 +107,9 @@ const MainRouter: React.FC = () => {
       {section === 'settings' && <SettingsView />}
 
       </Suspense>
+      </ErrorBoundary>
 
+      <ErrorBoundary>
       <Suspense fallback={null}>
       {selectedVod && (
         <VodDetailModal item={selectedVod} onClose={() => setSelectedVod(null)} />
@@ -117,6 +121,7 @@ const MainRouter: React.FC = () => {
 
       {activePlayback && <PlayerOverlay />}
       </Suspense>
+      </ErrorBoundary>
       <InvitationHost />
       <OfflineIndicator />
     </AppShell>

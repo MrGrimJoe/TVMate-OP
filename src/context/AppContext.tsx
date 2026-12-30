@@ -535,7 +535,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Provider credentials are filled in only now, in memory, never in stored catalog data.
       void resolveStreamUrl(nextTarget.streamUrl, nextTarget.sourceId, sources)
         .then((url) => {
-          if (request === playRequestRef.current) setActivePlayback({ ...nextTarget, streamUrl: url });
+          if (request === playRequestRef.current) setActivePlayback({ ...nextTarget, streamUrl: url, originalUrl: nextTarget.streamUrl });
         })
         .catch((err: unknown) => {
           if (request !== playRequestRef.current) return;

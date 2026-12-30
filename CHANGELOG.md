@@ -6,6 +6,8 @@
 - Full screen hides the Android system bars; the button shows on phones. Picture-in-picture on Android.
 - Movies and Series are rows by category, ordered by what you watch. Home has a different featured film each visit.
 - Search is its own page. Connections moved into Settings; the phone navigation slides.
+- Android sends the set-top box identity when opening Stalker streams; the native player has a back button and title.
+- A screen that crashes offers to reload.
 - "Try again" asks the portal for a fresh address after a failed start.
 - Movie sort sits in the category row, and the category buttons are shorter.
 - Audio and subtitle choices are remembered. Poster rows have arrows on desktop; swipe down closes a preview.

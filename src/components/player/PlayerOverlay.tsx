@@ -529,8 +529,10 @@ export const PlayerOverlay: React.FC = () => {
               {!(snap.status === 'unsupported' && activePlayback.drm?.length) && (
                 <button
                   type="button"
-                  // A failure before playback (no address from the portal) has to ask for one again.
-                  onClick={() => activePlayback.preflightError ? playMedia({ ...activePlayback, preflightError: undefined }) : void engineRef.current?.retry()}
+                  // Portal links expire, so a failed one is asked for again rather than replayed.
+                  onClick={() => activePlayback.preflightError || activePlayback.originalUrl
+                    ? playMedia({ ...activePlayback, streamUrl: activePlayback.originalUrl ?? activePlayback.streamUrl, preflightError: undefined })
+                    : void engineRef.current?.retry()}
                   className="inline-flex items-center gap-2 rounded-lg bg-label px-4 py-2 text-xs font-medium text-canvas hover:opacity-85"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />

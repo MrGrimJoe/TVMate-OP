@@ -97,7 +97,6 @@ class PlayerActivity : ComponentActivity() {
                 MediaPlayer.Event.EncounteredError -> reconnect()
             }
         }
-        Toast.makeText(this, intent.getStringExtra("title"), Toast.LENGTH_SHORT).show()
         showControls()
     }
 
@@ -182,7 +181,21 @@ class PlayerActivity : ComponentActivity() {
                 addView(options)
             })
         }
+        val top = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(16, 8, 24, 8)
+            addView(button("←") { finish() }.apply { textSize = 22f; contentDescription = "Back" })
+            addView(TextView(context).apply {
+                text = intent.getStringExtra("title")
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
         return FrameLayout(this).apply {
+            addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             addView(transport, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
             addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         }

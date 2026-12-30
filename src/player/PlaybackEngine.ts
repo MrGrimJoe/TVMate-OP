@@ -349,6 +349,9 @@ export class PlaybackEngine {
       return this.playNative(target);
     }
 
+    // Web players cannot send headers, so the suffix is for the native player alone. currentTarget keeps it.
+    target = { ...target, streamUrl: target.streamUrl.split(/\|(?=User-Agent=)/)[0] };
+
     const classification = classifyMediaUrl(target.streamUrl);
     if (!classification.isValid) {
       this.emit({

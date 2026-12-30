@@ -265,6 +265,8 @@ export interface PlaybackTarget {
   sourceId: string;
   title: string;
   subtitle?: string;
+  /** The stored address, when streamUrl is a short-lived one resolved from it. */
+  originalUrl?: string;
   streamUrl: string;
   formatHint?: MediaFormat;
   poster?: string;
