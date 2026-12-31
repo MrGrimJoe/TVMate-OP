@@ -15,6 +15,8 @@ export interface GalleryItem {
   /** Small JPEG as a data URL, when the file could be read. */
   poster?: string;
   edited?: boolean;
+  /** Device folder it came from, usually named after the app that saved it. Shown as an album. */
+  folder?: string;
 }
 
 export interface GalleryStore {

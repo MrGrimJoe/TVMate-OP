@@ -6,7 +6,7 @@ const META_COLOR = { dark: '#0b0d10', light: '#f5f6f8' } as const;
 /** Applies the chosen appearance to the page, follows the system setting when asked to, and remembers it for the next load. */
 export function ThemeManager() {
   const { settings } = useApp();
-  const choice = settings.theme ?? 'dark';
+  const choice = settings.theme ?? 'system';
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');

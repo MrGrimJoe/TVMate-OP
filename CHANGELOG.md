@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Gallery: albums (your own, plus folder, Recordings, Edits and Favorites), search, Recently deleted with undo, hold and drag to select, pinch to resize, swipe between albums, new viewer with zoom.
+- Editor: one editor for pictures and videos, drag to crop, drag to trim and reorder, scrolling timeline, wide layout on desktop.
+- Appearance now follows the system by default.
+
 ## 0.8.0 beta
 
 - Gallery: keep videos and photos on the device, view them, and see your recordings beside them. The tab appears once there is something in it.

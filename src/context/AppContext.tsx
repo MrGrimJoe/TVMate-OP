@@ -37,7 +37,7 @@ const DEFAULT_PROFILE: UserProfile = {
 
 const DEFAULT_SETTINGS: AppSettings = {
   activeProfileId: 'profile_default',
-  theme: 'dark',
+  theme: 'system',
   activeSourceFilterId: 'all',
   lockedGroups: [],
   lockedChannelIds: [],

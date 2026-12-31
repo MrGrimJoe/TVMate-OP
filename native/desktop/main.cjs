@@ -51,7 +51,7 @@ async function mediaList() {
       if (!mime) continue;
       const id = path.join(root, relative);
       const info = await fs.stat(id).catch(() => null);
-      if (info?.isFile() && info.size < 200e6) items.push({ id, name: path.basename(id), mime, size: info.size, date: Math.round(info.mtimeMs) });
+      if (info?.isFile() && info.size < 200e6) items.push({ id, folder: path.dirname(id) === root ? undefined : path.basename(path.dirname(id)), name: path.basename(id), mime, size: info.size, date: Math.round(info.mtimeMs) });
     }
   }
   items.sort((a, b) => b.date - a.date);

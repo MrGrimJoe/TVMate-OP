@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Crop, Palette, Type, Volume2, Pause, Play, Plus, RotateCw, Scissors, Trash2 } from 'lucide-react';
+import { ChevronLeft, Crop, Palette, Type, Volume2, Pause, Play, Plus, RotateCw, Scissors, Trash2 } from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { drawFrame } from '../../editor/draw';
@@ -9,11 +9,14 @@ import {
 import { getDraft, setDraft, takeIncoming } from '../../gallery/draft';
 import { useGallery } from '../../gallery/GalleryContext';
 import { saveFile } from '../../gallery/saveFile';
+import { useLibrary } from '../../gallery/library';
 import { useRecording } from '../../recording/RecordingContext';
+import { useEntries } from './entries';
+import { Picker, useScrollLock } from './shared';
 import { Button, inputClass, Notice } from '../ui/primitives';
 
 type Tool = 'trim' | 'frame' | 'look' | 'text' | 'sound';
-const TOOLS = [['trim', 'Trim', Scissors], ['frame', 'Frame', Crop], ['look', 'Colour', Palette], ['text', 'Text', Type], ['sound', 'Sound', Volume2]] as const;
+const TOOLS = [['trim', 'Trim', Scissors], ['frame', 'Crop', Crop], ['look', 'Colour', Palette], ['text', 'Text', Type], ['sound', 'Sound', Volume2]] as const;
 
 const stamp = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -41,6 +44,8 @@ export const EditorView: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
+  const entries = useEntries();
+  const [library] = useLibrary();
   const [progress, setProgress] = useState<number | null>(null);
   const [done, setDone] = useState<File | null>(null);
   const [kept, setKept] = useState(false);
@@ -133,11 +138,16 @@ export const EditorView: React.FC = () => {
   const here = locate(project.clips, time);
   const current = here?.clip;
   const chosen = project.clips.find((c) => c.id === selected) ?? current;
-  const size = outputSize(project, 960);
+  const photo = project.clips.length === 1 && project.clips[0].kind === 'image';
+  const tools = photo ? TOOLS.filter(([id]) => id !== 'trim' && id !== 'sound') : TOOLS;
+  useEffect(() => { if (photo && (tool === 'trim' || tool === 'sound')) setTool('frame'); }, [photo, tool]);
+  // While cropping, the whole unturned picture is shown with the box over it.
+  const cropping = tool === 'frame' && !!current;
+  const size = outputSize(cropping ? { ...project, aspect: 'original', clips: [{ ...current!, crop: undefined, rotate: 0 }] } : project, 960);
 
   // ---- preview: a hidden <video> or <img> feeds the canvas, drawn exactly as the export draws it.
-  const state = useRef({ project, time, playing });
-  state.current = { project, time, playing };
+  const state = useRef({ project, time, playing, cropping });
+  state.current = { project, time, playing, cropping };
 
   const paint = useCallback(() => {
     const ctx = canvas.current?.getContext('2d');
@@ -148,7 +158,8 @@ export const EditorView: React.FC = () => {
     const w = el instanceof HTMLVideoElement ? el.videoWidth : el?.naturalWidth ?? 0;
     const h = el instanceof HTMLVideoElement ? el.videoHeight : el?.naturalHeight ?? 0;
     const ready = el instanceof HTMLVideoElement ? el.readyState >= 2 : !!el?.complete;
-    drawFrame(ctx, ready ? el : null, w, h, at.clip, p, canvas.current.width, canvas.current.height);
+    const raw = state.current.cropping;
+    drawFrame(ctx, ready ? el : null, w, h, raw ? { rotate: 0 } : at.clip, raw ? { ...p, caption: { ...p.caption, text: '' } } : p, canvas.current.width, canvas.current.height);
   }, []);
 
   // Point the media element at the clip under the playhead.
@@ -238,6 +249,71 @@ export const EditorView: React.FC = () => {
     return t;
   };
 
+  const savePhoto = async () => {
+    setError('');
+    try {
+      const clip = project.clips[0];
+      const bitmap = await createImageBitmap(await blobOf(clip.sourceKey));
+      const out = outputSize(project, 4096);
+      const c = document.createElement('canvas');
+      Object.assign(c, out);
+      drawFrame(c.getContext('2d')!, bitmap, bitmap.width, bitmap.height, clip, project, out.width, out.height);
+      bitmap.close();
+      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.92));
+      if (!blob) throw new Error('The picture could not be saved.');
+      setDone(new File([blob], `Edit of ${clip.name.replace(/\.\w+$/, '')}.jpg`, { type: 'image/jpeg' }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The picture could not be saved.');
+    }
+  };
+
+  // Drag on the preview: move or resize the crop box, or place the caption.
+  const grab = useRef<{ x: number; y: number; box: NonNullable<Clip['crop']>; corner: string; moved: boolean } | null>(null);
+  const at = (e: React.PointerEvent) => {
+    const r = canvas.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  };
+  const box = current?.crop ?? { x: 0, y: 0, w: 1, h: 1 };
+  const previewDrag = (e: React.PointerEvent) => {
+    const g = grab.current;
+    if (!g) return;
+    const p = at(e);
+    const [dx, dy] = [p.x - g.x, p.y - g.y];
+    if (Math.hypot(dx, dy) > 0.02) g.moved = true;
+    if (!g.moved) return;
+    if (tool === 'text' && project.caption.text) return change((pr) => ({ ...pr, caption: { ...pr.caption, y: Math.min(1, Math.max(0, p.y)) } }));
+    if (!cropping) return;
+    const fit = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    let { x: bx, y: by, w, h } = g.box;
+    if (g.corner === 'move') { bx = fit(bx + dx, 0, 1 - w); by = fit(by + dy, 0, 1 - h); }
+    else {
+      if (g.corner.includes('w')) { const n = fit(bx + dx, 0, bx + w - 0.1); w += bx - n; bx = n; } else w = fit(w + dx, 0.1, 1 - bx);
+      if (g.corner.includes('n')) { const n = fit(by + dy, 0, by + h - 0.1); h += by - n; by = n; } else h = fit(h + dy, 0.1, 1 - by);
+    }
+    patchClip((c) => ({ ...c, crop: { x: bx, y: by, w, h } }));
+  };
+
+  // Timeline: scroll it to scrub, drag the edges of the chosen clip to trim, press and hold a clip to move it.
+  const PPS = 60;
+  const track = useRef<HTMLDivElement>(null);
+  const trimming = useRef<{ side: 'in' | 'out'; x: number; from: number } | null>(null);
+  const lifting = useRef<string | null>(null);
+  const liftTimer = useRef(0);
+  const [lifted, setLifted] = useState<string | null>(null);
+  useScrollLock(lifting);
+  useEffect(() => {
+    const el = track.current;
+    if (el && Math.abs(el.scrollLeft - time * PPS) > 1) el.scrollLeft = time * PPS;
+  }, [time, project.clips.length]);
+  const drop = () => { clearTimeout(liftTimer.current); lifting.current = null; setLifted(null); };
+  const removeClip = () => {
+    if (!chosen) return;
+    setPlaying(false);
+    setTime(Math.max(0, Math.min(startOf(chosen.id), total - clipLength(chosen))));
+    setSelected(null);
+    change((p) => ({ ...p, clips: p.clips.filter((c) => c.id !== chosen.id) }));
+  };
+
   const exportVideo = async () => {
     setPlaying(false);
     setError('');
@@ -270,13 +346,14 @@ export const EditorView: React.FC = () => {
   };
 
   const exporting = progress !== null;
+  const tool44 = 'flex min-h-[52px] min-w-[64px] flex-col items-center justify-center gap-1 text-xs transition-transform active:scale-90 disabled:opacity-40';
 
   return (
-    <div className="page-in mx-auto flex h-dvh max-w-3xl flex-col gap-2 overflow-y-auto px-3 pt-[env(safe-area-inset-top)]">
-      <h1 className="sr-only">Editor</h1>
+    <div data-chrome="gallery" className="page-in mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-3 px-3 pt-[env(safe-area-inset-top)]">
       <div className="flex shrink-0 items-center justify-between gap-2 pt-2">
         <button type="button" aria-label="Back" onClick={() => setSection('gallery')} className="flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-90"><ChevronLeft className="h-6 w-6" /></button>
-        <button type="button" disabled={!project.clips.length || exporting || loading} onClick={() => void exportVideo()} className="min-h-[36px] rounded-full bg-accent px-5 text-sm font-semibold text-white transition-transform active:scale-95 disabled:opacity-40">Export</button>
+        <h1 className="flex-1 text-lg font-semibold">{photo ? 'Edit picture' : 'Edit video'}</h1>
+        <button type="button" disabled={!project.clips.length || exporting || loading} onClick={() => void (photo ? savePhoto() : exportVideo())} className="min-h-[40px] rounded-full bg-accent px-5 text-sm font-semibold text-white transition-transform active:scale-95 disabled:opacity-40">{photo ? 'Save copy' : 'Export video'}</button>
       </div>
 
       {error && <Notice level="error">{error}</Notice>}
@@ -288,22 +365,38 @@ export const EditorView: React.FC = () => {
         </Notice>
       )}
       {done && (
-        <Notice level="success" title="Your video is ready">
+        <Notice level="success" title={photo ? 'Your picture is ready' : 'Your video is ready'}>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button variant="primary" onClick={() => void saveFile(done, done.name).catch(() => setError('The file was not saved.'))}>Save file</Button>
-            <Button disabled={kept} onClick={() => void keep()}>{kept ? 'In your gallery' : 'Add to gallery'}</Button>
+            <Button variant="primary" disabled={kept} onClick={() => void keep()}>{kept ? 'In your gallery' : 'Add to gallery'}</Button>
+            <Button onClick={() => void saveFile(done, done.name).catch(() => setError('The file was not saved.'))}>Save file</Button>
           </div>
         </Notice>
       )}
 
       {!project.clips.length ? (
-        <p className="py-10 text-center text-sm text-label-2">
-          {loading ? 'Opening…' : 'No clips yet. Go to the gallery and choose what to edit.'}
-        </p>
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-sm text-label-2">
+          {loading ? 'Opening…' : <><p>Nothing to edit yet.</p><Button variant="primary" onClick={() => setAdding(true)}>Choose from gallery</Button></>}
+        </div>
       ) : (
-        <>
-          <div className="flex min-h-[30dvh] flex-1 items-center justify-center rounded-lg bg-black">
-            <canvas ref={canvas} width={size.width} height={size.height} onClick={togglePlay} aria-label="Preview" className="max-h-full max-w-full" />
+        <div className="flex flex-1 flex-col gap-3 lg:grid lg:grid-cols-[1fr_20rem] lg:grid-rows-[auto_auto_1fr] lg:content-start">
+          <div className="flex min-h-[40dvh] items-center justify-center rounded-lg bg-black lg:row-span-1">
+            <div
+              className="relative max-w-full touch-none select-none"
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); grab.current = { ...at(e), box, corner: (e.target as HTMLElement).dataset.corner ?? 'move', moved: false }; }}
+              onPointerMove={previewDrag}
+              onPointerUp={() => { if (grab.current && !grab.current.moved && !photo && !cropping) togglePlay(); grab.current = null; }}
+              onPointerCancel={() => (grab.current = null)}
+            >
+              <canvas ref={canvas} width={size.width} height={size.height} aria-label="Preview" className="max-h-[55dvh] max-w-full" />
+              {cropping && (
+                <>
+                <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden"><span className="absolute shadow-[0_0_0_2000px_rgb(0_0_0/0.6)]" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }} /></span>
+                <div data-corner="move" aria-label="Crop area" className="absolute cursor-move border-2 border-white" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.w * 100}%`, height: `${box.h * 100}%` }}>
+                  {(['nw', 'ne', 'sw', 'se'] as const).map((c) => <span key={c} data-corner={c} className={`absolute h-11 w-11 ${c.includes('n') ? '-top-[22px]' : '-bottom-[22px]'} ${c.includes('w') ? '-left-[22px]' : '-right-[22px]'} after:absolute after:left-3.5 after:top-3.5 after:h-4 after:w-4 after:rounded-full after:bg-white`} />)}
+                </div>
+                </>
+              )}
+            </div>
           </div>
           {/* Off screen rather than display:none, so browsers keep decoding frames. */}
           <video
@@ -315,67 +408,73 @@ export const EditorView: React.FC = () => {
           />
           <img ref={image} alt="" onLoad={paint} className="hidden" />
 
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-90">
-              {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
-            </button>
-            <input type="range" aria-label="Position" min={0} max={total} step={0.01} value={Math.min(time, total)} onChange={(e) => seek(Number(e.target.value))} className="h-8 min-w-0 flex-1 accent-[var(--color-accent-text)]" />
-            <span className="shrink-0 text-xs tabular-nums text-label-2">{stamp(Math.min(time, total))} / {stamp(total)}</span>
-          </div>
-
-          {/* The timeline: each clip is as wide as it is long. */}
-          <ol aria-label="Timeline" className="no-scrollbar flex gap-0.5 overflow-x-auto">
-            {project.clips.map((c, i) => {
-              const poster = gallery.items.find((g) => `g:${g.id}` === c.sourceKey)?.poster;
-              const on = c.id === chosen?.id;
-              return (
-                <li key={c.id} style={{ flex: `${clipLength(c)} 0 0`, minWidth: '3.5rem' }}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={`Clip ${i + 1}: ${c.name}, ${clipLength(c).toFixed(1)} seconds`}
-                    onClick={() => { setPlaying(false); setSelected(c.id); setTime(startOf(c.id) + 0.001); }}
-                    style={poster ? { backgroundImage: `url(${poster})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-                    className={`flex h-14 w-full items-end overflow-hidden rounded-md border-2 bg-elevated p-1 ${on ? 'border-accent-text' : 'border-transparent'}`}
-                  >
-                    <span className="rounded bg-black/70 px-1 text-[11px] tabular-nums text-white">{clipLength(c).toFixed(1)}s</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-
-          <div className="flex shrink-0 items-center justify-between">
-            <Button variant="quiet" aria-label="Split" icon={<Scissors className="h-4 w-4" />} onClick={() => change((p) => ({ ...p, clips: splitAt(p.clips, time) }))}></Button>
-            <Button variant="quiet" aria-label="Move clip earlier" disabled={!chosen || project.clips[0]?.id === chosen.id} onClick={() => chosen && change((p) => ({ ...p, clips: move(p.clips, chosen.id, -1) }))}><ChevronLeft className="h-4 w-4" /></Button>
-            <Button variant="quiet" aria-label="Move clip later" disabled={!chosen || project.clips[project.clips.length - 1]?.id === chosen.id} onClick={() => chosen && change((p) => ({ ...p, clips: move(p.clips, chosen.id, 1) }))}><ChevronRight className="h-4 w-4" /></Button>
-            <Button variant="quiet" aria-label="Remove" icon={<Trash2 className="h-4 w-4" />} disabled={!chosen} onClick={() => { if (!chosen) return; setPlaying(false); setTime(Math.min(startOf(chosen.id), total - clipLength(chosen))); setSelected(null); change((p) => ({ ...p, clips: p.clips.filter((c) => c.id !== chosen.id) })); }}></Button>
-            <Button variant="quiet" aria-label="Add" icon={<Plus className="h-4 w-4" />} aria-expanded={adding} onClick={() => setAdding(!adding)}></Button>
-          </div>
-
-          {adding && (
-            <ul className="flex gap-1 overflow-x-auto pb-1">
-              {gallery.items.map((i) => (
-                <li key={i.id} className="shrink-0">
-                  <button type="button" aria-label={`Add ${i.name}`} disabled={loading} onClick={() => { setAdding(false); void addSources([`g:${i.id}`]); }} className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-md bg-surface text-[10px] text-label-2">
-                    {i.poster ? <img src={i.poster} alt="" className="h-full w-full object-cover" /> : <span className="break-all p-1">{i.name}</span>}
-                  </button>
-                </li>
-              ))}
-              {!gallery.items.length && <li className="text-sm text-label-2">Add files in the gallery first.</li>}
-            </ul>
+          {!photo && (
+            <div className="min-w-0 lg:col-start-1">
+              <div className="flex items-center justify-between">
+                <button type="button" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'} className="flex h-11 w-11 items-center justify-center rounded-full active:scale-90">{playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}</button>
+                <span className="text-xs tabular-nums text-label-2">{stamp(Math.min(time, total))} / {stamp(total)}</span>
+                <button type="button" onClick={() => setAdding(true)} className="flex min-h-[44px] items-center gap-1 px-2 text-sm font-medium"><Plus className="h-4 w-4" />Add</button>
+              </div>
+              <div className="relative">
+                <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-1/2 z-10 w-0.5 -translate-x-1/2 rounded bg-label" />
+                <div
+                  ref={track} tabIndex={0} role="slider" aria-label="Position" aria-valuemin={0} aria-valuemax={total} aria-valuenow={time}
+                  onKeyDown={(e) => { if (e.key === 'ArrowLeft') seek(time - 0.1); if (e.key === 'ArrowRight') seek(time + 0.1); }}
+                  onPointerDown={() => setPlaying(false)}
+                  onScroll={(e) => { if (!state.current.playing && !trimming.current && Math.abs(e.currentTarget.scrollLeft - state.current.time * PPS) > 2) seek(e.currentTarget.scrollLeft / PPS); }}
+                  className="no-scrollbar overflow-x-auto py-1"
+                >
+                  <ol aria-label="Timeline" className="flex w-max px-[50%]" style={{ minWidth: '100%' }}>
+                    {project.clips.map((c, i) => {
+                      const poster = entries.find((g) => g.keys.includes(c.sourceKey))?.poster;
+                      const on = c.id === chosen?.id;
+                      return (
+                        <li key={c.id} data-clip={c.id} style={{ width: clipLength(c) * PPS }} className={`relative shrink-0 transition-transform ${lifted === c.id ? 'z-10 scale-105' : ''}`}>
+                          <button
+                            type="button" aria-pressed={on} aria-label={`Clip ${i + 1}: ${c.name}, ${clipLength(c).toFixed(1)} seconds`}
+                            onClick={() => { setSelected(c.id); }}
+                            onContextMenu={(e) => e.preventDefault()}
+                            onPointerDown={() => { liftTimer.current = window.setTimeout(() => { lifting.current = c.id; setLifted(c.id); setSelected(c.id); navigator.vibrate?.(10); }, 400); }}
+                            onPointerMove={(e) => {
+                              if (!lifting.current) return;
+                              const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-clip]')?.dataset.clip;
+                              const from = project.clips.findIndex((k) => k.id === lifting.current);
+                              const to = project.clips.findIndex((k) => k.id === over);
+                              if (to >= 0 && to !== from) change((p) => ({ ...p, clips: move(p.clips, lifting.current!, to > from ? 1 : -1) }));
+                            }}
+                            onPointerUp={drop} onPointerCancel={drop} onPointerLeave={() => clearTimeout(liftTimer.current)}
+                            style={poster ? { backgroundImage: `url(${poster})`, backgroundSize: 'auto 100%' } : undefined}
+                            className={`h-16 w-full select-none overflow-hidden rounded-md border-2 bg-elevated [-webkit-touch-callout:none] ${on ? 'border-accent-text' : 'border-canvas'}`}
+                          />
+                          {on && c.kind === 'video' && (['in', 'out'] as const).map((side) => (
+                            <span
+                              key={side} role="slider" aria-label={side === 'in' ? 'Trim start' : 'Trim end'} aria-valuemin={0} aria-valuemax={c.sourceDuration} aria-valuenow={c[side]} tabIndex={0}
+                              onKeyDown={(e) => { const by = e.key === 'ArrowLeft' ? -0.1 : e.key === 'ArrowRight' ? 0.1 : 0; if (by) { e.stopPropagation(); patchClip((k) => trim(k, side, k[side] + by)); } }}
+                              onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); setPlaying(false); trimming.current = { side, x: e.clientX, from: c[side] }; }}
+                              onPointerMove={(e) => { const t = trimming.current; if (t) patchClip((k) => trim(k, t.side, t.from + ((e.clientX - t.x) / PPS) * k.speed)); }}
+                              onPointerUp={() => (trimming.current = null)} onPointerCancel={() => (trimming.current = null)}
+                              className={`absolute inset-y-0 z-10 flex w-6 touch-none cursor-ew-resize items-center justify-center bg-accent ${side === 'in' ? 'left-0 rounded-l-md' : 'right-0 rounded-r-md'}`}
+                            ><span className="h-6 w-0.5 rounded bg-white" /></span>
+                          ))}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              </div>
+              <div className="flex justify-center gap-6">
+                <button type="button" onClick={() => change((p) => ({ ...p, clips: splitAt(p.clips, time) }))} className={tool44}><Scissors className="h-5 w-5" />Split</button>
+                <button type="button" disabled={!chosen} onClick={removeClip} className={tool44}><Trash2 className="h-5 w-5" />Delete clip</button>
+              </div>
+            </div>
           )}
 
-          {/* Tools sit under the thumb and stay put while the page scrolls. */}
-          <div className="sticky bottom-0 -mx-3 border-t border-white/[0.07] bg-canvas px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <div role="tabpanel" className="max-h-[28dvh] space-y-3 overflow-y-auto">
+          <div className="gallery-bar sticky bottom-0 -mx-3 mt-auto px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:static lg:col-start-2 lg:row-start-1 lg:row-span-3 lg:m-0 lg:self-start">
+          <div role="tabpanel" className="space-y-3">
             {tool === 'trim' && chosen && (chosen.kind === 'image' ? (
               <Slider label="Show photo for" min={1} max={15} step={0.5} value={chosen.out} show={`${chosen.out.toFixed(1)}s`} onChange={(v) => patchClip((c) => trim(c, 'out', v))} />
             ) : (
-              <>
-                <Slider label="Starts at" min={0} max={chosen.sourceDuration} step={0.05} value={chosen.in} show={stamp(chosen.in)} onChange={(v) => { setPlaying(false); patchClip((c) => trim(c, 'in', v)); setTime(startOf(chosen.id) + 0.001); }} />
-                <Slider label="Ends at" min={0} max={chosen.sourceDuration} step={0.05} value={chosen.out} show={stamp(chosen.out)} onChange={(v) => { setPlaying(false); const next = trim(chosen, 'out', v); patchClip(() => next); setTime(startOf(chosen.id) + Math.max(0, clipLength(next) - MIN_CLIP / 4)); }} />
-              </>
+              <p className="text-center text-sm text-label-2">Drag the blue ends of the clip to trim. Hold a clip to move it.</p>
             ))}
 
             {tool === 'frame' && (
@@ -387,7 +486,8 @@ export const EditorView: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap gap-1">
                   <button type="button" aria-pressed={project.fit === 'fill'} onClick={() => change((p) => ({ ...p, fit: p.fit === 'fill' ? 'fit' : 'fill' }))} className={chip(project.fit === 'fill')}>Crop to fill</button>
-                  <Button icon={<RotateCw className="h-4 w-4" />} onClick={() => patchClip((c) => ({ ...c, rotate: ((c.rotate + 90) % 360) as Clip['rotate'] }))}>Rotate clip</Button>
+                  <Button icon={<RotateCw className="h-4 w-4" />} onClick={() => patchClip((c) => ({ ...c, rotate: ((c.rotate + 90) % 360) as Clip['rotate'] }))}>Rotate</Button>
+                  {current?.crop && <Button variant="quiet" onClick={() => patchClip((c) => ({ ...c, crop: undefined }))}>Reset crop</Button>}
                 </div>
               </>
             )}
@@ -406,11 +506,13 @@ export const EditorView: React.FC = () => {
                 <input aria-label="Caption" placeholder="Caption shown on the whole video" maxLength={140} value={project.caption.text} onChange={(e) => change((p) => ({ ...p, caption: { ...p.caption, text: e.target.value } }))} className={inputClass} />
                 <div className="flex gap-1" role="group" aria-label="Caption position">
                   {(['top', 'middle', 'bottom'] as Caption['position'][]).map((pos) => (
-                    <button key={pos} type="button" aria-pressed={project.caption.position === pos} onClick={() => change((p) => ({ ...p, caption: { ...p.caption, position: pos } }))} className={chip(project.caption.position === pos)}>{pos[0].toUpperCase() + pos.slice(1)}</button>
+                    <button key={pos} type="button" aria-pressed={project.caption.position === pos} onClick={() => change((p) => ({ ...p, caption: { ...p.caption, position: pos, y: undefined } }))} className={chip(project.caption.position === pos)}>{pos[0].toUpperCase() + pos.slice(1)}</button>
                   ))}
                 </div>
               </>
             )}
+
+            {tool === 'text' && project.caption.text && <p className="text-xs text-label-2">Drag on the preview to place the text.</p>}
 
             {tool === 'sound' && chosen && (chosen.kind === 'image' ? (
               <p className="text-sm text-label-2">A photo has no speed or sound.</p>
@@ -426,14 +528,22 @@ export const EditorView: React.FC = () => {
               </>
             ))}
           </div>
-          <div role="tablist" aria-label="Editing tools" className="no-scrollbar flex gap-1 overflow-x-auto pt-2">
-            {TOOLS.map(([id, label, Icon]) => (
-              <button key={id} type="button" role="tab" aria-selected={tool === id} onClick={() => setTool(id)} className={`flex min-h-[52px] flex-1 flex-col items-center justify-center gap-1 text-[11px] transition-transform active:scale-90 ${tool === id ? 'text-label' : 'text-label-3'}`}><Icon className="h-5 w-5" />{label}</button>
+          <div role="tablist" aria-label="Editing tools" className="flex gap-1 pt-2">
+            {tools.map(([id, label, Icon]) => (
+              <button key={id} type="button" role="tab" aria-selected={tool === id} onClick={() => setTool(id)} className={`flex min-h-[52px] flex-1 flex-col items-center justify-center gap-1 rounded-lg text-xs transition-transform active:scale-90 ${tool === id ? 'bg-surface text-label' : 'text-label-3'}`}><Icon className="h-5 w-5" />{label}</button>
             ))}
           </div>
-
           </div>
-        </>
+        </div>
+      )}
+
+      {adding && (
+        <Picker
+          title="Add to edit"
+          entries={entries.filter((e) => !library.trash[e.id])}
+          onCancel={() => setAdding(false)}
+          onDone={(ids) => { setAdding(false); void addSources(ids.flatMap((id) => entries.find((e) => e.id === id)?.keys ?? [])); }}
+        />
       )}
     </div>
   );

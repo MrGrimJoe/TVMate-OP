@@ -6,7 +6,7 @@ interface GalleryContextValue {
   items: GalleryItem[];
   ready: boolean;
   /** Returns one message per file that could not be added. */
-  addFiles: (files: File[], opts?: { edited?: boolean }) => Promise<string[]>;
+  addFiles: (files: File[], opts?: { edited?: boolean; folder?: string }) => Promise<string[]>;
   remove: (id: string) => Promise<void>;
   getBlob: (id: string) => Promise<Blob | undefined>;
   reload: () => Promise<void>;
@@ -56,6 +56,7 @@ export const GalleryProvider: React.FC<{ children: React.ReactNode; store?: Gall
               height: info.height,
               poster: info.poster,
               edited: opts?.edited,
+              folder: opts?.folder,
             },
             file
           );
@@ -75,7 +76,7 @@ export const GalleryProvider: React.FC<{ children: React.ReactNode; store?: Gall
     if (!ready || synced.current) return;
     synced.current = true;
     // Refused permission or an older wrapper: the gallery keeps what it has.
-    void syncDeviceMedia((file) => addFiles([file])).catch(() => undefined);
+    void syncDeviceMedia((file, folder) => addFiles([file], { folder })).catch(() => undefined);
   }, [ready, addFiles]);
 
   const remove = useCallback(

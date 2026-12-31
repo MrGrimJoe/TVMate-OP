@@ -19,12 +19,14 @@ export interface Clip {
   speed: number;
   rotate: 0 | 90 | 180 | 270;
   volume: number;
+  /** Kept part of the picture, as fractions of the source. */
+  crop?: { x: number; y: number; w: number; h: number };
 }
 
 export type Aspect = 'original' | '16:9' | '9:16' | '1:1' | '4:5';
 export type Fit = 'fit' | 'fill';
 export interface Look { brightness: number; contrast: number; saturation: number }
-export interface Caption { text: string; position: 'top' | 'middle' | 'bottom' }
+export interface Caption { text: string; position: 'top' | 'middle' | 'bottom'; /** Where it was dragged to, 0 to 1. Overrides `position`. */ y?: number }
 export interface Project {
   clips: Clip[];
   aspect: Aspect;
@@ -122,6 +124,7 @@ export function outputSize(project: Project, maxSide = 1920): { width: number; h
   const first = project.clips[0];
   let w = first?.width || 1280;
   let h = first?.height || 720;
+  if (first?.crop) [w, h] = [w * first.crop.w, h * first.crop.h];
   if (first && first.rotate % 180 !== 0) [w, h] = [h, w];
   if (project.aspect !== 'original') {
     const [aw, ah] = project.aspect.split(':').map(Number);

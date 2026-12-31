@@ -107,12 +107,12 @@ class MainActivity : ComponentActivity() {
     /** The newest 200 photos and videos the person has allowed. */
     private fun mediaList(): JSONObject {
         val items = org.json.JSONArray()
-        val columns = arrayOf("_id", "_display_name", "mime_type", "_size", "date_modified")
+        val columns = arrayOf("_id", "_display_name", "mime_type", "_size", "date_modified", "bucket_display_name")
         contentResolver.query(android.provider.MediaStore.Files.getContentUri("external"), columns,
             "media_type IN (1,3) AND _size < 200000000", null, "date_modified DESC")?.use {
             while (items.length() < 200 && it.moveToNext()) {
                 items.put(JSONObject().put("id", it.getString(0)).put("name", it.getString(1)).put("mime", it.getString(2))
-                    .put("size", it.getLong(3)).put("date", it.getLong(4) * 1000))
+                    .put("size", it.getLong(3)).put("date", it.getLong(4) * 1000).put("folder", it.getString(5)))
             }
         }
         return JSONObject().put("items", items)
