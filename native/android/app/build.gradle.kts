@@ -62,5 +62,5 @@ dependencies {
     // Something in the tree brings an old fragment, which fails release lint for registerForActivityResult.
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.webkit:webkit:1.12.1")
-    implementation("org.videolan.android:libvlc-all:3.6.0")
+    implementation("org.videolan.android:libvlc-all:3.6.5")
 }

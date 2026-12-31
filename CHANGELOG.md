@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Android: libVLC 3.6.5 (16 KB page-size support for Google Play).
+- Privacy policy page published on the site at /privacy.html.
+
 ## 0.7.2 beta
 
 - Films and episodes without subtitles: "Find subtitles online" (needs an OpenSubtitles key at build time).
