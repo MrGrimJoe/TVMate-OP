@@ -66,6 +66,22 @@ class MainActivity : ComponentActivity() {
     private var playId: Int? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
 
+    /** The file being saved for the web app, written in pieces. */
+    private var saveStream: java.io.OutputStream? = null
+    private var saveUri: Uri? = null
+    private var saveId: Int? = null
+    private val saver = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = saveId ?: return@registerForActivityResult
+        saveId = null
+        val uri = result.data?.data
+        val out = uri?.let { runCatching { contentResolver.openOutputStream(it) }.getOrNull() }
+        if (out != null) {
+            saveUri = uri
+            saveStream = out
+            respond(id, true, JSONObject())
+        } else respond(id, false, null, "Not saved")
+    }
+
     private val player = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = playId ?: return@registerForActivityResult
         playId = null
@@ -77,6 +93,48 @@ class MainActivity : ComponentActivity() {
         }
         respond(id, error == null, data, error)
     }
+    private var mediaId: Int? = null
+    private val mediaPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        val id = mediaId ?: return@registerForActivityResult
+        mediaId = null
+        if (results.values.any { it }) io.execute {
+            runCatching { mediaList() }.onSuccess { respond(id, true, it) }.onFailure { respond(id, false, null, "Could not read media") }
+        } else respond(id, false, null, "Permission refused")
+    }
+
+    private fun mediaUri(id: String) = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Files.getContentUri("external"), id.toLong())
+
+    /** The newest 200 photos and videos the person has allowed. */
+    private fun mediaList(): JSONObject {
+        val items = org.json.JSONArray()
+        val columns = arrayOf("_id", "_display_name", "mime_type", "_size", "date_modified")
+        contentResolver.query(android.provider.MediaStore.Files.getContentUri("external"), columns,
+            "media_type IN (1,3) AND _size < 200000000", null, "date_modified DESC")?.use {
+            while (items.length() < 200 && it.moveToNext()) {
+                items.put(JSONObject().put("id", it.getString(0)).put("name", it.getString(1)).put("mime", it.getString(2))
+                    .put("size", it.getLong(3)).put("date", it.getLong(4) * 1000))
+            }
+        }
+        return JSONObject().put("items", items)
+    }
+
+    private fun mediaRead(id: String, offset: Long): JSONObject = contentResolver.openInputStream(mediaUri(id))!!.use { input ->
+        var skipped = 0L
+        while (skipped < offset) {
+            val n = input.skip(offset - skipped)
+            if (n <= 0) break
+            skipped += n
+        }
+        val buffer = ByteArray(786432)
+        var size = 0
+        while (size < buffer.size) {
+            val n = input.read(buffer, size, buffer.size - size)
+            if (n < 0) break
+            size += n
+        }
+        JSONObject().put("data", Base64.encodeToString(buffer, 0, size, Base64.NO_WRAP)).put("done", size < buffer.size)
+    }
+
     private var cameraRequest: PermissionRequest? = null
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraRequest?.let { if (granted) it.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else it.deny() }
@@ -84,6 +142,10 @@ class MainActivity : ComponentActivity() {
     }
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         fileCallback?.onReceiveValue(uri?.let { arrayOf(it) } ?: emptyArray())
+        fileCallback = null
+    }
+    private val multiPicker = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        fileCallback?.onReceiveValue(uris.toTypedArray())
         fileCallback = null
     }
 
@@ -164,7 +226,7 @@ class MainActivity : ComponentActivity() {
             override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(emptyArray())
                 fileCallback = cb
-                picker.launch("*/*")
+                if (p.mode == FileChooserParams.MODE_OPEN_MULTIPLE) multiPicker.launch("*/*") else picker.launch("*/*")
                 return true
             }
         }
@@ -201,6 +263,39 @@ class MainActivity : ComponentActivity() {
                 respond(id, true, JSONObject().put("isTv", mode == Configuration.UI_MODE_TYPE_TELEVISION))
             }
             "exit" -> finish()
+            "mediaList" -> runOnUiThread {
+                mediaId = id
+                mediaPermission.launch(
+                    if (android.os.Build.VERSION.SDK_INT >= 33) arrayOf("android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO")
+                    else arrayOf("android.permission.READ_EXTERNAL_STORAGE"))
+            }
+            "mediaRead" -> io.execute {
+                runCatching { mediaRead(msg.getString("media"), msg.getLong("offset")) }
+                    .onSuccess { respond(id, true, it) }
+                    .onFailure { respond(id, false, null, "Could not read the file") }
+            }
+            "saveBegin" -> runOnUiThread {
+                closeSave(false)
+                saveId = id
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(msg.optString("mime", "application/octet-stream"))
+                    .putExtra(Intent.EXTRA_TITLE, msg.optString("name", "file"))
+                // Some TV boxes have no file picker at all.
+                runCatching { saver.launch(intent) }.onFailure {
+                    saveId = null
+                    respond(id, false, null, "This device has no file picker")
+                }
+            }
+            "saveChunk" -> io.execute {
+                runCatching { saveStream!!.write(Base64.decode(msg.getString("data"), Base64.NO_WRAP)) }
+                    .onSuccess { respond(id, true, JSONObject()) }
+                    .onFailure { respond(id, false, null, "Could not write the file") }
+            }
+            "saveEnd" -> io.execute {
+                closeSave(msg.optBoolean("ok"))
+                respond(id, true, JSONObject())
+            }
             "playerError" -> runOnUiThread { PlayerActivity.current?.showError(msg.optString("text")) }
             "subResults" -> runOnUiThread { PlayerActivity.current?.showResults(msg.getJSONArray("items")) }
             "subText" -> runOnUiThread { PlayerActivity.current?.useDownloaded(msg.getString("text"), msg.optInt("remaining", -1)) }
@@ -236,6 +331,15 @@ class MainActivity : ComponentActivity() {
                     .onFailure { respond(id, false, null, "Network request failed (${it.javaClass.simpleName})") }
             }
         }
+    }
+
+    /** A half written file is removed. */
+    private fun closeSave(keep: Boolean) {
+        runCatching { saveStream?.close() }
+        val uri = saveUri
+        saveStream = null
+        saveUri = null
+        if (!keep && uri != null) runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) }
     }
 
     private fun respond(id: Int, ok: Boolean, data: JSONObject?, error: String? = null) {

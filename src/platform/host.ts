@@ -60,6 +60,9 @@ function call<T>(type: string, payload: object = {}): Promise<T> {
   });
 }
 
+/** A request the wrapper answers. */
+export const nativeRequest = <T = unknown>(type: string, payload: object = {}) => call<T>(type, payload);
+
 /** Resolves when the native player is closed. */
 /** `zap` is set when a channel key closed the player: "next", "prev", "last" or a channel number. */
 export const nativePlay = (request: NativePlayRequest) =>

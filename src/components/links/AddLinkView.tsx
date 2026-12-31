@@ -501,6 +501,10 @@ export const AddLinkView: React.FC = () => {
 
       </div>
 
+      <Button variant="quiet" onClick={() => setSection('gallery')}>
+        Open videos and photos from this device
+      </Button>
+
       {scanning && <QrScanner onResult={onScan} onClose={() => setScanning(false)} />}
     </div>
   );

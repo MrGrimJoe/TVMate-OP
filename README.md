@@ -9,6 +9,11 @@ The full product specification is in [`docs/SPEC.md`](docs/SPEC.md).
 
 A new install starts empty, on a welcome screen; pages appear as your links add content.
 
+## New in 0.8 beta
+
+A gallery for your own videos and photos, with a video editor that exports on the device. Recordings open in it too.
+See [`docs/EDITOR.md`](docs/EDITOR.md).
+
 ## New in 0.7 beta
 
 Channel zapping (Page Up/Down, number entry, last channel), plain failure reasons, guide time correction,
@@ -40,6 +45,7 @@ bun run build      # production build to dist/
 | Add link | `src/links/`, `src/components/links/` | One detector for every kind of link: what it is, how it opens, what it needs, whether it can be recorded. See [`docs/LINKS.md`](docs/LINKS.md). |
 | Playback engine | `src/player/PlaybackEngine.ts`, `src/player/engines/` | HLS (hls.js / native), MPEG-DASH (dash.js), HTML5, MPEG-TS / FLV (mpegts.js), WebRTC (WHEP), MJPEG and snapshot images. Streaming libraries load on demand. |
 | Recording and backup | `src/recording/`, `src/components/recording/` | Segmented recording, upload queue, Google Drive client, activity log. See [`docs/RECORDING.md`](docs/RECORDING.md). |
+| Gallery and editor | `src/gallery/`, `src/editor/`, `src/components/gallery/` | Files in IndexedDB; editing and export with Mediabunny and WebCodecs. See [`docs/EDITOR.md`](docs/EDITOR.md). |
 | Connection diagnosis | `src/net/diagnose.ts` | Mixed content, CORS and reachability explained in plain words. |
 | DRM (EME) | `src/player/drm.ts` | Widevine, PlayReady, FairPlay, ClearKey. See [`docs/DRM.md`](docs/DRM.md). |
 | Sources | `src/adapters/` | Xtream, M3U, XMLTV, direct links, token adapter extension point. |
@@ -60,6 +66,7 @@ persisted in history. The app makes no network requests to third parties (no web
 
 - [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md): how to add links and cameras, record, back up, and fix problems
 - [`docs/LINKS.md`](docs/LINKS.md): every kind of link and camera app, and the limits
+- [`docs/EDITOR.md`](docs/EDITOR.md): the gallery and video editor, and their limits
 - [`docs/RECORDING.md`](docs/RECORDING.md): recording, the upload queue, Google Drive setup, the log
 - [`docs/STALKER.md`](docs/STALKER.md): Stalker / Ministra portals and the Cookie limit
 - [`docs/SECURITY.md`](docs/SECURITY.md): CSP, keys, sign-in

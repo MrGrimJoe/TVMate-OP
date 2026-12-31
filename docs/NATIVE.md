@@ -108,9 +108,14 @@ Before the page's scripts run, inject `window.tvmateNative` with `postMessage(st
 | `fetch` | `url, method, headers, body?` | `{ status, headers, url, body (base64) }` |
 | `play` | `url, title, isLive, startSeconds?` | sent when the player closes |
 | `exit` | | none |
+| `saveBegin` | `name, mime` | sent once the person has chosen where to save; an error if they cancel |
+| `saveChunk` | `data` (base64) | none |
+| `saveEnd` | `ok` | none; `ok: false` removes the part written |
 | `playerError` | `text` | none; shown over the open native player |
 
 A native player may stay open on a channel key and send `{ "event": "zap", "to": "next" }` (or `prev`, `last`, or a
 channel number). The app answers with a new `play`, which should swap the stream in the open player.
+
+The `save*` messages are only used on Android; browsers and the desktop app use an ordinary download.
 
 Replies are `{ id, ok, data?, error? }`. Send `{ "event": "back" }` for the remote's Back button.

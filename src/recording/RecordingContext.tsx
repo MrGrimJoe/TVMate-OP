@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { saveFile } from '../gallery/saveFile';
 import { redactUrl } from '../security/cryptoVault';
 import { CaptureError, isRecordingSupported, type Capture } from './capture';
 import { DriveAuth } from './driveAuth';
@@ -54,6 +55,8 @@ interface RecordingContextValue {
   retryFailed: () => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   downloadSegment: (segmentId: string) => Promise<void>;
+  /** The video data of a segment, if it is still on this device. */
+  getSegmentBlob: (segmentId: string) => Promise<Blob | undefined>;
   clearLog: () => Promise<void>;
 }
 
@@ -372,17 +375,14 @@ export const RecordingProvider: React.FC<{ children: React.ReactNode; store?: Re
       const blob = await store.getBlob(segmentId);
       if (!seg || !blob) return;
       const session = await store.getSession(seg.sessionId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(session?.title ?? 'recording').replace(/[^\w\- ]+/g, '').trim() || 'recording'}_${segmentFileName(seg)}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      const name = `${(session?.title ?? 'recording').replace(/[^\w\- ]+/g, '').trim() || 'recording'}_${segmentFileName(seg)}`;
+      // Cancelling the Android "save as" screen is not an error worth showing.
+      await saveFile(blob, name).catch(() => undefined);
     },
     [store]
   );
+
+  const getSegmentBlob = useCallback((id: string) => store.getBlob(id), [store]);
 
   const clearLog = useCallback(async () => {
     await store.clearLog();
@@ -410,9 +410,10 @@ export const RecordingProvider: React.FC<{ children: React.ReactNode; store?: Re
       retryFailed,
       deleteSession,
       downloadSegment,
+      getSegmentBlob,
       clearLog,
     }),
-    [ready, settings, updateSettings, sessions, segments, log, queue, drive, activeIds, localBytes, connectDrive, disconnectDrive, startRecording, stopRecording, uploadNow, retryFailed, deleteSession, downloadSegment, clearLog]
+    [ready, settings, updateSettings, sessions, segments, log, queue, drive, activeIds, localBytes, connectDrive, disconnectDrive, startRecording, stopRecording, uploadNow, retryFailed, deleteSession, downloadSegment, getSegmentBlob, clearLog]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

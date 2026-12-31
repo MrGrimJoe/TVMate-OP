@@ -11,7 +11,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = System.getenv("VERSION_CODE")?.toInt() ?: 1
-        versionName = "0.7.2-beta"
+        versionName = "0.8.0-beta"
     }
     // Without a keystore the release build is signed with the debug key, so it still installs.
     val keystore = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotEmpty() }

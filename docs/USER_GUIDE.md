@@ -26,6 +26,21 @@ link to TVMate from any app's share menu (install TVMate first).
 If TVMate cannot tell what a link is, open *Not right? Choose the format yourself*. If a link is on `http://`, an
 `https://` address, or a gateway, is needed (the screen says which).
 
+## Gallery and video editor
+
+On a new install choose **Edit videos and photos on this device**. Otherwise open **Add link**, then **Open videos
+and photos from this device**. Once the gallery holds a file it has its own tab.
+
+- **Add** videos or photos. TVMate keeps its own copy on the device; your originals are not changed.
+- **View**: tap one. Use the arrows to move between them, save a copy, or delete it.
+- **Edit**: tap **Edit** in the viewer, or **Select** several and edit them together in the order you tapped.
+- In the editor, **Split** cuts at the playhead; the arrows reorder; **Trim**, **Frame**, **Colour**, **Text** and
+  **Speed & sound** change the result. Frame shape, colour and caption apply to the whole video.
+- **Export video**, then **Save file** or **Add to gallery**. Keep TVMate open while it exports.
+
+The gallery lives in this browser. Clearing site data, or **Reset** in TVMate, removes it, so save what you want to
+keep. Encrypted backup does not include gallery files.
+
 ## Add a camera
 
 **Cameras → Add Camera** (or *Save as camera* from Add link). The page has three parts: the address, the details,

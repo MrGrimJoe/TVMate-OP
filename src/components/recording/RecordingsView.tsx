@@ -1,3 +1,4 @@
+import { startEdit } from '../../gallery/draft';
 import { ChevronDown, ChevronRight, Download, RefreshCw, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -120,6 +121,8 @@ const SessionRow: React.FC<{
   confirming: boolean; onAskDelete: () => void; onCancelDelete: () => void; onDelete: () => void;
 }> = ({ session, segments, expanded, onToggle, now, confirming, onAskDelete, onCancelDelete, onDelete }) => {
   const rec = useRecording();
+  const { setSection } = useApp();
+  const local = segments.filter((g) => !g.blobRemoved);
   const live = session.status === 'recording';
   const uploaded = segments.filter((g) => g.status === 'uploaded').length;
   const failed = segments.filter((g) => g.status === 'failed').length;
@@ -148,6 +151,9 @@ const SessionRow: React.FC<{
 
         <div className="order-3 flex shrink-0 items-center gap-1 sm:order-4">
           {live && <Button variant="danger" onClick={() => void rec.stopRecording(session.id)}>Stop</Button>}
+          {!live && !confirming && local.length > 0 && (
+            <Button variant="quiet" onClick={() => { startEdit(local.map((g) => `r:${g.id}`)); setSection('editor'); }}>Edit</Button>
+          )}
           {confirming ? (
             <span className="flex items-center gap-1.5 text-sm">
               <span className="text-label-2">Delete?</span>

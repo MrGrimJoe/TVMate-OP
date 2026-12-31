@@ -13,7 +13,7 @@ import type {
 } from '../types/media';
 
 const DB_NAME = 'tvmate_op_db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 export type StoreName =
   | 'sources'
@@ -30,11 +30,16 @@ export type StoreName =
   | 'rec_sessions'
   | 'rec_segments'
   | 'rec_blobs'
-  | 'rec_log';
+  | 'rec_log'
+  | 'gallery_items'
+  | 'gallery_blobs';
 
 /** Stores that hold recordings. Kept separate from the app catalog so a reset can treat them on their own. */
 export const RECORDING_STORES = ['rec_sessions', 'rec_segments', 'rec_blobs', 'rec_log'] as const;
 export type RecordingStoreName = (typeof RECORDING_STORES)[number];
+
+/** The user's own videos and photos. */
+export const GALLERY_STORES = ['gallery_items', 'gallery_blobs'] as const;
 
 interface SettingsRecord {
   id: 'app_settings';
@@ -89,6 +94,10 @@ class LocalDatabase {
         createIndexed('rec_segments', [['sessionId', 'sessionId'], ['status', 'status']]);
         createIndexed('rec_blobs', []);
         createIndexed('rec_log', [['sessionId', 'sessionId'], ['at', 'at']]);
+
+        // Version 3: the gallery.
+        createIndexed('gallery_items', []);
+        createIndexed('gallery_blobs', []);
       };
 
       req.onsuccess = () => {
@@ -369,6 +378,7 @@ class LocalDatabase {
       'settings',
       'vault_secrets',
       ...RECORDING_STORES,
+      ...GALLERY_STORES,
     ];
     return new Promise((resolve, reject) => {
       const tx = db.transaction(stores, 'readwrite');

@@ -7,6 +7,8 @@ export type AppSection =
   | 'cameras'
   | 'camera-setup'
   | 'recordings'
+  | 'gallery'
+  | 'editor'
   | 'add'
   | 'favorites'
   | 'sources'

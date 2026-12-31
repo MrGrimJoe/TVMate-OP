@@ -5,6 +5,7 @@ import {
   Film,
   Heart,
   Home,
+  Images,
   Layers,
   Link2,
   Search,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
+import { useGallery } from '../../gallery/GalleryContext';
 import { planNavigation } from '../../media/capabilities';
 import { useRecording } from '../../recording/RecordingContext';
 import type { AppSection } from '../../types/media';
@@ -30,6 +32,8 @@ const NAV_META: Record<AppSection, NavMeta> = {
   series: { label: 'Series', icon: Layers },
   cameras: { label: 'Cameras', icon: Camera },
   recordings: { label: 'Recordings', icon: CircleDot },
+  gallery: { label: 'Gallery', icon: Images },
+  editor: { label: 'Editor', icon: Images },
   favorites: { label: 'Favorites', icon: Heart },
   sources: { label: 'Connections', icon: Link2 },
   settings: { label: 'Settings', icon: Settings },
@@ -39,7 +43,7 @@ const NAV_META: Record<AppSection, NavMeta> = {
 
 /** Camera setup is part of Cameras, so Cameras stays highlighted while it is open. */
 const isActive = (id: AppSection, section: AppSection) =>
-  id === section || (id === 'cameras' && section === 'camera-setup') || (id === 'settings' && (section === 'sources' || section === 'add'));
+  id === section || (id === 'cameras' && section === 'camera-setup') || (id === 'gallery' && section === 'editor') || (id === 'settings' && (section === 'sources' || section === 'add'));
 
 /** On phones the header tucks away while you scroll down a long list and returns when you scroll up. */
 function useAutoHideHeader(enabled: boolean): boolean {
@@ -92,9 +96,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     isSyncing,
   } = useApp();
   const { sessions } = useRecording();
+  const { items: galleryItems } = useGallery();
   const navPlan = useMemo(
-    () => planNavigation(capabilities, { recordings: sessions.length }),
-    [capabilities, sessions.length]
+    () => planNavigation(capabilities, { recordings: sessions.length, gallery: galleryItems.length }),
+    [capabilities, sessions.length, galleryItems.length]
   );
 
   const enabledSources = sources.filter((s) => s.enabled);
@@ -117,6 +122,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     last.current = section;
   }
   const forward = order.indexOf(section) === -1 || order.indexOf(section) >= order.indexOf(from.current);
+
+  // Gallery, Editor and Connections are one space with three tabs; the media navigation stays out of it.
+  // Gallery and editor own the whole screen.
+  const immersive = section === 'gallery' || section === 'editor';
 
   const go = (id: AppSection) => {
     setSection(id);
@@ -143,7 +152,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         {isSyncing ? 'Syncing sources in the background' : ''}
       </p>
 
-      <header
+      {!immersive && <header
         data-chrome="header"
         data-hidden={headerHidden}
         className="sticky top-0 z-30 box-content flex h-12 items-center justify-between gap-3 border-b border-white/[0.07] bg-canvas/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur-md transition-transform duration-300 data-[hidden=true]:-translate-y-full sm:h-14 sm:px-4 lg:px-6"
@@ -234,10 +243,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             </button>
           )}
         </div>
-      </header>
+      </header>}
 
       <div className="flex min-h-0 flex-1">
-        {showNavigation && (
+        {showNavigation && !immersive && (
           <aside
             data-chrome="rail"
             aria-label="Primary navigation"
@@ -260,14 +269,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
         <main
           className={`min-w-0 flex-1 lg:pb-6 ${
-            showNavigation ? 'pb-[calc(5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
+            immersive ? '' : showNavigation ? 'pb-[calc(5rem+env(safe-area-inset-bottom))]' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'
           }`}
         >
           <div key={section} className={forward ? 'page-in' : 'page-in page-back'}>{children}</div>
         </main>
       </div>
 
-      {showNavigation && (
+      {showNavigation && !immersive && (
         <nav
           aria-label="Mobile navigation"
           data-chrome="tabbar"

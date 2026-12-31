@@ -11,6 +11,11 @@ It signs in through the real pop-up, adds the camera through Add link and Camera
 checks that valid WebM files arrived in "Drive" with the right folders and names, that the Activity log tells the
 story, that disconnecting revokes the token, and that the page logged no Content-Security-Policy violation.
 
+## Gallery and editor
+
+`editor.mjs` needs `ffmpeg` and `ffprobe` on the path. With the server below running:
+`APP=https://localhost:4443 node editor.mjs`.
+
 ## Run
 
 ```bash

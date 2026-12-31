@@ -5,6 +5,7 @@ import { AppShell } from './components/layout/AppShell';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { AppProvider, useApp } from './context/AppContext';
 import { firstUrlIn, setLinkDraft } from './nav/drafts';
+import { GalleryProvider } from './gallery/GalleryContext';
 import { ProviderProvider, useProvider } from './provider/ProviderContext';
 import { ThemeManager } from './components/layout/ThemeManager';
 import { RecordingProvider } from './recording/RecordingContext';
@@ -24,12 +25,14 @@ const SeriesView = named(() => import('./components/series/SeriesView'), 'Series
 const SeriesDetailModal = named(() => import('./components/series/SeriesView'), 'SeriesDetailModal');
 const CamerasView = named(() => import('./components/cameras/CamerasView'), 'CamerasView');
 const FavoritesView = named(() => import('./components/favorites/FavoritesView'), 'FavoritesView');
-const SourceManagerView = named(() => import('./components/sources/SourceManagerView'), 'SourceManagerView');
+const ConnectionsView = named(() => import('./components/sources/ConnectionsView'), 'ConnectionsView');
 const SettingsView = named(() => import('./components/settings/SettingsView'), 'SettingsView');
 const GlobalSearchModal = named(() => import('./components/search/GlobalSearchModal'), 'GlobalSearchModal');
 const AddLinkView = named(() => import('./components/links/AddLinkView'), 'AddLinkView');
 const CameraSetupView = named(() => import('./components/cameras/CameraSetupView'), 'CameraSetupView');
 const RecordingsView = named(() => import('./components/recording/RecordingsView'), 'RecordingsView');
+const GalleryView = named(() => import('./components/gallery/GalleryView'), 'GalleryView');
+const EditorView = named(() => import('./components/gallery/EditorView'), 'EditorView');
 const PlayerOverlay = named(() => import('./components/player/PlayerOverlay'), 'PlayerOverlay');
 const InvitationSheet = named(() => import('./components/provider/InvitationSheet'), 'InvitationSheet');
 
@@ -54,6 +57,7 @@ const MainRouter: React.FC = () => {
     setSelectedVod,
     selectedSeries,
     setSelectedSeries,
+    sources,
     searchOpen,
     setSearchOpen,
     activePlayback,
@@ -74,11 +78,16 @@ const MainRouter: React.FC = () => {
     }
 
     const wanted = params.get('section');
-    const valid = ['home', 'live', 'guide', 'vod', 'series', 'cameras', 'recordings', 'add', 'favorites', 'sources', 'settings'] as const;
+    const valid = ['home', 'live', 'guide', 'vod', 'series', 'cameras', 'recordings', 'gallery', 'add', 'favorites', 'sources', 'settings'] as const;
     if (wanted && (valid as readonly string[]).includes(wanted)) {
       setSection(wanted as (typeof valid)[number]);
       window.history.replaceState(null, '', base);
+    } else if (!sources.length) {
+      // No connection yet: start in the gallery. With one, the app opens on it.
+      setSection('gallery');
     }
+    // Decided once, at startup.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, setSection]);
 
   if (!ready) {
@@ -101,9 +110,11 @@ const MainRouter: React.FC = () => {
       {section === 'cameras' && <CamerasView />}
       {section === 'camera-setup' && <CameraSetupView />}
       {section === 'recordings' && <RecordingsView />}
+      {section === 'gallery' && <GalleryView />}
+      {section === 'editor' && <EditorView />}
       {section === 'add' && <AddLinkView />}
       {section === 'favorites' && <FavoritesView />}
-      {section === 'sources' && <SourceManagerView />}
+      {section === 'sources' && <ConnectionsView />}
       {section === 'settings' && <SettingsView />}
 
       </Suspense>
@@ -133,9 +144,11 @@ export default function App() {
     <AppProvider>
       <ProviderProvider>
         <RecordingProvider>
-          <ThemeManager />
-          <Scheduler />
-          <MainRouter />
+          <GalleryProvider>
+            <ThemeManager />
+            <Scheduler />
+            <MainRouter />
+          </GalleryProvider>
         </RecordingProvider>
       </ProviderProvider>
     </AppProvider>

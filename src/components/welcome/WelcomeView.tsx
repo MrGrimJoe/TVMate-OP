@@ -3,7 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { TvLogin } from '../pair/TvLogin';
 import { firstUrlIn, setLinkDraft, setSourceDraft } from '../../nav/drafts';
 
-/** The first screen of a new install: one box for a link, and the three things that are not a link. */
+/** The first screen of a new install: one box for a link, and the things that are not a link. */
 export const WelcomeView: React.FC = () => {
   const { setSection } = useApp();
   const [link, setLink] = useState('');
@@ -21,6 +21,7 @@ export const WelcomeView: React.FC = () => {
     { title: 'Sign in to a provider', go: () => { setSourceDraft('xtream'); setSection('sources'); } },
     { title: 'Open a playlist file', go: () => { setSourceDraft('m3u'); setSection('sources'); } },
     { title: 'Set up a camera', go: () => setSection('camera-setup') },
+    { title: 'Edit videos and photos on this device', go: () => setSection('gallery') },
   ];
 
   return (

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 beta
+
+- Gallery: keep videos and photos on the device, view them, and see your recordings beside them. The tab appears once there is something in it.
+- Video editor: join, split, trim, reorder, rotate, change shape, colour, caption, speed and volume, then export on the device (MP4 where the browser can make it, otherwise WebM).
+- Recordings have an Edit button.
+- Android: choose several files at once, and saving a file now asks where to put it. Download links did nothing in the Android app before this, so saving recording segments there should now work.
+- New dependency: Mediabunny, loaded only when a file is opened.
+- The database moves to version 3. An older TVMate cannot open it afterwards.
+
 ## Unreleased
 
 - Android: libVLC 3.6.5 (16 KB page-size support for Google Play).

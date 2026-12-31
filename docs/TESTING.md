@@ -47,6 +47,13 @@ the HLS-fallback flag each make a test fail.
 `scripts/e2e` runs the camera → record → Google Drive path in headless Chromium against a pretend camera and a pretend
 Google, over HTTPS with the shipped CSP (18 checks). See its README.
 
+## Gallery and editor
+
+`tests/editor.test.ts` and `tests/gallery.test.ts` cover the timeline rules, storage, and the Android save messages.
+`scripts/e2e/editor.mjs` drives the real app in headless Chromium, exports videos and checks the result with ffmpeg
+(order of clips, length, shape, sound), including an edit of a real `MediaRecorder` recording. That Chromium has no
+H.264 or AAC encoder, so the MP4 branch is not exercised, and nothing runs on an Android device.
+
 ## Not covered
 
 Real DRM licence servers, real Google accounts, real cameras and Safari/iOS were not tested here. A pass on a real

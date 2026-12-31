@@ -37,6 +37,40 @@ async function play({ url, startSeconds }) {
   throw new Error('Install mpv or VLC to play this stream.');
 }
 
+const fs = require('node:fs/promises');
+const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska' };
+const listed = new Set();
+
+/** The newest files in the system Pictures and Videos folders. */
+async function mediaList() {
+  const items = [];
+  for (const name of ['pictures', 'videos']) {
+    const root = app.getPath(name);
+    for (const relative of await fs.readdir(root, { recursive: true }).catch(() => [])) {
+      const mime = TYPES[path.extname(relative).slice(1).toLowerCase()];
+      if (!mime) continue;
+      const id = path.join(root, relative);
+      const info = await fs.stat(id).catch(() => null);
+      if (info?.isFile() && info.size < 200e6) items.push({ id, name: path.basename(id), mime, size: info.size, date: Math.round(info.mtimeMs) });
+    }
+  }
+  items.sort((a, b) => b.date - a.date);
+  items.length = Math.min(items.length, 200);
+  items.forEach((i) => listed.add(i.id));
+  return { items };
+}
+
+async function mediaRead({ media, offset }) {
+  if (!listed.has(media)) throw new Error('Unknown file.');
+  const file = await fs.open(media);
+  try {
+    const { bytesRead, buffer } = await file.read(Buffer.alloc(786432), 0, 786432, offset);
+    return { data: buffer.subarray(0, bytesRead).toString('base64'), done: bytesRead < 786432 };
+  } finally {
+    await file.close();
+  }
+}
+
 /** Reads only the start of a reply: a live stream never ends. */
 async function head(res, limit) {
   const chunks = [];
@@ -64,7 +98,7 @@ async function request({ url, method, headers, body, limit }) {
 ipcMain.on('bridge', async (event, raw) => {
   if (!event.senderFrame?.url.startsWith(`${ORIGIN}/`)) return;
   const msg = JSON.parse(raw);
-  const handlers = { hello: () => ({ isTv: process.argv.includes('--tv') }), fetch: request, play, exit: () => app.quit() };
+  const handlers = { hello: () => ({ isTv: process.argv.includes('--tv') }), fetch: request, play, mediaList, mediaRead, exit: () => app.quit() };
   let reply;
   try {
     reply = { id: msg.id, ok: true, data: await handlers[msg.type](msg) };

@@ -78,6 +78,8 @@ export interface NavPlan {
 export interface NavExtras {
   /** Recordings kept on this device or backed up. Recordings join the main navigation only once there are some. */
   recordings?: number;
+  /** The user's own videos and photos. The gallery joins the navigation once there is something in it. */
+  gallery?: number;
 }
 
 export function planNavigation(cap: Capabilities, extras: NavExtras = {}): NavPlan {
@@ -97,6 +99,7 @@ export function planNavigation(cap: Capabilities, extras: NavExtras = {}): NavPl
   if (cap.favorites > 0) primary.push('favorites');
   const hasRecordings = (extras.recordings ?? 0) > 0;
   if (hasRecordings) primary.push('recordings');
+  if ((extras.gallery ?? 0) > 0) primary.push('gallery');
 
   const landing: SectionId = homeUseful ? 'home' : content[0] ?? 'home';
   return {

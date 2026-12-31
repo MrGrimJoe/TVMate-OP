@@ -110,7 +110,7 @@ export default defineConfig(({mode}) => {
           // Precache only the app shell. The HLS/DASH engines and photos are fetched when first needed,
           // so installing the app is a ~0.5 MB download instead of 7 MB.
           globPatterns: ['**/*.{js,css,html,ico,svg,woff2}', '*.png'],
-          globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', '**/assets/mpegts-*.js', '**/assets/jsQR-*.js'],
+          globIgnores: ['**/assets/hls-*.js', '**/assets/dash.all*.js', '**/assets/mpegts-*.js', '**/assets/jsQR-*.js', '**/assets/mediabunny-*.js', '**/assets/render-*.js'],
           navigateFallback: `${root}index.html`,
           // /oauth/ is the Google sign-in return page: it must load as itself, not as the app shell.
           navigateFallbackDenylist: [/\/\.well-known\//, /\/v1\//, /\/oauth\//],
@@ -120,7 +120,7 @@ export default defineConfig(({mode}) => {
           skipWaiting: true,
           runtimeCaching: [
             {
-              urlPattern: /\/assets\/(hls|dash\.all|mpegts|jsQR)[^/]*\.js$/,
+              urlPattern: /\/assets\/(hls|dash\.all|mpegts|jsQR|mediabunny|render)[^/]*\.js$/,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'player-engines',
@@ -154,7 +154,10 @@ export default defineConfig(({mode}) => {
     build: {
       target: tv ? 'chrome68' : 'es2022',
       outDir: tv ? 'dist-tv' : site ? 'dist-site' : 'dist',
-      ...(tv ? {rolldownOptions: {output: {format: 'iife' as const, codeSplitting: false}}, modulePreload: false} : {}),
+      // The editor's media library gets its own file, so it is only downloaded by people who open a video.
+      ...(tv
+        ? {rolldownOptions: {output: {format: 'iife' as const, codeSplitting: false}}, modulePreload: false}
+        : {rolldownOptions: {output: {codeSplitting: {groups: [{name: 'mediabunny', test: /node_modules[\\/]mediabunny/}]}}}}),
       cssCodeSplit: true,
       // hls.js and dash.js are loaded on demand when something plays, so their size does not affect startup.
       chunkSizeWarningLimit: 900,

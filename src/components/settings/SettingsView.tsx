@@ -81,6 +81,10 @@ export const SettingsView: React.FC = () => {
 ) : (
 <>
 <h1 className="sr-only">Settings</h1>
+<button type="button" onClick={() => setSection('gallery')} className="flex min-h-[88px] w-full items-center justify-between rounded-lg bg-surface px-4 text-left">
+<span><span className="block text-lg font-semibold text-label">Gallery</span><span className="block text-sm text-label-2">Your photos, videos and editor</span></span>
+<span aria-hidden="true" className="text-label-3">›</span>
+</button>
 <button type="button" onClick={() => setSection('sources')} className="flex min-h-[52px] w-full items-center justify-between rounded-lg bg-surface px-4 text-sm font-medium text-label">
   <span>Connections</span>
   <span aria-hidden="true" className="text-label-3">›</span>
