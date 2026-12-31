@@ -25,3 +25,26 @@ export function categoryRows<T extends Item>(items: T[], scores = new Map<string
   }
   return [...groups].sort((a, b) => (scores.get(b[0]) ?? 0) - (scores.get(a[0]) ?? 0) || a[0].localeCompare(b[0]));
 }
+
+/**
+ * Unwatched titles for the For you row. Categories take turns in proportion to how much they are watched,
+ * so favourites lead and the rest still get a look in. Within a category the newest come first.
+ */
+export function pickForYou<T extends Item & { addedAt?: number }>(
+  history: HistoryEntry[],
+  items: T[],
+  limit = 30,
+  now = Date.now()
+): T[] {
+  const scores = categoryScores(history, items, now);
+  const seen = new Set(history.map((h) => h.seriesId ?? h.itemId));
+  const fresh = items.filter((i) => !seen.has(i.id)).sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0));
+  return categoryRows(fresh, scores)
+    .flatMap(([category, list]) => {
+      const weight = (scores.get(category) ?? 0) + 0.1;
+      return list.slice(0, limit).map((item, i) => ({ item, turn: (i + 1) / weight }));
+    })
+    .sort((a, b) => a.turn - b.turn)
+    .slice(0, limit)
+    .map((x) => x.item);
+}

@@ -50,7 +50,16 @@ fun enterPip(activity: android.app.Activity) {
     }
 }
 
+/** Phones and tablets with picture-in-picture; on a TV, Home should simply leave. */
+fun canPip(activity: android.app.Activity): Boolean {
+    val mode = (activity.getSystemService(android.content.Context.UI_MODE_SERVICE) as UiModeManager).currentModeType
+    return android.os.Build.VERSION.SDK_INT >= 26 && mode != Configuration.UI_MODE_TYPE_TELEVISION &&
+        activity.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+}
+
 class MainActivity : ComponentActivity() {
+    /** True while the web player is open (it asks for full screen then). */
+    private var webPlayerOpen = false
     private lateinit var web: WebView
     private val io = Executors.newFixedThreadPool(8)
     private var reply: JavaScriptReplyProxy? = null
@@ -160,6 +169,13 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        PlayerActivity.onZap = { to ->
+            reply?.postMessage(JSONObject().put("event", "zap").put("to", to).toString())
+        }
+        PlayerActivity.onSubtitles = { fileId ->
+            val event = JSONObject().put("event", if (fileId == null) "subsearch" else "subpick").put("fileId", fileId)
+            reply?.postMessage(event.toString())
+        }
         check(WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) { "Update Android System WebView" }
         // Restricted to our origin and main frame, so an embedded page cannot use native fetch.
         WebViewCompat.addWebMessageListener(web, "tvmateNative", setOf(ORIGIN)) { _, message, _, isMainFrame, proxy ->
@@ -185,21 +201,33 @@ class MainActivity : ComponentActivity() {
                 respond(id, true, JSONObject().put("isTv", mode == Configuration.UI_MODE_TYPE_TELEVISION))
             }
             "exit" -> finish()
-            "immersive" -> runOnUiThread { setImmersive(window, msg.optBoolean("on")); requestedOrientation =
+            "playerError" -> runOnUiThread { PlayerActivity.current?.showError(msg.optString("text")) }
+            "subResults" -> runOnUiThread { PlayerActivity.current?.showResults(msg.getJSONArray("items")) }
+            "subText" -> runOnUiThread { PlayerActivity.current?.useDownloaded(msg.getString("text"), msg.optInt("remaining", -1)) }
+            "immersive" -> runOnUiThread { webPlayerOpen = msg.optBoolean("on"); setImmersive(window, msg.optBoolean("on")); requestedOrientation =
                 if (msg.optBoolean("on")) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
             "pip" -> runOnUiThread { enterPip(this) }
             "play" -> {
                 // If another player instance is active (e.g. in PiP), release the old callback and let the new stream take over.
                 playId?.let { oldId -> respond(oldId, true, JSONObject()) }
                 playId = id
-                player.launch(
-                    Intent(this, PlayerActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra("url", msg.getString("url"))
-                        .putExtra("title", msg.optString("title"))
-                        .putExtra("live", msg.optBoolean("isLive"))
-                        .putExtra("start", msg.optDouble("startSeconds", 0.0))
-                )
+                val intent = Intent(this, PlayerActivity::class.java)
+                    .putExtra("url", msg.getString("url"))
+                    .putExtra("title", msg.optString("title"))
+                    .putExtra("live", msg.optBoolean("isLive"))
+                    .putExtra("start", msg.optDouble("startSeconds", 0.0))
+                    .putExtra("hasNext", msg.optBoolean("hasNext"))
+                    .putExtra("canSearch", msg.optBoolean("canSearch"))
+                val open = PlayerActivity.current?.takeUnless { it.isFinishing || it.isDestroyed }
+                runOnUiThread {
+                    if (open == null) player.launch(intent)
+                    else {
+                        val small = android.os.Build.VERSION.SDK_INT >= 24 && open.isInPictureInPictureMode
+                        open.switchTo(intent)
+                        // A pick made in the app while the small window is up brings the player back.
+                        if (small) startActivity(Intent(this, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+                    }
+                }
             }
             "fetch" -> io.execute {
                 runCatching { fetch(msg) }
@@ -275,7 +303,16 @@ class MainActivity : ComponentActivity() {
         error("Too many redirects")
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // playId is set while the native player is opening or open; that one looks after itself.
+        // Opening the file picker also counts as leaving, and must not shrink the app.
+        if (webPlayerOpen && playId == null && fileCallback == null && canPip(this)) enterPip(this)
+    }
+
     override fun onDestroy() {
+        PlayerActivity.onZap = null
+        PlayerActivity.onSubtitles = null
         io.shutdownNow()
         web.destroy()
         super.onDestroy()

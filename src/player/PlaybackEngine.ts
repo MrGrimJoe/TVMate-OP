@@ -2,7 +2,8 @@ import type * as DashJs from 'dashjs';
 import type Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 import { classifyMediaUrl } from '../media/urlClassifier';
-import { hasNativeHost, nativePlay } from '../platform/host';
+import { hasNativeHost, isAndroidHost, nativePlay, nativePlayerError, setZapHandler, setSubtitleHandler } from '../platform/host';
+import { answerNativePlayer, canFindSubtitles } from '../media/onlineSubtitles';
 import type { AspectRatioMode, DrmConfig, MediaFormat, PlaybackTarget } from '../types/media';
 import {
   DRM_LABELS,
@@ -107,7 +108,11 @@ export class PlaybackEngine {
   /** Set only by the main player: previews and camera tiles must never open a full-screen player. */
   private onNativeClosed: (() => void) | null = null;
   private onNativeZap: ((zap: string) => void) | null = null;
+  private onNativeProgress: ((target: PlaybackTarget, position: number, duration: number) => void) | null = null;
+  private nativeHasNext = false;
   private destroyed = false;
+  /** While the native player is up, the next stream goes to it whatever its format. */
+  private nativeOpen = false;
   /** Incremented on every load/stop so slow async work from a previous stream can bail out. */
   private loadToken = 0;
   private activeDrmLabel: string | undefined;
@@ -161,9 +166,13 @@ export class PlaybackEngine {
     playbackRate?: number;
     onNativeClosed?: () => void;
     onNativeZap?: (zap: string) => void;
+    onNativeProgress?: (target: PlaybackTarget, position: number, duration: number) => void;
+    nativeHasNext?: boolean;
   }): void {
     if (opts.onNativeClosed) this.onNativeClosed = opts.onNativeClosed;
     if (opts.onNativeZap) this.onNativeZap = opts.onNativeZap;
+    if (opts.onNativeProgress) this.onNativeProgress = opts.onNativeProgress;
+    if (opts.nativeHasNext !== undefined) this.nativeHasNext = opts.nativeHasNext;
     if (opts.autoReconnect !== undefined) this.autoReconnectEnabled = opts.autoReconnect;
     if (opts.preferLowLatency !== undefined) this.preferLowLatency = opts.preferLowLatency;
     if (opts.aspectRatio !== undefined) this.emit({ aspectRatio: opts.aspectRatio });
@@ -269,6 +278,15 @@ export class PlaybackEngine {
     video.addEventListener('durationchange', onTimeUpdate);
     video.addEventListener('error', onError);
 
+    const list = video.textTracks;
+    const onTracks = () => this.listTextTracks();
+    list?.addEventListener?.('addtrack', onTracks);
+    list?.addEventListener?.('removetrack', onTracks);
+    this.cleanups.push(() => {
+      list?.removeEventListener?.('addtrack', onTracks);
+      list?.removeEventListener?.('removetrack', onTracks);
+    });
+
     this.cleanups.push(() => {
       video.removeEventListener('pause', onPause);
       video.removeEventListener('waiting', onWaiting);
@@ -278,6 +296,20 @@ export class PlaybackEngine {
       video.removeEventListener('durationchange', onTimeUpdate);
       video.removeEventListener('error', onError);
     });
+  }
+
+  /**
+   * Captions the browser found by itself (broadcast captions in HLS, subtitles Safari reads from MP4).
+   * hls.js and dash.js list their own subtitle tracks, so only captions are added next to HLS.
+   */
+  private listTextTracks(): void {
+    const found: TrackOption[] = [];
+    Array.from(this.videoEl?.textTracks ?? []).forEach((t, i) => {
+      const wanted = !this.dashPlayer && (t.kind === 'captions' || (!this.hls && t.kind === 'subtitles'));
+      if (wanted) found.push({ id: `txt_${i}`, label: t.label || t.language || `Captions ${found.length + 1}`, language: t.language || undefined });
+    });
+    const others = this.snapshot.subtitleTracks.filter((t) => !t.id.startsWith('txt_'));
+    this.emit({ subtitleTracks: [...others, ...found] });
   }
 
   private detachVideoListeners(): void {
@@ -301,6 +333,7 @@ export class PlaybackEngine {
         // Ignore cleanup errors
       }
       this.dashPlayer = null;
+      this.videoEl?.parentElement?.querySelector('[data-dash-captions]')?.remove();
     }
     if (this.mpegtsHandle) {
       this.mpegtsHandle.destroy();
@@ -330,22 +363,37 @@ export class PlaybackEngine {
     if (this.destroyed) return;
     const token = ++this.loadToken;
     this.teardownAdapters();
+    // A subtitle file belongs to the title it was loaded for.
+    if (target.id !== this.currentTarget?.id) {
+      this.externalSubtitles.clear();
+      this.emit({ subtitleTracks: [], currentSubtitleTrackId: 'off', subtitleOffsetSeconds: 0, activeSubtitleText: '' });
+    }
     this.currentTarget = target;
     this.activeDrmLabel = undefined;
     this.hlsMediaRecoveries = 0;
     if (!opts?.isReconnect) this.triedHlsTwin = false;
 
     if (target.preflightError) {
+      if (this.nativeOpen) nativePlayerError(target.preflightError);
       this.emit({ status: 'failed', errorMessage: target.preflightError, stats: { engineName: 'None' } });
+      return;
+    }
+
+    // Protected streams play in the web app, which the native player is covering.
+    if (this.nativeOpen && target.drm?.length) {
+      nativePlayerError('This channel is protected. Press Back, then choose it from the list.');
       return;
     }
 
     // Transports a browser cannot open, raw TS, and links carrying custom headers go straight to the wrapper.
     if (
       this.canUseNative(target) &&
-      (/^(rtsp|rtsps|rtp|udp|rtmp|rtmps|srt|mms):/i.test(target.streamUrl) ||
+      (this.nativeOpen ||
+        /^(rtsp|rtsps|rtp|udp|rtmp|rtmps|srt|mms):/i.test(target.streamUrl) ||
         target.streamUrl.includes('|') ||
         target.formatHint === 'mpegts' ||
+        // The WebView cannot read subtitles inside a film file; the Android player can.
+        (isAndroidHost() && (target.kind === 'vod' || target.kind === 'episode')) ||
         /\.(ts|mkv|avi)(\?|$)/i.test(target.streamUrl))
     ) {
       return this.playNative(target);
@@ -544,6 +592,9 @@ export class PlaybackEngine {
   private async playNative(target: PlaybackTarget): Promise<void> {
     const token = ++this.loadToken;
     this.teardownAdapters();
+    this.nativeOpen = true;
+    setZapHandler((to) => this.onNativeZap?.(to));
+    setSubtitleHandler((fileId) => void answerNativePlayer(target, fileId));
     this.emit({ status: 'paused', errorMessage: undefined, stats: { engineName: 'None', formatLabel: 'Native' } });
     try {
       const result = await nativePlay({
@@ -551,18 +602,24 @@ export class PlaybackEngine {
         title: target.title,
         isLive: target.isLive,
         startSeconds: target.isLive ? undefined : target.resumePositionSeconds,
+        hasNext: target.kind === 'episode' && this.nativeHasNext,
+        canSearch: canFindSubtitles(target),
       });
       if (token !== this.loadToken) return;
+      this.nativeOpen = false;
       if (!target.isLive && result?.positionSeconds && result.positionSeconds > 0) {
         this.emit({
           currentTime: result.positionSeconds,
           ...(result.durationSeconds && result.durationSeconds > 0 ? { duration: result.durationSeconds } : {}),
         });
+        // The app is covered while the native player runs, so this is the only chance to save the position.
+        if (result.durationSeconds) this.onNativeProgress?.(target, result.positionSeconds, result.durationSeconds);
       }
       if (result?.zap && this.onNativeZap) this.onNativeZap(result.zap);
       else this.onNativeClosed?.();
     } catch (err) {
       if (token === this.loadToken) {
+        this.nativeOpen = false;
         this.emit({ status: 'failed', errorMessage: err instanceof Error ? err.message : 'Native playback failed.' });
       }
     }
@@ -777,6 +834,15 @@ export class PlaybackEngine {
   setSubtitleTrack(trackId: string): void {
     const label = trackId === 'off' ? 'off' : this.snapshot.subtitleTracks.find((t) => t.id === trackId)?.label;
     try { if (label) localStorage.setItem('tvmate.subtitle', label); } catch { /* storage is optional */ }
+    Array.from(this.videoEl?.textTracks ?? []).forEach((t, i) => {
+      if (!this.hls && !this.dashPlayer) t.mode = trackId === `txt_${i}` ? 'showing' : 'disabled';
+      else if (t.kind === 'captions') t.mode = trackId === `txt_${i}` ? 'showing' : 'disabled';
+    });
+    if (this.dashPlayer) {
+      const on = trackId.startsWith('dash_sub_');
+      if (on) this.dashPlayer.setTextTrack(Number(trackId.slice('dash_sub_'.length)));
+      this.dashPlayer.enableText(on);
+    }
     if (this.hls) {
       if (trackId.startsWith('hls_sub_')) {
         this.hls.subtitleTrack = Number(trackId.replace('hls_sub_', ''));
@@ -851,6 +917,7 @@ export class PlaybackEngine {
   }
 
   stop(): void {
+    this.nativeOpen = false;
     this.loadToken++;
     this.teardownAdapters();
     this.currentTarget = null;

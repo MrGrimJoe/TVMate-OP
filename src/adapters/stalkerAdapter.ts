@@ -47,7 +47,8 @@ export const STALKER_CMD_PREFIX = 'tvmate-stalker://';
 const MAC_RE = /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/;
 const STB_AGENT = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
 const STB_HEADERS = { 'X-User-Agent': 'Model: MAG250; Link: WiFi' } as const;
-const TOKEN_TTL_MS = 10 * 60 * 1000;
+// A failed request opens a fresh session, so this only bounds how long an idle one is trusted.
+const TOKEN_TTL_MS = 60 * 60 * 1000;
 
 export function validateMacAddress(mac: string): boolean {
   return MAC_RE.test(mac.trim());
@@ -64,9 +65,9 @@ export function stalkerPlaceholderFor(cmd: string): string {
 export function cmdFromPlaceholder(url: string): string {
   const body = url.slice(STALKER_CMD_PREFIX.length);
   if (!body.startsWith('vod:')) return decodeURIComponent(body);
-  // An episode carries its number after the command, on a second line.
-  const [cmd, episode] = body.slice(4).split('|');
-  return `vod:${decodeURIComponent(cmd)}${episode ? `\n${episode}` : ''}`;
+  // The episode number and the title's id follow the command, each on its own line.
+  const [cmd, ...rest] = body.slice(4).split('|');
+  return ['vod:' + decodeURIComponent(cmd), ...rest.map(decodeURIComponent)].join('\n');
 }
 
 export function normalizeStalkerEndpoint(raw: string): string {
@@ -335,6 +336,10 @@ async function pagedChannels(endpoint: string, mac: string, token: string): Prom
 /** Command of a movie, which is resolved with type=vod instead of type=itv. */
 const VOD_CMD = 'vod:';
 const MAX_VOD_PAGES = 1000;
+/** Stands in for a command when the file has to be looked up at play time: `file-of;title;season;episode`. */
+const FILE_OF = 'file-of;';
+/** Marks a show that came from the movie catalog, which is browsed with type=vod. */
+const VOD_SHOW = 'vod-';
 
 /** Portals often give posters relative to their own address. */
 function artwork(row: Record<string, unknown>, endpoint: string): string | undefined {
@@ -367,8 +372,8 @@ async function loadPaged(type: 'vod' | 'series', label: string, endpoint: string
   } catch {
     // Categories only group titles.
   }
-  const page = (p: number) => {
-    const ask = () => call(endpoint, { type, action: 'get_ordered_list', category: '*', sortby: 'added', p: String(p) }, mac, token, `The ${label} list`);
+  const page = (p: number, category = '*') => {
+    const ask = () => call(endpoint, { type, action: 'get_ordered_list', category, sortby: 'added', p: String(p) }, mac, token, `The ${label} list`);
     return ask().catch(ask);
   };
   const add = (payload: Record<string, unknown>) => {
@@ -389,6 +394,21 @@ async function loadPaged(type: 'vod' | 'series', label: string, endpoint: string
       }
       // A portal that has stopped answering is not asked hundreds more times.
       if (failed >= PARALLEL_PAGES * 3) break;
+    }
+    // Some portals answer `*` with nothing and only list titles one category at a time.
+    if (!rows.length) {
+      for (const id of categories.keys()) {
+        if (id === '*') continue;
+        for (let p = 1; p <= MAX_VOD_PAGES; p++) {
+          const res = await page(p, id);
+          const before = rows.length;
+          add(res);
+          // Rows listed this way do not always say which category they are in.
+          for (const row of rows.slice(before)) row.category_id ??= id;
+          const got = rows.length - before;
+          if (!got || got < (Number(res.max_page_items) || got + 1) || p * got >= Number(res.total_items || 0)) break;
+        }
+      }
     }
     if (failed) warnings.push(`The ${label} list did not load completely (${failed} or more pages failed). Refresh to try again.`);
     if (pages > MAX_VOD_PAGES) warnings.push(`Only the newest ${rows.length} titles were loaded from the ${label} list.`);
@@ -428,7 +448,7 @@ async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: strin
     if (String(row.is_series) === '1') {
       // Some portals list series inside the VOD catalog instead of type=series.
       if (row.id !== undefined) {
-        const id = `${sourceId}_stk_series_${row.id}`;
+        const id = `${sourceId}_stk_series_${VOD_SHOW}${row.id}`;
         if (!seenSeries.has(id)) {
           seenSeries.add(id);
           series.push({
@@ -443,12 +463,15 @@ async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: strin
       continue;
     }
     const cmd = typeof row.cmd === 'string' ? row.cmd.trim() : '';
-    if (!cmd) continue;
+    // Some portals list a film without a command; its file is asked for when it is played.
+    if (!cmd && row.id === undefined) continue;
     vod.push({
       id: `${sourceId}_stk_vod_${row.id ?? vod.length + 1}`,
       sourceId,
       title: sanitizeText(row.name, 180) || 'Untitled Movie',
-      streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${encodeURIComponent(cmd)}`,
+      streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${encodeURIComponent(cmd || `${FILE_OF}${row.id};0;0`)}${
+        row.id === undefined ? '' : `||${encodeURIComponent(String(row.id))}`
+      }`,
       formatHint: 'unknown',
       addedAt: Date.parse(String(row.added)) || Date.now(),
       ...shared(row, endpoint, movies.categories, 'Movies'),
@@ -457,47 +480,100 @@ async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: strin
   return { vod, series, warnings: [...movies.warnings, ...shows.warnings] };
 }
 
-/** Seasons are asked for when a show is opened. */
-export async function fetchStalkerSeasons(config: StalkerConfig, seriesId: string): Promise<Season[]> {
-  const [sourceId, showId] = seriesId.split('_stk_series_');
-  const mac = config.macAddress.trim();
-  return withSession(config, async (endpoint, token) => {
-    const rawRows: Record<string, unknown>[] = [];
-    for (let p = 1; p <= MAX_VOD_PAGES; p++) {
-      const res = await call(
-        endpoint,
-        { type: 'series', action: 'get_ordered_list', movie_id: showId, season_id: '0', episode_id: '0', p: String(p) },
-        mac,
-        token,
-        'The season list'
-      );
-      const batch = Array.isArray(res.data) ? res.data.map(asRecord) : [];
-      rawRows.push(...batch);
-      const total = Number(res.total_items) || 0;
-      const size = Number(res.max_page_items) || batch.length;
-      if (!batch.length || (total > 0 && rawRows.length >= total) || (total === 0 && size > 0 && batch.length < size)) {
-        break;
-      }
-    }
-    const data = rawRows.filter((r) => Array.isArray(r.series) && typeof r.cmd === 'string');
-    const seasons = data.map((row, i) => {
-      const seasonNumber = Number(/(\d+)\s*$/.exec(String(row.name))?.[1]) || i + 1;
-      return {
-        seasonNumber,
-        title: sanitizeText(row.name, 80) || `Season ${seasonNumber}`,
-        episodes: (row.series as unknown[]).map(Number).filter(Boolean).map((n) => ({
+/** Every page of one folder inside a show or film. */
+async function folder(
+  endpoint: string,
+  mac: string,
+  token: string,
+  type: 'vod' | 'series',
+  movie: string,
+  season: string,
+  episode: string,
+  label: string
+): Promise<Record<string, unknown>[]> {
+  const rows: Record<string, unknown>[] = [];
+  for (let p = 1; p <= MAX_VOD_PAGES; p++) {
+    const res = await call(
+      endpoint,
+      { type, action: 'get_ordered_list', movie_id: movie, season_id: season, episode_id: episode, p: String(p) },
+      mac,
+      token,
+      label
+    );
+    const batch = Array.isArray(res.data) ? res.data.map(asRecord) : [];
+    rows.push(...batch);
+    const total = Number(res.total_items) || 0;
+    const size = Number(res.max_page_items) || batch.length;
+    if (!batch.length || (total > 0 && rows.length >= total) || (total === 0 && batch.length < size)) break;
+  }
+  return rows;
+}
+
+const flag = (value: unknown) => value === true || value === 1 || value === '1' || value === 'true';
+const lastNumber = (value: unknown) => Number(/(\d+)\s*$/.exec(String(value ?? ''))?.[1]) || 0;
+
+/**
+ * Portals lay out a show in one of two ways: each season row carries its episode numbers and one shared
+ * command, or seasons and episodes are folders and the file is found only when an episode is opened.
+ */
+async function readSeasons(
+  endpoint: string,
+  mac: string,
+  token: string,
+  type: 'vod' | 'series',
+  showId: string,
+  seriesId: string,
+  sourceId: string
+): Promise<Season[]> {
+  const rows = await folder(endpoint, mac, token, type, showId, '0', '0', 'The season list');
+  const seasons: Season[] = [];
+  for (const [i, row] of rows.entries()) {
+    const numbers = Array.isArray(row.series) ? row.series.map(Number).filter(Boolean) : [];
+    const shared = typeof row.cmd === 'string' && numbers.length > 0;
+    if (!shared && !flag(row.is_season)) continue;
+    const seasonNumber = Number(row.season_number) || lastNumber(row.name) || i + 1;
+    const found: { n: number; title?: string; stored: string }[] = shared
+      ? numbers.map((n) => ({ n, stored: `${encodeURIComponent(String(row.cmd))}|${n}` }))
+      : (await folder(endpoint, mac, token, type, showId, String(row.id), '0', 'The episode list'))
+          .filter((e) => e.id !== undefined && !flag(e.is_season) && (flag(e.is_episode) || e.series_number !== undefined))
+          .map((e, j) => ({
+            n: Number(e.series_number) || lastNumber(e.name) || j + 1,
+            title: sanitizeText(e.name, 180) || undefined,
+            stored: encodeURIComponent(`${FILE_OF}${showId};${row.id};${e.id}`),
+          }));
+    if (!found.length) continue;
+    seasons.push({
+      seasonNumber,
+      title: sanitizeText(row.name, 80) || `Season ${seasonNumber}`,
+      episodes: found
+        .sort((a, b) => a.n - b.n)
+        .map(({ n, title, stored }) => ({
           id: `${seriesId}_s${seasonNumber}e${n}`,
           seasonNumber,
           episodeNumber: n,
-          title: `Episode ${n}`,
-          streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${encodeURIComponent(String(row.cmd))}|${n}`,
+          title: title ?? `Episode ${n}`,
+          streamUrl: `${STALKER_CMD_PREFIX}${VOD_CMD}${stored}`,
           formatHint: 'unknown' as const,
           sourceId,
         })),
-      };
     });
-    if (!seasons.length) throw new Error('The portal listed no episodes for this show.');
-    return seasons.sort((a, b) => a.seasonNumber - b.seasonNumber);
+  }
+  return seasons.sort((a, b) => a.seasonNumber - b.seasonNumber);
+}
+
+/** Seasons are asked for when a show is opened. */
+export async function fetchStalkerSeasons(config: StalkerConfig, seriesId: string): Promise<Season[]> {
+  const [sourceId, key] = seriesId.split('_stk_series_');
+  const fromMovies = key.startsWith(VOD_SHOW);
+  const showId = fromMovies ? key.slice(VOD_SHOW.length) : key;
+  const mac = config.macAddress.trim();
+  return withSession(config, async (endpoint, token) => {
+    // Shows saved by earlier versions carry no marker, so both catalogs are tried.
+    for (const type of fromMovies ? (['vod'] as const) : (['series', 'vod'] as const)) {
+      const seasons = await readSeasons(endpoint, mac, token, type, showId, seriesId, sourceId);
+      if (seasons.length) return seasons;
+    }
+    throw new Error('The portal listed no episodes for this show.');
   });
 }
 
@@ -574,25 +650,57 @@ export async function syncStalkerSource(
 /** Asks the portal for the real, short-lived address behind a channel command. */
 export async function resolveStalkerStream(config: StalkerConfig, stored: string): Promise<string> {
   const type = stored.startsWith(VOD_CMD) ? 'vod' : 'itv';
-  const [cmd, episode] = (type === 'vod' ? stored.slice(VOD_CMD.length) : stored).split('\n');
+  const [cmd, episode, titleId] = (type === 'vod' ? stored.slice(VOD_CMD.length) : stored).split('\n');
   const mac = config.macAddress.trim();
   return withSession(config, async (endpoint, token) => {
-    const link = await call(
-      endpoint,
-      { type, action: 'create_link', cmd, ...(episode ? { series: episode } : {}), forced_storage: 'undefined', disable_ip_check: '0' },
-      mac,
-      token,
-      'The stream request'
-    );
-    let resolved = typeof link.cmd === 'string' ? urlFromCmd(link.cmd) : undefined;
-    // Some portals send back an empty stream= value; the original command still has the number.
-    const id = /[?&]stream=(\d+)/.exec(cmd)?.[1] ?? /\/ch\/(\d+)/.exec(cmd)?.[1];
-    if (resolved && id) resolved = resolved.replace(/([?&]stream=)(?=&|$)/, `$1${id}`);
-    const checked = resolved ? sanitizeUrl(resolved) : null;
-    if (!checked?.valid) {
-      throw new Error('The portal did not return a stream address. The subscription may have expired or the MAC address may be in use on another device.');
+    let reason = '';
+    const createLink = async (command: string): Promise<string | undefined> => {
+      const link = await call(
+        endpoint,
+        { type, action: 'create_link', cmd: command, ...(episode ? { series: episode } : {}), forced_storage: 'undefined', disable_ip_check: '0' },
+        mac,
+        token,
+        'The stream request'
+      );
+      let resolved = typeof link.cmd === 'string' ? urlFromCmd(link.cmd) : undefined;
+      // Some portals send back an empty stream= value; the original command still has the number.
+      const id = /[?&]stream=(\d+)/.exec(command)?.[1] ?? /\/ch\/(\d+)/.exec(command)?.[1];
+      if (resolved && id) resolved = resolved.replace(/([?&]stream=)(?=&|$)/, `$1${id}`);
+      const checked = resolved ? sanitizeUrl(resolved) : null;
+      if (checked?.valid) return checked.url;
+      reason = sanitizeText(String(link.error || ''), 60) || reason;
+      return undefined;
+    };
+    /** Many portals only make a link for `/media/file_<id>.mpg`, the id of a file inside the title. */
+    const fromFiles = async (movie: string, season: string, episodeId: string) => {
+      const files = (await folder(endpoint, mac, token, 'vod', movie, season, episodeId, 'The file list'))
+        // A portal that ignores movie_id answers with its whole catalog; only real files are accepted.
+        .filter((f) => f.id !== undefined && (flag(f.is_file) || String(f.video_id) === movie));
+      for (const file of files.slice(0, 3)) {
+        const url =
+          (await createLink(`/media/file_${file.id}.mpg`)) ??
+          (typeof file.cmd === 'string' && file.cmd ? await createLink(file.cmd) : undefined);
+        if (url) return url;
+      }
+      return undefined;
+    };
+
+    let url: string | undefined;
+    if (cmd.startsWith(FILE_OF)) {
+      const [movie, season, episodeId] = cmd.slice(FILE_OF.length).split(';');
+      url = await fromFiles(movie, season, episodeId);
+    } else {
+      url = await createLink(cmd);
+      // Movies saved by earlier versions have no id stored, but /media/<id>.mpg carries it.
+      const movie = titleId || /^\/media\/(\d+)\./.exec(cmd)?.[1];
+      if (!url && type === 'vod' && !episode && movie) url = await fromFiles(movie, '0', '0');
+    }
+    if (!url) {
+      throw new Error(
+        `The portal did not return a stream address${reason ? ` (${reason})` : ''}. The title may be unavailable, the subscription may have expired or the MAC address may be in use on another device.`
+      );
     }
     // Stream servers often refuse a player that does not look like the box. Only a wrapper's player can say so.
-    return hasNativeFetch() ? `${checked.url}|User-Agent=${encodeURIComponent(STB_AGENT)}` : checked.url;
+    return hasNativeFetch() ? `${url}|User-Agent=${encodeURIComponent(STB_AGENT)}` : url;
   });
 }

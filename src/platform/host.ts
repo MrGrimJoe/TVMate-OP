@@ -12,6 +12,10 @@ export interface NativePlayRequest {
   title: string;
   isLive: boolean;
   startSeconds?: number;
+  /** A following episode exists, so the player offers it. */
+  hasNext?: boolean;
+  /** Online subtitle search is available for this title. */
+  canSearch?: boolean;
 }
 
 declare global {
@@ -25,6 +29,19 @@ type Reply = { id?: number; event?: string; ok?: boolean; data?: any; error?: st
 const pending = new Map<number, { resolve: (d: any) => void; reject: (e: Error) => void }>();
 let nextId = 1;
 let onBack: (() => void) | null = null;
+let onZap: ((to: string) => void) | null = null;
+/** Channel keys pressed in a native player that stays open. */
+export function setZapHandler(handler: (to: string) => void): void {
+  onZap = handler;
+}
+let onSubtitles: ((fileId?: number) => void) | null = null;
+/** The native player asking for a subtitle search, or for one result of it. */
+export function setSubtitleHandler(handler: (fileId?: number) => void): void {
+  onSubtitles = handler;
+}
+export const sendToNativePlayer = (type: string, payload: object) => bridge()?.postMessage(JSON.stringify({ ...payload, type }));
+/** Shows a message over the native player, which covers the web app. */
+export const nativePlayerError = (text: string) => bridge()?.postMessage(JSON.stringify({ type: 'playerError', text }));
 
 const bridge = (): NativeBridge | undefined => (typeof window === 'undefined' ? undefined : window.tvmateNative);
 
@@ -110,6 +127,9 @@ export async function initNativeHost(): Promise<{ isTv: boolean }> {
   b.onmessage = ({ data }) => {
     const msg = JSON.parse(data) as Reply;
     if (msg.event === 'back') return onBack?.();
+    if (msg.event === 'zap') return onZap?.((msg as Reply & { to: string }).to);
+    if (msg.event === 'subsearch') return onSubtitles?.();
+    if (msg.event === 'subpick') return onSubtitles?.((msg as Reply & { fileId: number }).fileId);
     const waiter = msg.id === undefined ? undefined : pending.get(msg.id);
     if (!waiter) return;
     pending.delete(msg.id!);

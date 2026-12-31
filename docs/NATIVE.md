@@ -108,5 +108,9 @@ Before the page's scripts run, inject `window.tvmateNative` with `postMessage(st
 | `fetch` | `url, method, headers, body?` | `{ status, headers, url, body (base64) }` |
 | `play` | `url, title, isLive, startSeconds?` | sent when the player closes |
 | `exit` | | none |
+| `playerError` | `text` | none; shown over the open native player |
+
+A native player may stay open on a channel key and send `{ "event": "zap", "to": "next" }` (or `prev`, `last`, or a
+channel number). The app answers with a new `play`, which should swap the stream in the open player.
 
 Replies are `{ id, ok, data?, error? }`. Send `{ "event": "back" }` for the remote's Back button.

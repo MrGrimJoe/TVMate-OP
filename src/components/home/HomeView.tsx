@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { channelNumberLabel, channelTarget } from '../../media/channels';
 import { resolveHomeWidgets, type HomeLayout, type HomeWidgetId } from '../../media/homeLayout';
 import { PosterRows } from '../ui/Rows';
-import { categoryRows, categoryScores } from '../../media/recommend';
+import { categoryRows, categoryScores, pickForYou } from '../../media/recommend';
 import { MediaArtwork } from '../ui/MediaArtwork';
 import { CustomizeHome } from './CustomizeHome';
 import { WelcomeView } from '../welcome/WelcomeView';
@@ -83,6 +83,29 @@ export const HomeView: React.FC = () => {
   }, [vod, scores, seed]);
   const picks = useMemo(() => categoryRows(vod, scores).slice(0, 8), [vod, scores]);
 
+  // Everything watched, newest first; a show appears once, at its latest episode.
+  const watched = useMemo(() => {
+    const shows = new Set<string>();
+    return history
+      .filter((h) => {
+        const key = h.seriesId ?? h.id;
+        if (shows.has(key)) return false;
+        shows.add(key);
+        return true;
+      })
+      .map((entry) => ({ entry, target: resolveHistoryTarget(entry) }))
+      .filter((row) => row.target !== null)
+      .slice(0, 30);
+  }, [history, resolveHistoryTarget]);
+
+  const forYou = useMemo(() => {
+    const titles = [
+      ...vod.map((v) => ({ id: v.id, category: v.category, addedAt: v.addedAt, title: v.title, poster: v.poster, open: () => setSelectedVod(v) })),
+      ...series.map((s) => ({ id: s.id, category: s.category, addedAt: undefined, title: s.title, poster: s.poster, open: () => setSelectedSeries(s) })),
+    ];
+    return pickForYou(history, titles);
+  }, [history, vod, series, setSelectedVod, setSelectedSeries]);
+
   const continueWatching = useMemo(
     () =>
       history.filter(
@@ -115,6 +138,8 @@ export const HomeView: React.FC = () => {
 
   const available: HomeWidgetId[] = [];
   if (featuredVod) available.push('featured');
+  if (watched.length > 0) available.push('history');
+  if (forYou.length > 0) available.push('forYou');
   if (continueWatching.length > 0) available.push('continue');
   if (recentChannels.length > 0) available.push('recentChannels');
   if (favorites.length > 0) available.push('favorites');
@@ -219,6 +244,35 @@ export const HomeView: React.FC = () => {
             </div>
           </section>
         ) : null;
+
+      case 'history':
+        return (
+          <ContentRail title="History">
+            {watched.map(({ entry, target }) => (
+              <button key={entry.id} type="button" data-nav-focusable="true" onClick={() => target && playMedia(target)} className={posterCard}>
+                <div className="aspect-[2/3] overflow-hidden rounded-lg bg-surface">
+                  <MediaArtwork src={entry.image} alt="" kind={entry.kind === 'channel' ? 'logo' : 'poster'} className={`h-full w-full ${entry.kind === 'channel' ? 'object-contain p-3' : 'object-cover'}`} />
+                </div>
+                <p className="mt-2 truncate text-sm font-medium text-label">{entry.title}</p>
+                {entry.subtitle && <p className="truncate text-xs text-label-2">{entry.subtitle}</p>}
+              </button>
+            ))}
+          </ContentRail>
+        );
+
+      case 'forYou':
+        return (
+          <ContentRail title="For you">
+            {forYou.map((item) => (
+              <button key={item.id} type="button" data-nav-focusable="true" onClick={item.open} className={posterCard}>
+                <div className="aspect-[2/3] overflow-hidden rounded-lg bg-surface">
+                  <MediaArtwork src={item.poster} alt="" kind="poster" className="h-full w-full object-cover" />
+                </div>
+                <p className="mt-2 truncate text-sm font-medium text-label">{item.title}</p>
+              </button>
+            ))}
+          </ContentRail>
+        );
 
       case 'continue':
         return (

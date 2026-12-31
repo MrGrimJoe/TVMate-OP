@@ -51,6 +51,13 @@ export async function startDash(
 
     player.initialize();
     player.attachView(video);
+    // Styled (TTML) subtitles are drawn into an element of their own, over the picture.
+    const captions = video.parentElement?.appendChild(document.createElement('div'));
+    if (captions) {
+      captions.dataset.dashCaptions = '';
+      captions.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+      player.attachTTMLRenderingDiv(captions);
+    }
     player.setAutoPlay(true);
     player.attachSource(url, resumeAt && resumeAt > 3 ? resumeAt : undefined);
 
@@ -72,7 +79,17 @@ export async function startDash(
         language: t.lang || undefined,
       }));
 
-      host.emit({ qualities, audioTracks });
+      const subtitleTracks: TrackOption[] = [
+        ...(player.getTracksFor('text') || []).map((t, idx) => ({
+          id: `dash_sub_${idx}`,
+          label: t.lang || `Subtitle ${idx + 1}`,
+          language: t.lang || undefined,
+        })),
+        ...host.externalSubtitleKeys().map((k) => ({ id: k, label: k, isExternal: true })),
+      ];
+      // Off until picked; the remembered choice selects itself from this list.
+      player.enableText(false);
+      host.emit({ qualities, audioTracks, subtitleTracks });
       if (!player.isDynamic() && host.snapshot.isLive) {
         host.emit({ isLive: false, seekable: true });
       }

@@ -26,6 +26,7 @@ jobs:
         env:
           VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
           VITE_TVMATE_PAIR_URL: ${{ vars.VITE_TVMATE_PAIR_URL }}
+          VITE_OPENSUBTITLES_KEY: ${{ secrets.VITE_OPENSUBTITLES_KEY }}
       - name: Commit to the site repo
         if: steps.gate.outputs.go == 'true'
         run: |

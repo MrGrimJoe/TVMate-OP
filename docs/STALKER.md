@@ -6,7 +6,17 @@ TVMate speaks the portal protocol: `handshake` → `get_profile` → `get_genres
 placeholder and resolves it at play time. Nothing short-lived is saved.
 
 Movies are loaded with `type=vod` (`get_categories`, then `get_ordered_list` page by page, up to 1000 pages) and played
-with `create_link&type=vod`. Portal series are not loaded yet.
+with `create_link&type=vod`. If that gives no address, TVMate lists the files inside the title
+(`movie_id`, `season_id=0`, `episode_id=0`) and asks again with `/media/file_<id>.mpg`.
+
+## Series
+
+Shows come from `type=series`, or from the movie catalog marked `is_series=1`. Two layouts are handled:
+
+- Each season row lists its episode numbers and one command; `create_link` gets `series=<number>`.
+- Seasons and episodes are folders (`season_id`, then `episode_id`); the episode's file is looked up when it is played.
+
+Refresh a portal source after updating so shows from the movie catalog are saved correctly.
 
 ## Device identity and login
 

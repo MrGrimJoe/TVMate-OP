@@ -32,6 +32,8 @@ import type { AspectRatioMode, Channel, PlaybackTarget } from '../../types/media
 import { channelTarget } from '../../media/channels';
 import { failureReason, GENERIC_FAILURE, investigateFailure } from '../../player/failureReason';
 import { zapKey } from '../../player/zap';
+import { decodeSubtitle } from '../../player/subtitleParser';
+import { canFindSubtitles, downloadSubtitle, findSubtitles, type OnlineSubtitle } from '../../media/onlineSubtitles';
 
 function formatTime(secs: number): string {
   if (!Number.isFinite(secs) || secs < 0) return '00:00';
@@ -129,6 +131,37 @@ export const PlayerOverlay: React.FC = () => {
     });
   }, [settings.autoReconnect, settings.preferLowLatencyHls]);
 
+  const [online, setOnline] = useState<OnlineSubtitle[]>([]);
+  // A search that finishes after the title changed belongs to nobody.
+  const titleNow = useRef<string | undefined>(undefined);
+  titleNow.current = activePlayback?.id;
+  const searchOnline = async () => {
+    const target = activePlayback;
+    if (!target) return;
+    setSubLoadMsg('Searching…');
+    try {
+      const found = await findSubtitles(target);
+      if (titleNow.current !== target.id) return;
+      setOnline(found);
+      setSubLoadMsg(found.length ? '' : 'No subtitles found for this title.');
+    } catch (err) {
+      if (titleNow.current === target.id) setSubLoadMsg(err instanceof Error ? err.message : 'Subtitle search failed.');
+    }
+  };
+  const useOnline = async (sub: OnlineSubtitle) => {
+    const id = activePlayback?.id;
+    setSubLoadMsg('Downloading…');
+    try {
+      const { text, remaining } = await downloadSubtitle(sub.id);
+      if (titleNow.current !== id || !engineRef.current) return;
+      engineRef.current.loadExternalSubtitle(sub.name, text);
+      setOnline([]);
+      setSubLoadMsg(remaining === undefined ? '' : `${remaining} downloads left today`);
+    } catch (err) {
+      if (titleNow.current === id) setSubLoadMsg(err instanceof Error ? err.message : 'Download failed.');
+    }
+  };
+
   // Load the target, and release every network/decoder resource when playback is closed.
   useEffect(() => {
     const engine = engineRef.current;
@@ -140,6 +173,8 @@ export const PlayerOverlay: React.FC = () => {
     engine.configure({
       onNativeClosed: closePlayer,
       onNativeZap: (zap) => nativeZap.current(zap),
+      onNativeProgress: (target, position, duration) => void recordPlaybackProgress(target, position, duration),
+      nativeHasNext: Boolean(adjacentTargets.next),
       aspectRatio: settings.defaultAspectRatio,
       playbackRate: settings.defaultPlaybackSpeed,
     });
@@ -147,6 +182,7 @@ export const PlayerOverlay: React.FC = () => {
     void engine.load(activePlayback);
     setActiveDrawer(null);
     setSubLoadMsg('');
+    setOnline([]);
     // Settings are read once per stream on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePlayback]);
@@ -363,13 +399,26 @@ export const PlayerOverlay: React.FC = () => {
     }
   };
 
-  // Channel keys pressed inside the Android VLC player, which closes to hand them over.
+  // Channel keys pressed inside the Android VLC player.
+  // Presses can arrive faster than a portal answers, so each counts from the last channel asked for.
+  const asked = useRef<string | null>(null);
+  useEffect(() => { asked.current = null; }, [activePlayback]);
   const nativeZap = useRef<(zap: string) => void>(() => {});
   nativeZap.current = (zap) => {
+    if (activePlayback?.kind === 'episode') {
+      if (adjacentTargets.next) playMedia(adjacentTargets.next);
+      else closePlayer();
+      return;
+    }
     const hit = /^\d+$/.test(zap) ? adjacentTargets.all?.find((c) => c.numberFromSource && c.number === Number(zap)) : undefined;
-    const to = hit ? channelTarget(hit) : zap === 'next' ? adjacentTargets.next : zap === 'prev' ? adjacentTargets.prev : zap === 'last' ? last() : null;
-    // At the end of the list or an unknown number: reopen the channel that was on.
-    playMedia(to ?? { ...activePlayback! });
+    const all = adjacentTargets.all ?? [];
+    const at = all.findIndex((c) => c.id === (asked.current ?? activePlayback?.id));
+    const near = at < 0 ? undefined : zap === 'next' ? all[at + 1] : zap === 'prev' ? all[at - 1] : undefined;
+    const to = hit ? channelTarget(hit) : near ? channelTarget(near) : zap === 'last' ? last() : null;
+    // At the end of the list or an unknown number the channel that is on keeps playing.
+    if (!to) return;
+    asked.current = to.id;
+    playMedia(to);
   };
 
   // Keyboard shortcuts (VLC philosophy)
@@ -505,7 +554,7 @@ export const PlayerOverlay: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file || !engineRef.current) return;
     try {
-      const text = await file.text();
+      const text = decodeSubtitle(new Uint8Array(await file.arrayBuffer()));
       const count = engineRef.current.loadExternalSubtitle(file.name, text);
       setSubLoadMsg(`Loaded ${count} cues from ${file.name}`);
     } catch (err) {
@@ -541,7 +590,7 @@ export const PlayerOverlay: React.FC = () => {
       <input
         ref={subFileInputRef}
         type="file"
-        accept=".srt,.vtt,text/vtt,application/x-subrip"
+        accept=".srt,.vtt,.ass,.ssa,text/vtt,application/x-subrip"
         onChange={handleSubtitleFile}
         className="hidden"
       />
@@ -908,7 +957,7 @@ export const PlayerOverlay: React.FC = () => {
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-text hover:underline"
                   >
                     <Upload className="h-3 w-3" />
-                    Load .SRT / .VTT
+                    Load subtitle file
                   </button>
                 </div>
 
@@ -940,6 +989,21 @@ export const PlayerOverlay: React.FC = () => {
                     </button>
                   ))}
                 </div>
+
+                {canFindSubtitles(activePlayback) && (
+                  <button type="button" onClick={() => void searchOnline()} className="mt-1 w-full rounded-md bg-elevated px-3 py-1.5 text-xs text-label hover:bg-hover">
+                    Find subtitles online
+                  </button>
+                )}
+                {online.length > 0 && (
+                  <div className="mt-1 max-h-36 space-y-1 overflow-y-auto">
+                    {online.map((sub) => (
+                      <button key={sub.id} type="button" onClick={() => void useOnline(sub)} className="block w-full truncate rounded-md px-3 py-1.5 text-left text-xs text-label hover:bg-white/5">
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {subLoadMsg && <p className="mt-1.5 text-[11px] text-label-2">{subLoadMsg}</p>}
 

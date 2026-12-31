@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_TVMATE_NTFY_URL?: string;
   /** The phone-login relay in relay/, e.g. https://tvmate-pair.example.workers.dev */
   readonly VITE_TVMATE_PAIR_URL?: string;
+  /** OpenSubtitles.com API key. Online subtitle search stays hidden when unset. */
+  readonly VITE_OPENSUBTITLES_KEY?: string;
 }
 
 declare const __APP_VERSION__: string;

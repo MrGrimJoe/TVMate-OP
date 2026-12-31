@@ -1,5 +1,5 @@
 import { Clock, Heart, Play, RotateCcw, X } from 'lucide-react';
-import { PosterRows } from '../ui/Rows';
+import { PosterGrid, PosterRows } from '../ui/Rows';
 import { categoryRows, categoryScores } from '../../media/recommend';
 import React, { useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -8,6 +8,11 @@ import { MediaArtwork } from '../ui/MediaArtwork';
 
 export const VodView: React.FC = () => {
   const { vod, history, setSelectedVod } = useApp();
+  // With no categories to tell titles apart, a grid shows more than one long sliding row.
+  const flat = useMemo(
+    () => (new Set(vod.map((v) => v.category)).size > 1 ? null : [...vod].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0))),
+    [vod]
+  );
   const rows = useMemo(() => {
     if (!vod.length) return [];
     const recent = [...vod].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 60);
@@ -17,7 +22,9 @@ export const VodView: React.FC = () => {
   return (
     <div className="py-4">
       <h1 className="sr-only">Movies</h1>
-      {rows.length ? <PosterRows rows={rows} onOpen={setSelectedVod} /> : <p className="p-12 text-center text-sm text-label-2">No movies yet.</p>}
+      {!vod.length ? <p className="p-12 text-center text-sm text-label-2">No movies yet.</p>
+        : flat ? <PosterGrid items={flat} onOpen={setSelectedVod} />
+        : <PosterRows rows={rows} onOpen={setSelectedVod} />}
     </div>
   );
 };

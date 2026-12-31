@@ -23,10 +23,35 @@ import androidx.activity.ComponentActivity
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
+import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.util.VLCVideoLayout
 
 /** libVLC player for everything the WebView cannot open. */
 class PlayerActivity : ComponentActivity() {
+    companion object {
+        /** The open player, so a channel change swaps the stream instead of starting a new screen and engine. */
+        var current: PlayerActivity? = null
+        /** Set by MainActivity: hands a channel key to the web app while this player stays open. */
+        var onZap: ((String) -> Unit)? = null
+        /** Set by MainActivity: asks the web app to search (null) or to download one result. */
+        var onSubtitles: ((Int?) -> Unit)? = null
+    }
+
+    private val prefs by lazy { getSharedPreferences("player", MODE_PRIVATE) }
+    /** Everything this screen reports back. One object, so finishing cannot drop an error or a request. */
+    private val outcome = Intent()
+    private var searching = false
+    private var audioRestored = false
+    private var subtitleRestored = false
+
+    private lateinit var titleView: TextView
+    /** A subtitle file picked for this title, and whether the picker is open. */
+    private var subtitle: Uri? = null
+    private var picking = false
+    private val subtitlePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        picking = false
+        if (uri != null) loadSubtitle(uri)
+    }
     private lateinit var vlc: LibVLC
     private lateinit var player: MediaPlayer
     private lateinit var video: VLCVideoLayout
@@ -52,6 +77,8 @@ class PlayerActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         video = VLCVideoLayout(this)
         live = intent.getBooleanExtra("live", false)
+        subtitle = state?.getString("subtitle")?.let(Uri::parse)
+        current = this
         setContentView(FrameLayout(this).apply {
             addView(video)
             status = TextView(context).apply { setTextColor(Color.WHITE); textSize = 16f; text = "Connecting…" }
@@ -62,35 +89,16 @@ class PlayerActivity : ComponentActivity() {
         val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
         multicast = wifi.createMulticastLock("tvmate").apply { acquire() }
 
-        vlc = LibVLC(this, arrayListOf("--network-caching=1500", "--http-reconnect"))
+        // In libVLC a smaller number means larger text.
+        vlc = LibVLC(this, arrayListOf("--http-reconnect", "--freetype-rel-fontsize=${prefs.getInt("textSize", 16)}"))
         player = MediaPlayer(vlc)
 
-        // "url|User-Agent=x&Referer=y" is the usual IPTV way of attaching headers.
-        val parts = intent.getStringExtra("url")!!.split("|", limit = 2)
-        val uri = Uri.parse(parts[0])
-        // A playlist must not be able to point the player at files on the device.
-        val allowed = listOf("http", "https", "rtsp", "rtsps", "rtp", "udp", "rtmp", "rtmps", "srt", "mms")
-        if (uri.scheme?.lowercase() !in allowed) {
-            setResult(RESULT_OK, Intent().putExtra("error", "Unsupported address."))
-            finish()
-            return
-        }
-        val media = Media(vlc, uri)
-        parts.getOrNull(1)?.split("&")?.forEach {
-            val name = it.substringBefore('=').lowercase()
-            val value = Uri.decode(it.substringAfter('=', ""))
-            if (name == "user-agent") media.addOption(":http-user-agent=$value")
-            if (name == "referer" || name == "referrer") media.addOption(":http-referrer=$value")
-        }
-        val start = intent.getDoubleExtra("start", 0.0)
-        if (start > 3) media.addOption(":start-time=$start")
-        position = (start * 1000).toLong()
-        player.media = media
-        media.release()
+        if (!load()) return
 
         player.setEventListener { event ->
             when (event.type) {
-                MediaPlayer.Event.Playing -> { status.text = ""; playButton.text = "Pause" }
+                MediaPlayer.Event.Playing -> { status.text = ""; playButton.text = "Pause"; restoreTracks() }
+                MediaPlayer.Event.ESAdded -> restoreTracks()
                 MediaPlayer.Event.Paused -> playButton.text = "Play"
                 MediaPlayer.Event.TimeChanged -> {
                     // Real progress means the stream recovered.
@@ -104,11 +112,106 @@ class PlayerActivity : ComponentActivity() {
                     }
                     showTime()
                 }
-                MediaPlayer.Event.EndReached -> if (live) reconnect() else { setProgressResult(); finish() }
+                MediaPlayer.Event.EndReached -> when {
+                    live -> reconnect()
+                    // A dropped connection can also report the end; that must not skip the rest of an episode.
+                    duration > 0 && position < duration - 180_000 -> reconnect()
+                    intent.getBooleanExtra("hasNext", false) -> nextEpisode(finished = true)
+                    else -> { if (duration > 0) position = duration; finish() }
+                }
                 MediaPlayer.Event.EncounteredError -> reconnect()
             }
         }
+        subtitle?.let { player.addSlave(IMedia.Slave.Type.Subtitle, it, true) }
         showControls()
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putString("subtitle", subtitle?.toString())
+    }
+
+    private fun nextEpisode(finished: Boolean = false) {
+        if (finished && duration > 0) position = duration
+        outcome.putExtra("zap", "next")
+        finish()
+    }
+
+    /** Puts back the audio and subtitle language chosen last time, once the stream has listed its tracks. */
+    private fun restoreTracks() {
+        if (live) return
+        if (!audioRestored) prefs.getString("audio", null)?.let { wanted ->
+            player.audioTracks?.firstOrNull { language(it.name) == wanted }?.let { audioRestored = player.setAudioTrack(it.id) }
+        }
+        if (!subtitleRestored && subtitle == null) prefs.getString("subtitle", null)?.let { wanted ->
+            player.spuTracks?.firstOrNull { language(it.name) == wanted }?.let { subtitleRestored = player.setSpuTrack(it.id) }
+        }
+    }
+
+    /** "Track 2 - [English]" is remembered as "English", which other files also use. */
+    private fun language(name: String) = name.substringAfter('[', name).substringBefore(']')
+
+    /** Points the player at the address in the current intent. */
+    private fun load(): Boolean {
+        // "url|User-Agent=x&Referer=y" is the usual IPTV way of attaching headers.
+        val parts = intent.getStringExtra("url")!!.split("|", limit = 2)
+        val uri = Uri.parse(parts[0])
+        // A playlist must not be able to point the player at files on the device.
+        val allowed = listOf("http", "https", "rtsp", "rtsps", "rtp", "udp", "rtmp", "rtmps", "srt", "mms")
+        if (uri.scheme?.lowercase() !in allowed) {
+            outcome.putExtra("error", "Unsupported address.")
+            setResult(RESULT_OK, outcome)
+            finish()
+            return false
+        }
+        val media = Media(vlc, uri)
+        parts.getOrNull(1)?.split("&")?.forEach {
+            val name = it.substringBefore('=').lowercase()
+            val value = Uri.decode(it.substringAfter('=', ""))
+            if (name == "user-agent") media.addOption(":http-user-agent=$value")
+            if (name == "referer" || name == "referrer") media.addOption(":http-referrer=$value")
+        }
+        val start = intent.getDoubleExtra("start", 0.0)
+        if (start > 3) media.addOption(":start-time=$start")
+        position = (start * 1000).toLong()
+        // A short buffer starts live channels sooner; films keep the longer one.
+        media.addOption(":network-caching=${if (live) 800 else 1500}")
+        player.media = media
+        media.release()
+        return true
+    }
+
+    /** Swaps the stream in the open player. */
+    fun switchTo(next: Intent) {
+        retryRunnable?.let { handler.removeCallbacks(it) }
+        retryRunnable = null
+        attempts = 0
+        position = 0L
+        duration = 0L
+        digits = ""
+        subtitle = null
+        searching = false
+        audioRestored = false
+        subtitleRestored = false
+        outcome.replaceExtras(Bundle())
+        val wasLive = live
+        setIntent(next)
+        live = next.getBooleanExtra("live", false)
+        if (live != wasLive || !live) {
+            val parent = bar.parent as FrameLayout
+            parent.removeView(bar)
+            bar = buildControls()
+            parent.addView(bar, FrameLayout.LayoutParams(-1, -1))
+        }
+        titleView.text = next.getStringExtra("title")
+        status.text = "Connecting…"
+        player.stop()
+        if (load() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) player.play()
+    }
+
+    fun showError(text: String) {
+        status.text = ""
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
     /** Saves the latest VOD position into the Activity result for resume history. */
@@ -117,7 +220,8 @@ class PlayerActivity : ComponentActivity() {
             extra.putExtra("positionSeconds", position / 1000.0)
             if (duration > 0) extra.putExtra("durationSeconds", duration / 1000.0)
         }
-        setResult(RESULT_OK, extra)
+        outcome.putExtras(extra)
+        setResult(RESULT_OK, outcome)
     }
 
     /** Three more tries, resuming a movie where it stopped, before giving up. */
@@ -140,6 +244,7 @@ class PlayerActivity : ComponentActivity() {
                 m.release()
             }
             player.play()
+            subtitle?.let { player.addSlave(IMedia.Slave.Type.Subtitle, it, true) }
         }
         retryRunnable = r
         handler.postDelayed(r, attempts * 2000L)
@@ -176,6 +281,7 @@ class PlayerActivity : ComponentActivity() {
             if (!live) addView(button("−10s") { seek(-10_000) }.apply { textSize = 18f })
             addView(playButton.apply { textSize = 22f })
             if (!live) addView(button("+10s") { seek(10_000) }.apply { textSize = 18f })
+            if (!live && intent.getBooleanExtra("hasNext", false)) addView(button("Next episode") { nextEpisode() }.apply { textSize = 18f })
         }
         val options = LinearLayout(this).apply {
             gravity = Gravity.END
@@ -211,13 +317,14 @@ class PlayerActivity : ComponentActivity() {
             setBackgroundColor(0x99000000.toInt())
             setPadding(16, 8, 24, 8)
             addView(button("←") { finish() }.apply { textSize = 22f; contentDescription = "Back" })
-            addView(TextView(context).apply {
+            titleView = TextView(context).apply {
                 text = intent.getStringExtra("title")
                 setTextColor(Color.WHITE)
                 textSize = 16f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
         }
         return FrameLayout(this).apply {
             addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
@@ -273,6 +380,14 @@ class PlayerActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(inPip, config)
         if (inPip) { handler.removeCallbacks(hide); bar.visibility = View.GONE }
+        // Leaving the small window with the app still stopped means it was closed, not expanded.
+        else if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) finish()
+    }
+
+    /** Home or app switching keeps the video going in a small window. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isFinishing && !picking && player.isPlaying && canPip(this)) enterPip(this)
     }
 
     override fun onStart() {
@@ -295,7 +410,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun finish() {
-        if (!live && position > 0) setProgressResult()
+        if (!live) setProgressResult()
         super.finish()
     }
 
@@ -332,29 +447,141 @@ class PlayerActivity : ComponentActivity() {
         return true
     }
 
-    /** The web app owns the channel list, so it picks the next one and opens the player again. */
+    /** The web app owns the channel list, so it picks the next one and sends it back here. */
     private fun zap(to: String): Boolean {
+        onZap?.let {
+            status.text = "Changing channel…"
+            it(to)
+            return true
+        }
         setResult(RESULT_OK, Intent().putExtra("zap", to))
         finish()
         return true
     }
 
-    /** Subtitle and audio tracks carried by the stream itself. */
-    private fun chooseTracks() {
-        val subtitles = player.spuTracks?.map { Triple("Subtitles: ${it.name}", true, it.id) }.orEmpty()
-        val audio = player.audioTracks?.map { Triple("Audio: ${it.name}", false, it.id) }.orEmpty()
-        val choices = subtitles + audio
-        if (choices.isEmpty()) {
-            Toast.makeText(this, "No subtitle or audio choices in this stream", Toast.LENGTH_SHORT).show()
-            return
-        }
+    private fun menu(title: String, entries: List<Pair<String, () -> Unit>>) {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Subtitles and audio")
-            .setItems(choices.map { it.first }.toTypedArray()) { _, i ->
-                val (_, isSubtitle, id) = choices[i]
-                if (isSubtitle) player.setSpuTrack(id) else player.setAudioTrack(id)
-            }
+            .setTitle(title)
+            .setItems(entries.map { it.first }.toTypedArray()) { _, i -> entries[i].second() }
             .show()
+    }
+
+    /** The stream's own tracks, then loading, searching, timing and size. */
+    private fun chooseTracks() {
+        val entries = mutableListOf<Pair<String, () -> Unit>>()
+        player.spuTracks?.forEach { track ->
+            entries.add("Subtitles: ${track.name}" to {
+                player.setSpuTrack(track.id)
+                prefs.edit().putString("subtitle", language(track.name)).apply()
+                Unit
+            })
+        }
+        player.audioTracks?.forEach { track ->
+            entries.add("Audio: ${track.name}" to {
+                player.setAudioTrack(track.id)
+                prefs.edit().putString("audio", language(track.name)).apply()
+                Unit
+            })
+        }
+        entries.add("Load subtitle file…" to { pickFile() })
+        if (!live && intent.getBooleanExtra("canSearch", false)) entries.add("Find subtitles online" to {
+            searching = true
+            status.text = "Searching…"
+            onSubtitles?.invoke(null)
+            Unit
+        })
+        entries.add("Subtitle timing" to { chooseTiming() })
+        entries.add("Subtitle size" to { chooseSize() })
+        menu("Subtitles and audio", entries)
+    }
+
+    private fun pickFile() {
+        picking = true
+        // Some TVs ship without a file picker.
+        runCatching { subtitlePicker.launch("*/*") }.onFailure {
+            picking = false
+            showError("This device has no file picker.")
+        }
+    }
+
+    private fun chooseTiming() {
+        fun shift(by: Long?) {
+            player.setSpuDelay(if (by == null) 0L else player.getSpuDelay() + by)
+            Toast.makeText(this, "Subtitle delay ${player.getSpuDelay() / 1_000_000.0}s", Toast.LENGTH_SHORT).show()
+            chooseTiming()
+        }
+        menu("Subtitle timing", listOf("Show 0.5s earlier" to { shift(-500_000L) }, "Show 0.5s later" to { shift(500_000L) }, "Reset" to { shift(null) }))
+    }
+
+    /** libVLC reads the size only when it starts, so the player is rebuilt at the same spot. */
+    private fun chooseSize() {
+        menu("Subtitle size", listOf("Small" to 20, "Medium" to 16, "Large" to 12).map { (name, size) ->
+            name to {
+                prefs.edit().putInt("textSize", size).apply()
+                if (!live) intent.putExtra("start", position / 1000.0)
+                recreate()
+            }
+        })
+    }
+
+    /** Results of an online search, sent by the web app. */
+    fun showResults(items: org.json.JSONArray) {
+        if (!searching) return
+        status.text = ""
+        if (items.length() == 0) return showError("No subtitles found for this title.")
+        menu("Subtitles online", (0 until items.length()).map { items.getJSONObject(it) }.map { item ->
+            item.getString("label") to {
+                status.text = "Downloading…"
+                onSubtitles?.invoke(item.getInt("id"))
+                Unit
+            }
+        })
+    }
+
+    fun useDownloaded(text: String, remaining: Int) {
+        if (!searching) return
+        searching = false
+        status.text = ""
+        val file = java.io.File(cacheDir, "online-${System.currentTimeMillis()}.srt")
+        file.writeText(text)
+        subtitle = Uri.fromFile(file)
+        if (!player.addSlave(IMedia.Slave.Type.Subtitle, subtitle, true)) showError("That subtitle could not be loaded.")
+        else if (remaining >= 0) Toast.makeText(this, "$remaining downloads left today", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Copies the picked file in as UTF-8 and attaches it to what is playing. */
+    private fun loadSubtitle(source: Uri) {
+        runCatching {
+            val name = contentResolver.query(source, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            val type = (name ?: source.lastPathSegment ?: "").substringAfterLast('.', "srt").lowercase()
+            require(type in listOf("srt", "vtt", "ass", "ssa", "sub"))
+            val bytes = contentResolver.openInputStream(source)!!.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    require(out.size() <= 5 * 1024 * 1024)
+                }
+                out.toByteArray()
+            }
+            val file = java.io.File(cacheDir, "subtitle.$type")
+            file.writeText(decodeSubtitle(bytes))
+            subtitle = Uri.fromFile(file)
+            check(player.addSlave(IMedia.Slave.Type.Subtitle, subtitle, true))
+        }.onFailure { showError("That subtitle file could not be loaded.") }
+    }
+
+    /** Same rule as the web app: UTF-8, else Arabic or Western Windows encoding by how many high bytes there are. */
+    private fun decodeSubtitle(bytes: ByteArray): String {
+        if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) return String(bytes, Charsets.UTF_16)
+        if (bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()) return String(bytes, Charsets.UTF_16)
+        runCatching { return Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString() }
+        val high = bytes.count { (it.toInt() and 0xFF) >= 0xC0 }
+        val latin = bytes.count { it.toInt().toChar() in 'a'..'z' || it.toInt().toChar() in 'A'..'Z' }
+        return String(bytes, java.nio.charset.Charset.forName(if (high > latin) "windows-1256" else "windows-1252"))
     }
 
     private fun seek(ms: Long) {
@@ -362,6 +589,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (current === this) current = null
         handler.removeCallbacksAndMessages(null)
         player.setEventListener(null)
         player.release()

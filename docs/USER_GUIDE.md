@@ -122,6 +122,22 @@ TVMate tries again by itself: provider requests twice, playback three times (mov
 A wrong password or a refused account is reported at once. In the Android player, tap the screen or press OK on the
 remote to show the controls.
 
+## Leaving the app while watching
+
+On Android phones and tablets, pressing Home or switching apps keeps the video playing in a small window. Closing
+the window stops it. Locking the screen pauses it, and TVs have no small window.
+
+## Home
+
+**History** appears once you watch something, newest first. **For you** shows up to 30 movies and series you have
+not watched, mostly from the categories you watch most. Both can be moved or hidden in **Customize Home**.
+
+## Subtitles
+
+Pick a track under **Audio and subtitles** (Android player: **Audio / CC**), or load an `.srt`, `.vtt`, `.ass` or
+`.ssa` file there. A browser cannot read subtitles stored inside an MKV or MP4 film (Safari reads some MP4); the
+Android and desktop players can.
+
 ## Player controls
 
 Play and skip 10 seconds are in the middle. Captions, settings (quality, speed, screen fit, stream info),
@@ -159,3 +175,7 @@ the subtitle choices). The sleep timer is cancelled when you close the player.
 ## Why a channel failed
 
 The player shows a short reason. "Refused access" usually means an expired account or too many devices at once.
+
+## Subtitles from the internet
+
+If a film or episode has none, open Audio and subtitles and choose Find subtitles online. Arabic, English, Hindi and Urdu results are listed when they exist. Without an account the service allows 5 downloads a day for each internet connection.

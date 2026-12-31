@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.7.2 beta
+
+- Films and episodes without subtitles: "Find subtitles online" (needs an OpenSubtitles key at build time).
+- Android player: next episode, subtitle timing and size, and remembered audio and subtitle language.
+- Android: the watch position is saved when the native player closes, and its error messages are no longer lost.
+
+- Subtitles: DASH tracks and broadcast captions are listed in the web player.
+- Android: movies and episodes play in the native player, which reads embedded subtitles and can load a file.
+- Subtitle files may be ASS/SSA, and Arabic or Western files that are not UTF-8 read correctly.
+- Android: opening a file picker no longer shrinks the player into a small window.
+- A loaded subtitle file no longer carries over to the next title.
+- Home has a History row and a For you row picked from the categories you watch.
+- Movies with no categories show as a grid, as series do.
+- Android: changing channel now swaps the stream in the open player instead of restarting it.
+- Android: live channels start with a shorter buffer.
+- Android: leaving the app keeps the video playing in a small window (phones and tablets).
+- Stalker portals: the session is reused longer, so channel changes need fewer requests.
+- Stalker portals: movies are listed by category when the portal returns nothing for "all".
+- Stalker portals: series kept inside the movie catalog now show their episodes.
+- Stalker portals: movies and episodes that returned no stream address are retried by file id.
+- Stalker portals: movies listed without a command are no longer dropped.
 
 ## 0.7.0 beta
 

@@ -14,6 +14,7 @@ const playlist = '#EXTM3U\n#EXTINF:-1,News\nhttps://p.example/news.m3u8\n';
 function setup() {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(playlist)));
   vi.spyOn(localDb, 'getVod').mockResolvedValue([{ sourceId: 's' }] as never);
+  vi.spyOn(localDb, 'getSeries').mockResolvedValue([]);
   vi.spyOn(localDb, 'replaceSourceChannels').mockResolvedValue();
   vi.spyOn(localDb, 'replaceSourceSeries').mockResolvedValue();
   vi.spyOn(localDb, 'saveSource').mockResolvedValue();
