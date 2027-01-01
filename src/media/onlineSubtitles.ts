@@ -3,12 +3,20 @@
  * The key is built in (one per app); each IP address gets a few free downloads a day.
  */
 import { hasNativeFetch, sendToNativePlayer } from '../platform/host';
-import { decodeSubtitle } from '../player/subtitleParser';
+import { decodeSubtitle, parseSubtitleContent, toSrt } from '../player/subtitleParser';
 import type { PlaybackTarget } from '../types/media';
 
 const API = 'https://api.opensubtitles.com/api/v1';
 const LANGUAGES = 'ar,en,hi,ur';
-const key = (): string => (import.meta.env.VITE_OPENSUBTITLES_KEY ?? '').trim();
+export const SUBTITLE_KEY_STORE = 'tvmate.opensubtitlesKey';
+/** A key typed in Settings wins over the one built into the app. */
+const key = (): string => {
+  let own = '';
+  try { own = localStorage.getItem(SUBTITLE_KEY_STORE) ?? ''; } catch { /* storage is optional */ }
+  return (own || (import.meta.env.VITE_OPENSUBTITLES_KEY ?? '')).trim();
+};
+const LANGUAGE_NAMES: Record<string, string> = { ar: 'Arabic', en: 'English', hi: 'Hindi', ur: 'Urdu' };
+const PER_LANGUAGE = 3;
 
 export interface OnlineSubtitle { id: number; label: string; name: string }
 
@@ -43,6 +51,17 @@ const headers = (): Record<string, string> => {
   };
 };
 
+type SearchBody = { data?: Array<{ attributes?: { language?: string; release?: string; files?: Array<{ file_id?: number; file_name?: string }> } }> };
+
+async function search(params: Record<string, string>): Promise<NonNullable<SearchBody['data']>> {
+  // The service redirects unless parameters arrive in alphabetical order.
+  const query = new URLSearchParams(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
+  const res = await fetch(`${API}/subtitles?${query}`, { headers: headers() });
+  if (res.status === 401 || res.status === 403) throw new Error('The subtitle key was refused. Check it in Settings, Playback.');
+  if (!res.ok) throw new Error(res.status === 429 ? 'Too many searches. Try again in a moment.' : 'Subtitle search failed.');
+  return ((await res.json()) as SearchBody).data ?? [];
+}
+
 export async function findSubtitles(target: PlaybackTarget): Promise<OnlineSubtitle[]> {
   const { query, year, season, episode } = searchTerms(target);
   const params: Record<string, string> = { languages: LANGUAGES, query: query.toLowerCase() };
@@ -50,19 +69,24 @@ export async function findSubtitles(target: PlaybackTarget): Promise<OnlineSubti
     if (season !== undefined) params.season_number = String(season);
     if (episode !== undefined) params.episode_number = String(episode);
   } else if (year) params.year = year;
-  // The service redirects unless parameters arrive in alphabetical order.
-  const search = new URLSearchParams(Object.entries(params).sort(([a], [b]) => a.localeCompare(b)));
-  const res = await fetch(`${API}/subtitles?${search}`, { headers: headers() });
-  if (!res.ok) throw new Error(res.status === 429 ? 'Too many searches. Try again in a moment.' : 'Subtitle search failed.');
-  const body = (await res.json()) as { data?: Array<{ attributes?: { language?: string; release?: string; files?: Array<{ file_id?: number; file_name?: string }> } }> };
-  return (body.data ?? [])
-    .flatMap(({ attributes: a }) => {
-      const file = a?.files?.[0];
-      if (!file?.file_id) return [];
-      const name = a?.release || file.file_name || 'Subtitle';
-      return [{ id: file.file_id, name, label: `${(a?.language ?? '?').toUpperCase()} · ${name}` }];
-    })
-    .slice(0, 15);
+  let rows = await search(params);
+  // Providers often list the wrong year.
+  if (!rows.length && params.year) {
+    delete params.year;
+    rows = await search(params);
+  }
+  // A short list by language, the way a streaming app shows it, not a wall of release names.
+  const counts = new Map<string, number>();
+  return rows.flatMap(({ attributes: a }) => {
+    const file = a?.files?.[0];
+    if (!file?.file_id) return [];
+    const code = (a?.language ?? '?').toLowerCase();
+    const n = (counts.get(code) ?? 0) + 1;
+    if (n > PER_LANGUAGE) return [];
+    counts.set(code, n);
+    const language = LANGUAGE_NAMES[code] ?? code.toUpperCase();
+    return [{ id: file.file_id, name: language, label: n === 1 ? language : `${language} ${n}` }];
+  });
 }
 
 export async function downloadSubtitle(fileId: number): Promise<{ text: string; remaining?: number }> {
@@ -75,7 +99,9 @@ export async function downloadSubtitle(fileId: number): Promise<{ text: string; 
   const body = res.ok ? ((await res.json()) as { link?: string; remaining?: number }) : undefined;
   const file = body?.link ? await fetch(body.link) : undefined;
   if (!file?.ok) throw new Error('That subtitle could not be downloaded.');
-  return { text: decodeSubtitle(new Uint8Array(await file.arrayBuffer())), remaining: body!.remaining };
+  const cues = parseSubtitleContent(decodeSubtitle(new Uint8Array(await file.arrayBuffer())));
+  if (!cues.length) throw new Error('That file holds no subtitles. Pick another one.');
+  return { text: toSrt(cues), remaining: body!.remaining };
 }
 
 /** The Android player asks for a search (no id) or for one of its results. */

@@ -23,48 +23,62 @@ function parseTimestampToSeconds(ts: string): number {
   return Number(cleaned) || 0;
 }
 
-export function parseSubtitleContent(rawContent: string): SubtitleCue[] {
-  const normalized = rawContent.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
-  if (!normalized) return [];
+const TIMING = /^((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d+)?)\s*-->\s*((?:\d+:)?\d{1,2}:\d{2}(?:[.,]\d+)?)/;
+/** No real caption is longer than this; more lines mean the file is broken. */
+const MAX_CUE_LINES = 4;
 
-  const blocks = normalized.split(/\n{2,}/);
-  const cues: SubtitleCue[] = [];
+/**
+ * SRT and WebVTT, read line by line. A new timing line always starts a new cue, so files with
+ * doubled line ends or "blank" lines that hold spaces cannot pile the whole film into one caption.
+ */
+export function parseSubtitleContent(rawContent: string): SubtitleCue[] {
+  const normalized = rawContent.replace(/^\uFEFF/, '').replace(/\r+\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!normalized) return [];
   if (/^Dialogue:/m.test(normalized)) return parseAss(normalized);
 
-  for (const block of blocks) {
-    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (lines.length === 0) continue;
-
-    // Skip WEBVTT header or NOTE blocks
-    if (lines[0].startsWith('WEBVTT') || lines[0].startsWith('NOTE') || lines[0].startsWith('STYLE')) {
-      continue;
+  const cues: SubtitleCue[] = [];
+  let open: { start: number; end: number; lines: string[] } | null = null;
+  let skipping = false;
+  const close = () => {
+    if (open && open.end > open.start && open.lines.length) {
+      cues.push({ start: open.start, end: open.end, text: open.lines.slice(0, MAX_CUE_LINES).join('\n') });
     }
+    open = null;
+  };
 
-    const timeLineIdx = lines.findIndex((l) => l.includes('-->'));
-    if (timeLineIdx === -1) continue;
-
-    const timeLine = lines[timeLineIdx];
-    const [startRaw, endRawWithSettings] = timeLine.split('-->');
-    if (!startRaw || !endRawWithSettings) continue;
-
-    const endRaw = endRawWithSettings.trim().split(/\s+/)[0];
-    const start = parseTimestampToSeconds(startRaw);
-    const end = parseTimestampToSeconds(endRaw);
-    if (end <= start) continue;
-
-    const text = lines
-      .slice(timeLineIdx + 1)
-      .map((line) => sanitizeText(line.replace(/<[^>]+>/g, ''), 300))
-      .filter(Boolean)
-      .join('\n');
-
-    if (text) {
-      cues.push({ start, end, text });
+  for (const raw of normalized.split('\n')) {
+    const line = raw.trim();
+    const timing = TIMING.exec(line);
+    if (timing) {
+      // With no blank line between cues, the number of this cue was read as text of the last one.
+      if (open && /^\d+$/.test(open.lines[open.lines.length - 1] ?? '')) open.lines.pop();
+      close();
+      skipping = false;
+      open = { start: parseTimestampToSeconds(timing[1]), end: parseTimestampToSeconds(timing[2]), lines: [] };
+    } else if (!line) {
+      // A double-spaced file has a blank line between the timing and the words.
+      if (open?.lines.length) close();
+      skipping = false;
+    } else if (/^(NOTE|STYLE|REGION)\b/.test(line) && !open) {
+      skipping = true;
+    } else if (open && !skipping) {
+      const text = sanitizeText(line.replace(/<[^>]+>|\{\\[^}]*\}/g, ''), 300);
+      if (text) open.lines.push(text);
     }
   }
+  close();
 
-  cues.sort((a, b) => a.start - b.start);
-  return cues;
+  return cues.sort((a, b) => a.start - b.start);
+}
+
+/** Rewrites parsed cues as plain SRT, so every player gets a well-formed file. */
+export function toSrt(cues: SubtitleCue[]): string {
+  const stamp = (t: number) => {
+    const ms = Math.max(0, Math.round(t * 1000));
+    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+    return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)},${pad(ms % 1000, 3)}`;
+  };
+  return cues.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${c.text}\n`).join('\n');
 }
 
 export function findActiveCueText(

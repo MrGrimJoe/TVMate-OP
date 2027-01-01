@@ -831,9 +831,15 @@ export class PlaybackEngine {
     this.emit({ currentAudioTrackId: trackId });
   }
 
+  /** The loaded-file caption that belongs on screen at this moment. */
+  private cueNow(trackId: string): string {
+    const cues = this.externalSubtitles.get(trackId);
+    return cues ? findActiveCueText(cues, this.videoEl?.currentTime || 0, this.snapshot.subtitleOffsetSeconds) : '';
+  }
+
   setSubtitleTrack(trackId: string): void {
     const label = trackId === 'off' ? 'off' : this.snapshot.subtitleTracks.find((t) => t.id === trackId)?.label;
-    try { if (label) localStorage.setItem('tvmate.subtitle', label); } catch { /* storage is optional */ }
+    try { if (label && !trackId.startsWith('ext_')) localStorage.setItem('tvmate.subtitle', label); } catch { /* storage is optional */ }
     Array.from(this.videoEl?.textTracks ?? []).forEach((t, i) => {
       if (!this.hls && !this.dashPlayer) t.mode = trackId === `txt_${i}` ? 'showing' : 'disabled';
       else if (t.kind === 'captions') t.mode = trackId === `txt_${i}` ? 'showing' : 'disabled';
@@ -852,7 +858,7 @@ export class PlaybackEngine {
         this.hls.subtitleDisplay = false;
       }
     }
-    this.emit({ currentSubtitleTrackId: trackId, activeSubtitleText: '' });
+    this.emit({ currentSubtitleTrackId: trackId, activeSubtitleText: this.cueNow(trackId) });
   }
 
   loadExternalSubtitle(label: string, rawContent: string): number {
@@ -870,12 +876,15 @@ export class PlaybackEngine {
       subtitleTracks: updatedTracks,
       currentSubtitleTrackId: id,
     });
+    // Built-in captions would draw on top of the loaded ones, and a paused film gets no time updates.
+    this.setSubtitleTrack(id);
     return cues.length;
   }
 
   adjustSubtitleSync(deltaSeconds: number): void {
     const next = Math.round((this.snapshot.subtitleOffsetSeconds + deltaSeconds) * 10) / 10;
     this.emit({ subtitleOffsetSeconds: next });
+    this.emit({ activeSubtitleText: this.cueNow(this.snapshot.currentSubtitleTrackId) });
   }
 
   resetSubtitleSync(): void {

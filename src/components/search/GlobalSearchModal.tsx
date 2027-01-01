@@ -1,3 +1,5 @@
+import { More } from '../ui/Rows';
+import { searchPortals } from '../../adapters/sourceRegistry';
 import { Camera, FolderCog, Search, Tv } from 'lucide-react';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -70,17 +72,35 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
     [series]
   );
 
+  // Each time the end of the list comes into view, another batch is shown.
+  const [batches, setBatches] = useState(1);
+  useEffect(() => setBatches(1), [deferred]);
+
+  // Portals are asked too, once typing pauses: their libraries can be bigger than what is saved here.
+  const [asking, setAsking] = useState(false);
+  const known = useRef(new Set<string>());
+  known.current = new Set([...vod, ...series].map((x) => x.id));
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 3 || scope === 'live' || !sources.some((s) => s.type === 'stalker')) return;
+    const id = window.setTimeout(() => {
+      setAsking(true);
+      void searchPortals(sources, q, known.current).finally(() => setAsking(false));
+    }, 700);
+    return () => window.clearTimeout(id);
+  }, [query, scope, sources]);
+
   const results = useMemo(() => {
     const q = deferred.trim().toLowerCase();
     if (!q) return null;
 
-    const matchedChannels = take(channels, (c) => matchesChannelQuery(c, q), 30);
+    const matchedChannels = take(channels, (c) => matchesChannelQuery(c, q), 30 * batches);
 
-    const matchedVod = take(vod, (v) => v.title.toLowerCase().includes(q) || (v.genre || '').toLowerCase().includes(q), 20);
+    const matchedVod = take(vod, (v) => v.title.toLowerCase().includes(q) || (v.genre || '').toLowerCase().includes(q), 30 * batches);
 
-    const matchedSeries = take(series, (x) => x.title.toLowerCase().includes(q) || (x.genre || '').toLowerCase().includes(q), 15);
+    const matchedSeries = take(series, (x) => x.title.toLowerCase().includes(q) || (x.genre || '').toLowerCase().includes(q), 30 * batches);
 
-    const matchedEpisodes = take(episodes, (row) => row.episode.title.toLowerCase().includes(q), 15);
+    const matchedEpisodes = take(episodes, (row) => row.episode.title.toLowerCase().includes(q), 15 * batches);
 
     const matchedCameras = take(cameras, (c) => c.name.toLowerCase().includes(q) || (c.description || '').toLowerCase().includes(q), 8);
 
@@ -95,7 +115,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
       matchedCameras: inScope(matchedCameras),
       matchedSources: inScope(matchedSources),
     };
-  }, [deferred, channels, vod, series, cameras, sources, episodes, scope]);
+  }, [deferred, channels, vod, series, cameras, sources, episodes, scope, batches]);
 
   const totalResults = results
     ? results.matchedChannels.length +
@@ -162,7 +182,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
             <p className="py-8 text-center text-xs text-label-3">Searching…</p>
           ) : totalResults === 0 ? (
             <p className="py-8 text-center text-xs text-label-2">
-              No matches found for &ldquo;{deferred}&rdquo;.
+              {asking ? 'Asking your provider…' : <>No matches found for &ldquo;{deferred}&rdquo;.</>}
             </p>
           ) : (
             results && (
@@ -268,6 +288,12 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
                     ))}
                   </div>
                 )}
+
+                {(results.matchedChannels.length >= 30 * batches || results.matchedVod.length >= 30 * batches ||
+                  results.matchedSeries.length >= 30 * batches || results.matchedEpisodes.length >= 15 * batches) && (
+                  <More onSee={() => setBatches((n) => n + 1)} />
+                )}
+                {asking && <p className="text-center text-xs text-label-3">Asking your provider…</p>}
 
                 {results.matchedSources.length > 0 && (
                   <div className="space-y-1">

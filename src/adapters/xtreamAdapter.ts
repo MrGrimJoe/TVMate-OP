@@ -258,6 +258,7 @@ export async function syncXtreamSource(
         formatHint: liveExt === 'm3u8' ? 'hls' : 'unknown',
         logo: iconCheck?.valid ? iconCheck.url : undefined,
         group: liveCatMap.get(String(item.category_id)) || 'General',
+        adult: String((item as { is_adult?: unknown }).is_adult) === '1' || undefined,
         epgId: sanitizeText(item.epg_channel_id || '', 120) || undefined,
         supportsCatchup,
         catchupDays,
@@ -280,6 +281,7 @@ export async function syncXtreamSource(
       poster: posterCheck?.valid ? posterCheck.url : undefined,
       category: vodCatMap.get(String(item.category_id)) || 'Movies',
       rating: item.rating ? sanitizeText(String(item.rating), 16) : undefined,
+      adult: String((item as { is_adult?: unknown }).is_adult) === '1' || undefined,
       addedAt: item.added ? Number(item.added) * 1000 : Date.now(),
     };
   });

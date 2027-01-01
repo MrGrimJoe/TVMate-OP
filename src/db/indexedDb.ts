@@ -242,6 +242,11 @@ class LocalDatabase {
   getVod(): Promise<VodItem[]> {
     return this.getAll<VodItem>('vod');
   }
+  /** Adds or updates items without removing any. */
+  async addItems(store: 'vod' | 'series', items: { id: string }[]): Promise<void> {
+    for (const item of items) await this.putOne(store, item);
+  }
+
   replaceSourceVod(sourceId: string, items: VodItem[]): Promise<void> {
     return this.replaceBySourceId('vod', sourceId, items);
   }

@@ -11,6 +11,8 @@ import { removeDemoContent } from '../db/legacyDemo';
 import { localDb } from '../db/indexedDb';
 import { credentialVault, redactUrl } from '../security/cryptoVault';
 import { useParental, useVault } from './security';
+import { isAgeRestricted } from '../media/restricted';
+import { nativePlayerError } from '../platform/host';
 import type {
   AppSection,
   AppSettings,
@@ -87,6 +89,10 @@ interface AppContextValue {
   parentalUnlocked: boolean;
   verifyParentalPin: (pin: string) => Promise<boolean>;
   lockParental: () => void;
+  unlockParental: () => void;
+  /** Something age restricted waiting for the lock to be opened. */
+  pendingPlay: PlaybackTarget | null;
+  cancelPendingPlay: () => void;
   setParentalPin: (pin: string) => Promise<void>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   toggleFavorite: (item: Omit<FavoriteItem, 'id' | 'addedAt'>) => Promise<void>;
@@ -270,7 +276,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const isChannelLocked = useCallback(
-    (ch: Channel) => Boolean(ch.locked) || lockedChannelSet.has(ch.id) || lockedGroupSet.has(ch.group),
+    (ch: Channel) => Boolean(ch.locked) || lockedChannelSet.has(ch.id) || lockedGroupSet.has(ch.group) || isAgeRestricted(ch),
     [lockedChannelSet, lockedGroupSet]
   );
 
@@ -285,12 +291,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [channels, visibleSourceIds, isKidSafeProfile, isChannelLocked, hiddenGroupSet]
   );
   const filteredVod = useMemo(
-    () => vod.filter((v) => visibleSourceIds.has(v.sourceId)),
-    [vod, visibleSourceIds]
+    () => vod.filter((v) => visibleSourceIds.has(v.sourceId) && !(isKidSafeProfile && isAgeRestricted(v))),
+    [vod, visibleSourceIds, isKidSafeProfile]
   );
   const filteredSeries = useMemo(
-    () => series.filter((s) => visibleSourceIds.has(s.sourceId)),
-    [series, visibleSourceIds]
+    () => series.filter((s) => visibleSourceIds.has(s.sourceId) && !(isKidSafeProfile && isAgeRestricted(s))),
+    [series, visibleSourceIds, isKidSafeProfile]
   );
   const filteredEpg = useMemo(
     () => applyGuideOffsets(epg.filter((e) => visibleSourceIds.has(e.sourceId)), sources),
@@ -341,7 +347,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  const { parentalUnlocked, verifyParentalPin, lockParental, setParentalPin } = useParental(settings, updateSettings);
+  const { parentalUnlocked, verifyParentalPin, lockParental, unlockParental, setParentalPin } = useParental(settings, updateSettings);
+  const [pendingPlay, setPendingPlay] = useState<PlaybackTarget | null>(null);
+  const cancelPendingPlay = useCallback(() => setPendingPlay(null), []);
   const { vaultUnlocked, unlockVault, lockVault } = useVault();
 
   const recordPlaybackProgress = useCallback(
@@ -511,19 +519,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       const request = ++playRequestRef.current;
 
-      // Enforce the parental lock for every entry point (rails, search, favourites, history, next/previous),
-      // not only the Live TV screen.
-      if (target.kind === 'channel' && settingsRef.current.parentalPinHash && !parentalUnlocked) {
-        const channel = channels.find((c) => c.id === target.id);
-        if (channel && isChannelLocked(channel)) {
-          setActivePlayback({
-            ...nextTarget,
-            streamUrl: '',
-            preflightError: 'This channel is locked. Unlock it with your parental PIN in Live TV, then try again.',
-          });
+      // Enforce the parental lock for every entry point (rails, search, favourites, history, next/previous).
+      if (!parentalUnlocked) {
+        const channel = target.kind === 'channel' ? channels.find((c) => c.id === target.id) : undefined;
+        const listed =
+          channel ??
+          (target.kind === 'vod' ? vod.find((v) => v.id === target.id) : undefined) ??
+          (target.seriesId ? series.find((x) => x.id === target.seriesId) : undefined);
+        const locked = channel ? Boolean(settingsRef.current.parentalPinHash) && isChannelLocked(channel) : false;
+        if (locked || isAgeRestricted(listed ?? {}) || isAgeRestricted({ title: target.title })) {
+          setPendingPlay(target);
+          nativePlayerError('This is locked. Press Back to unlock it.');
           return;
         }
       }
+      setPendingPlay(null);
 
       if (target.kind !== 'camera') {
         void recordPlaybackProgress(nextTarget, nextTarget.resumePositionSeconds || 0, 0);
@@ -547,8 +557,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
         });
     },
-    [history, recordPlaybackProgress, findDrmForTarget, sources, channels, parentalUnlocked, isChannelLocked]
+    [history, recordPlaybackProgress, findDrmForTarget, sources, channels, vod, series, parentalUnlocked, isChannelLocked]
   );
+
+  useEffect(() => {
+    if (parentalUnlocked && pendingPlay) playMedia(pendingPlay);
+  }, [parentalUnlocked, pendingPlay, playMedia]);
 
   const closePlayer = useCallback(() => {
     playRequestRef.current++;
@@ -624,11 +638,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Hold only in memory for this session unless encrypted vault is active
           credentialVault.setSessionSecret(secretId, options.plainSecret);
           prepared.hasEncryptedSecret = false;
-          secretWarning = settings.vaultEnabled
-            ? 'The vault is locked, so this password was kept for this session only. Unlock the vault in Settings and save again to store it encrypted.'
-            : 'The password is kept in memory for this session only. Enable the encrypted vault in Settings to keep it between visits.';
+          secretWarning = 'The vault is locked, so this password was kept for this session only. Unlock the vault in Settings and save again to store it encrypted.';
         }
-        if (options.rememberOnDevice && !prepared.hasEncryptedSecret && credentialVault.isWebCryptoAvailable()) {
+        // Without a vault the password stays on this device, sealed with a key that cannot be exported,
+        // so nobody has to sign in again on the next visit.
+        if ((options.rememberOnDevice || !settings.vaultEnabled) && !prepared.hasEncryptedSecret && credentialVault.isWebCryptoAvailable()) {
           prepared.deviceSecret = await sealForDevice(options.plainSecret);
           secretWarning = undefined;
         } else {
@@ -906,6 +920,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     parentalUnlocked,
     verifyParentalPin,
     lockParental,
+    unlockParental,
+    pendingPlay,
+    cancelPendingPlay,
     setParentalPin,
     updateSettings,
     toggleFavorite,
@@ -930,7 +947,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }), [
     ready, section, sources, filteredChannels, filteredVod, filteredSeries, filteredEpg, cameras, favorites,
     capabilities, navPlan, syncCount, history, profiles, settings, activePlayback, playMedia, resolveHistoryTarget, closePlayer, cacheSeriesSeasons, selectedVod,
-    selectedSeries, searchOpen, parentalUnlocked, verifyParentalPin, lockParental,
+    selectedSeries, searchOpen, parentalUnlocked, verifyParentalPin, lockParental, unlockParental, pendingPlay, cancelPendingPlay,
     setParentalPin, updateSettings, toggleFavorite, isFavorite, recordPlaybackProgress, clearWatchHistory,
     saveSource, deleteSource, toggleSourceEnabled, setDefaultSource, syncSource, testSource, saveCamera,
     deleteCamera, reorderCameras, saveProfile, deleteProfile, resetAllAppData,

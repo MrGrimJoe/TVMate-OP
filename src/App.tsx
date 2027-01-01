@@ -30,6 +30,7 @@ const GlobalSearchModal = named(() => import('./components/search/GlobalSearchMo
 const AddLinkView = named(() => import('./components/links/AddLinkView'), 'AddLinkView');
 const CameraSetupView = named(() => import('./components/cameras/CameraSetupView'), 'CameraSetupView');
 const RecordingsView = named(() => import('./components/recording/RecordingsView'), 'RecordingsView');
+import { ParentalGate } from './components/parental/ParentalGate';
 const PlayerOverlay = named(() => import('./components/player/PlayerOverlay'), 'PlayerOverlay');
 const InvitationSheet = named(() => import('./components/provider/InvitationSheet'), 'InvitationSheet');
 
@@ -120,6 +121,7 @@ const MainRouter: React.FC = () => {
       {searchOpen && <GlobalSearchModal onClose={() => setSearchOpen(false)} />}
 
       {activePlayback && <PlayerOverlay />}
+      <ParentalGate />
       </Suspense>
       </ErrorBoundary>
       <InvitationHost />

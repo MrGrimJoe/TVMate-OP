@@ -18,7 +18,7 @@ describe('online subtitles', () => {
   it('lists results', async () => {
     const fetch = vi.fn(async (_url: string) => json({ data: [{ attributes: { language: 'en', release: 'Heat.BluRay', files: [{ file_id: 7 }] } }] }));
     vi.stubGlobal('fetch', fetch);
-    expect(await findSubtitles(movie('Heat (1995)'))).toEqual([{ id: 7, name: 'Heat.BluRay', label: 'EN · Heat.BluRay' }]);
+    expect(await findSubtitles(movie('Heat (1995)'))).toEqual([{ id: 7, name: 'English', label: 'English' }]);
     expect(fetch.mock.calls[0][0]).toContain('?languages=ar%2Cen%2Chi%2Cur&query=heat&year=1995');
   });
 

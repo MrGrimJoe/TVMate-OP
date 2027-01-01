@@ -132,6 +132,15 @@ the window stops it. Locking the screen pauses it, and TVs have no small window.
 **History** appears once you watch something, newest first. **For you** shows up to 30 movies and series you have
 not watched, mostly from the categories you watch most. Both can be moved or hidden in **Customize Home**.
 
+## Parental lock
+
+Settings, **Parental lock**: choose a 4 to 8 digit PIN. Adult categories, titles marked 18+ or XXX, and films rated R,
+TV-MA or similar then ask for it before playing, as do channels and groups you lock. The Android app on a phone or
+tablet also accepts the screen lock. In a browser that supports it, press **Also unlock with this device's password**
+(Face ID, Touch ID, Windows Hello). TVs use the PIN. An unlock lasts 30 minutes, or until **Lock now**.
+Detection relies on what your provider sends: a title with no rating, flag or adult category is not recognised, so
+lock its group or channel yourself where you can. Until a PIN is set, restricted titles do not play.
+
 ## Subtitles
 
 Pick a track under **Audio and subtitles** (Android player: **Audio / CC**), or load an `.srt`, `.vtt`, `.ass` or
@@ -169,8 +178,7 @@ A parental PIN already set on the device is kept.
 
 ## Sleep timer and subtitle size
 
-Both are in the player: Settings > Sleep timer, and Audio and subtitles > Subtitle size (size appears with
-the subtitle choices). The sleep timer is cancelled when you close the player.
+Both are in the player: Settings > Sleep timer, and Audio and subtitles > Subtitle options. The sleep timer is cancelled when you close the player.
 
 ## Why a channel failed
 
@@ -178,4 +186,4 @@ The player shows a short reason. "Refused access" usually means an expired accou
 
 ## Subtitles from the internet
 
-If a film or episode has none, open Audio and subtitles and choose Find subtitles online. Arabic, English, Hindi and Urdu results are listed when they exist. Without an account the service allows 5 downloads a day for each internet connection.
+If a film or episode has none, open Audio and subtitles and choose Search online. If it says the key was refused, or there is no such button, paste your OpenSubtitles.com API key under Settings, Playback. Arabic, English, Hindi and Urdu results are listed when they exist. Without an account the service allows 5 downloads a day for each internet connection.

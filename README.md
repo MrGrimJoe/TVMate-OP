@@ -23,6 +23,13 @@ about 12 hours, it limits how much one address may send, and it can be down.
 To use your own relay instead, run `cd relay && npx wrangler deploy`, set `VITE_TVMATE_PAIR_URL` to the address it
 prints (a repository variable, or `.env` locally) and rebuild.
 
+## iPhone, iPad and Apple TV
+
+iPhone and iPad run TVMate as a web app in Safari (Share, Add to Home Screen). There is no iOS App Store build.
+MKV and AVI films and some raw TS streams will not play there, `http://` streams are blocked on an `https://` site,
+and recording is unavailable. **Apple TV cannot run it**: tvOS has no browser, so it would need a separate native app.
+Not tested on real Apple hardware.
+
 ## Run it
 
 ```bash
@@ -51,8 +58,8 @@ bun run build      # production build to dist/
 ## Security model in one paragraph
 
 Provider passwords are never written into catalog data, history or URLs that are stored. Xtream stream URLs
-hold placeholders that are filled in memory at the moment of playback. Passwords live in an optional
-encrypted vault (AES-GCM, PBKDF2 at 600,000 iterations) or, without the vault, in memory for the current session only. History
+hold placeholders that are filled in memory at the moment of playback. Passwords are kept on the device, sealed with a key that cannot be exported, or in an optional
+encrypted vault (AES-GCM, PBKDF2 at 600,000 iterations) so there is no signing in again. History
 never stores stream URLs for catalog items. DRM license headers are used for one playback and are not
 persisted in history. The app makes no network requests to third parties (no web fonts, no analytics); the only exceptions are ones you start yourself: the sites you embed, and Google when you connect Drive.
 

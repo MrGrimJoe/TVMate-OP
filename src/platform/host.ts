@@ -46,6 +46,10 @@ export const nativePlayerError = (text: string) => bridge()?.postMessage(JSON.st
 const bridge = (): NativeBridge | undefined => (typeof window === 'undefined' ? undefined : window.tvmateNative);
 
 let nativeFetch = false;
+let deviceLock = false;
+/** The wrapper can ask for the screen lock, and the device has one set. */
+export const nativeHasDeviceLock = (): boolean => deviceLock;
+export const nativeDeviceAuth = (): Promise<boolean> => call<{ ok: boolean }>('deviceAuth').then((r) => r.ok, () => false);
 /** True where requests leave through the wrapper, which may send headers a browser cannot. */
 export const hasNativeFetch = (): boolean => nativeFetch;
 export const hasNativeHost = (): boolean => Boolean(bridge());
@@ -136,7 +140,8 @@ export async function initNativeHost(): Promise<{ isTv: boolean }> {
     if (msg.ok) waiter.resolve(msg.data);
     else waiter.reject(new TypeError(msg.error || 'Native request failed'));
   };
-  const info = await call<{ isTv: boolean; fetch?: boolean }>('hello');
+  const info = await call<{ isTv: boolean; fetch?: boolean; deviceLock?: boolean }>('hello');
+  deviceLock = info.deviceLock === true;
   nativeFetch = info.fetch !== false;
   if (nativeFetch) installFetch();
   return info;

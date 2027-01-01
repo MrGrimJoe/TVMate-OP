@@ -6,6 +6,7 @@ import {
   cmdFromPlaceholder,
   normalizeStalkerEndpoint,
   resolveStalkerStream,
+  searchStalkerLibrary,
   syncStalkerSource,
   testStalkerConnection,
   urlFromCmd,
@@ -149,5 +150,20 @@ describe('resolveStalkerStream', () => {
   it('fails clearly when the portal gives nothing playable', async () => {
     installPortal({ link: 'garbage' });
     await expect(resolveStalkerStream({ portalUrl: PORTAL, macAddress: MAC }, 'ffrt http://localhost/ch/1')).rejects.toThrow(/stream address/);
+  });
+});
+
+describe('Stalker portal search', () => {
+  it('asks the portal and keeps only titles that match', async () => {
+    const { impl } = installPortal();
+    const base = impl.getMockImplementation()!;
+    impl.mockImplementation(async (input, init) => {
+      const q = new URL(String(input)).searchParams;
+      if (q.get('action') !== 'get_ordered_list') return base(input, init);
+      const data = q.get('type') === 'vod' ? [{ id: 5, name: 'Heat', cmd: 'x', censored: 1 }, { id: 6, name: 'Other', cmd: 'y' }] : [];
+      return new Response(JSON.stringify({ js: { data, total_items: data.length } }));
+    });
+    const found = await searchStalkerLibrary({ portalUrl: PORTAL, macAddress: MAC }, 'src', 'hea');
+    expect(found.vod.map((v) => [v.title, v.adult])).toEqual([['Heat', true]]);
   });
 });

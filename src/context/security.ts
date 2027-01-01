@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { localDb } from '../db/indexedDb';
 import { credentialVault, hashPin, pinHashNeedsUpgrade, verifyPinHash } from '../security/cryptoVault';
 import type { AppSettings } from '../types/media';
@@ -6,6 +6,13 @@ import type { AppSettings } from '../types/media';
 /** Parental PIN state: unlock for the session, verify, and set. Older PIN hashes are upgraded on a correct entry. */
 export function useParental(settings: AppSettings, updateSettings: (patch: Partial<AppSettings>) => Promise<void>) {
   const [parentalUnlocked, setParentalUnlocked] = useState(false);
+
+  // An unlock does not outlast the evening.
+  useEffect(() => {
+    if (!parentalUnlocked) return;
+    const id = window.setTimeout(() => setParentalUnlocked(false), 30 * 60_000);
+    return () => window.clearTimeout(id);
+  }, [parentalUnlocked]);
 
   const verifyParentalPin = useCallback(
     async (pin: string) => {
@@ -27,6 +34,8 @@ export function useParental(settings: AppSettings, updateSettings: (patch: Parti
   );
 
   const lockParental = useCallback(() => setParentalUnlocked(false), []);
+  /** For the device password, which is checked by the system. */
+  const unlockParental = useCallback(() => setParentalUnlocked(true), []);
 
   const setParentalPin = useCallback(
     async (pin: string) => {
@@ -37,12 +46,13 @@ export function useParental(settings: AppSettings, updateSettings: (patch: Parti
       }
       const hashed = await hashPin(pin.trim());
       await updateSettings({ parentalPinHash: hashed });
-      setParentalUnlocked(false);
+      // Whoever just chose the PIN stays on the page; "Lock now" is there.
+      setParentalUnlocked(true);
     },
     [updateSettings]
   );
 
-  return { parentalUnlocked, verifyParentalPin, lockParental, setParentalPin };
+  return { parentalUnlocked, verifyParentalPin, lockParental, unlockParental, setParentalPin };
 }
 
 /** Credential vault state. Unlocking re-keys an older vault at the current iteration count. */

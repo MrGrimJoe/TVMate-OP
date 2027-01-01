@@ -16,7 +16,6 @@ import {
   RotateCw,
   Settings2,
   ShieldCheck,
-  Upload,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -47,8 +46,7 @@ function formatTime(secs: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-const SUB_SIZES = { small: 'text-sm sm:text-base', normal: 'text-base sm:text-lg', large: 'text-xl sm:text-3xl' };
-type SubSize = keyof typeof SUB_SIZES;
+import { SUB_SIZES, TracksPanel, type SubSize } from './TracksPanel';
 const readSubSize = (): SubSize => {
   try {
     const v = localStorage.getItem('tvmate.subtitleSize');
@@ -509,7 +507,8 @@ export const PlayerOverlay: React.FC = () => {
       if (audio && audio.id !== snap.currentAudioTrackId) engine.setAudioTrack(audio.id);
       const wanted = localStorage.getItem('tvmate.subtitle');
       const sub = snap.subtitleTracks.find((t) => t.label === wanted);
-      if (sub && sub.id !== snap.currentSubtitleTrackId) engine.setSubtitleTrack(sub.id);
+      // A file or online subtitle just chosen must not be swapped for last time's built-in track.
+      if (sub && !snap.currentSubtitleTrackId.startsWith('ext_') && sub.id !== snap.currentSubtitleTrackId) engine.setSubtitleTrack(sub.id);
     } catch { /* storage is optional */ }
   }, [snap?.audioTracks, snap?.subtitleTracks]);
 
@@ -858,7 +857,7 @@ export const PlayerOverlay: React.FC = () => {
       {/* Contextual VLC Control Drawers */}
       {activeDrawer && (
         <div
-          className="absolute bottom-24 right-4 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6"
+          className={`absolute bottom-24 right-4 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto ${activeDrawer === 'tracks' ? 'w-[28rem]' : 'w-80'} max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6`}
           onClick={(e) => e.stopPropagation()}
         >
           {activeDrawer === 'menu' && (
@@ -922,136 +921,21 @@ export const PlayerOverlay: React.FC = () => {
           )}
 
           {activeDrawer === 'tracks' && (
-            <div className="space-y-4">
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-label-2">Audio Tracks</p>
-                {snap && snap.audioTracks.length > 0 ? (
-                  <div className="space-y-1">
-                    {snap.audioTracks.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => engineRef.current?.setAudioTrack(t.id)}
-                        className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs ${
-                          snap.currentAudioTrackId === t.id
-                            ? 'bg-label text-canvas'
-                            : 'text-label hover:bg-white/5'
-                        }`}
-                      >
-                        <span>{t.label}</span>
-                        {t.language && <span className="opacity-75">{t.language}</span>}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-label-3">Default audio track active.</p>
-                )}
-              </div>
-
-              <div className="border-t border-white/[0.08] pt-3">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <p className="text-xs font-semibold text-label-2">Subtitles</p>
-                  <button
-                    type="button"
-                    onClick={() => subFileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-text hover:underline"
-                  >
-                    <Upload className="h-3 w-3" />
-                    Load subtitle file
-                  </button>
-                </div>
-
-                <div className="max-h-36 space-y-1 overflow-y-auto">
-                  <button
-                    type="button"
-                    onClick={() => engineRef.current?.setSubtitleTrack('off')}
-                    className={`flex w-full rounded-md px-3 py-1.5 text-xs ${
-                      snap?.currentSubtitleTrackId === 'off'
-                        ? 'bg-label text-canvas'
-                        : 'text-label hover:bg-white/5'
-                    }`}
-                  >
-                    Off
-                  </button>
-                  {snap?.subtitleTracks.map((sub) => (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => engineRef.current?.setSubtitleTrack(sub.id)}
-                      className={`flex w-full items-center justify-between rounded-md px-3 py-1.5 text-xs ${
-                        snap.currentSubtitleTrackId === sub.id
-                          ? 'bg-label text-canvas'
-                          : 'text-label hover:bg-white/5'
-                      }`}
-                    >
-                      <span className="truncate">{sub.label}</span>
-                      {sub.isExternal && <span className="text-[11px] opacity-75">External</span>}
-                    </button>
-                  ))}
-                </div>
-
-                {canFindSubtitles(activePlayback) && (
-                  <button type="button" onClick={() => void searchOnline()} className="mt-1 w-full rounded-md bg-elevated px-3 py-1.5 text-xs text-label hover:bg-hover">
-                    Find subtitles online
-                  </button>
-                )}
-                {online.length > 0 && (
-                  <div className="mt-1 max-h-36 space-y-1 overflow-y-auto">
-                    {online.map((sub) => (
-                      <button key={sub.id} type="button" onClick={() => void useOnline(sub)} className="block w-full truncate rounded-md px-3 py-1.5 text-left text-xs text-label hover:bg-white/5">
-                        {sub.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {subLoadMsg && <p className="mt-1.5 text-[11px] text-label-2">{subLoadMsg}</p>}
-
-                <div className="flex items-center gap-1.5 pt-1">
-                  <span className="mr-auto text-xs text-label-2">Subtitle size</span>
-                  {(Object.keys(SUB_SIZES) as SubSize[]).map((size) => (
-                    <button
-                      key={size}
-                      type="button"
-                      aria-pressed={subSize === size}
-                      onClick={() => {
-                        setSubSize(size);
-                        try { localStorage.setItem('tvmate.subtitleSize', size); } catch { /* storage is optional */ }
-                      }}
-                      className={`rounded-md px-2 py-1 text-xs capitalize ${subSize === size ? 'bg-label text-canvas' : 'bg-elevated text-label'}`}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Subtitle Sync Controls */}
-                {snap && snap.currentSubtitleTrackId !== 'off' && (
-                  <div className="mt-3 flex items-center justify-between rounded-md border border-white/10 bg-canvas px-2.5 py-1.5 text-xs">
-                    <span className="text-label-2">Sync Offset</span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => engineRef.current?.adjustSubtitleSync(-0.5)}
-                        className="rounded bg-elevated px-2 py-0.5 text-white hover:bg-hover"
-                      >
-                        -0.5s
-                      </button>
-                      <span className="w-12 text-center font-[var(--font-mono)] tabular-nums">
-                        {snap.subtitleOffsetSeconds > 0 ? `+${snap.subtitleOffsetSeconds}` : snap.subtitleOffsetSeconds}s
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => engineRef.current?.adjustSubtitleSync(0.5)}
-                        className="rounded bg-elevated px-2 py-0.5 text-white hover:bg-hover"
-                      >
-                        +0.5s
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+            <TracksPanel
+              snap={snap}
+              engine={engineRef.current}
+              canSearch={canFindSubtitles(activePlayback)}
+              online={online}
+              message={subLoadMsg}
+              onSearch={() => void searchOnline()}
+              onPick={(sub) => void useOnline(sub)}
+              onLoadFile={() => subFileInputRef.current?.click()}
+              subSize={subSize}
+              onSize={(size) => {
+                setSubSize(size);
+                try { localStorage.setItem('tvmate.subtitleSize', size); } catch { /* storage is optional */ }
+              }}
+            />
           )}
 
           {activeDrawer === 'speed' && (

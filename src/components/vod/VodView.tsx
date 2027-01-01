@@ -15,7 +15,7 @@ export const VodView: React.FC = () => {
   );
   const rows = useMemo(() => {
     if (!vod.length) return [];
-    const recent = [...vod].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 60);
+    const recent = [...vod].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 300);
     return [['Recently added', recent] as [string, VodItem[]], ...categoryRows(vod, categoryScores(history, vod))];
   }, [vod, history]);
 

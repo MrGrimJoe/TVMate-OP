@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MediaArtwork } from './MediaArtwork';
 
 /** Calls back while the marker is near the screen, so long lists grow as they are scrolled. */
-function More({ onSee }: { onSee: () => void }) {
+export function More({ onSee }: { onSee: () => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined' || !ref.current) return;
@@ -19,11 +19,18 @@ export interface Card {
   poster?: string;
 }
 
-function Row<T extends Card>({ title, items, onOpen }: { title: string; items: T[]; onOpen: (item: T) => void }) {
+function Row<T extends Card>({ title, items, onOpen, onAll }: { title: string; items: T[]; onOpen: (item: T) => void; onAll: () => void }) {
   const [shown, setShown] = useState(16);
   return (
     <section aria-label={title} className="row-lazy space-y-2">
-      <h2 className="px-4 text-base font-semibold text-label lg:px-6">{title}</h2>
+      <div className="flex items-center justify-between gap-3 px-4 lg:px-6">
+        <h2 className="truncate text-base font-semibold text-label">{title}</h2>
+        {items.length > 8 && (
+          <button type="button" data-nav-focusable="true" onClick={onAll} className="shrink-0 text-xs text-label-2 hover:text-label">
+            See all {items.length}
+          </button>
+        )}
+      </div>
       <div className="rail no-scrollbar flex gap-3 overflow-x-auto px-4 lg:px-6">
         {items.slice(0, shown).map((item) => (
           <button key={item.id} type="button" data-nav-focusable="true" onClick={() => onOpen(item)} className="group w-28 shrink-0 text-left sm:w-36">
@@ -41,9 +48,21 @@ function Row<T extends Card>({ title, items, onOpen }: { title: string; items: T
 
 export function PosterRows<T extends Card>({ rows, onOpen }: { rows: [string, T[]][]; onOpen: (item: T) => void }) {
   const [shown, setShown] = useState(8);
+  const [open, setOpen] = useState<string | null>(null);
+  const all = rows.find(([title]) => title === open);
+  if (all) {
+    return (
+      <div className="space-y-3">
+        <button type="button" data-nav-focusable="true" autoFocus onClick={() => setOpen(null)} className="min-h-[44px] px-4 text-sm font-medium text-accent-text lg:px-6">
+          ‹ {all[0]}
+        </button>
+        <PosterGrid items={all[1]} onOpen={onOpen} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-7">
-      {rows.slice(0, shown).map(([title, items]) => <Row key={title} title={title} items={items} onOpen={onOpen} />)}
+      {rows.slice(0, shown).map(([title, items]) => <Row key={title} title={title} items={items} onOpen={onOpen} onAll={() => setOpen(title)} />)}
       {shown < rows.length && <More onSee={() => setShown((n) => n + 8)} />}
     </div>
   );

@@ -335,7 +335,7 @@ async function pagedChannels(endpoint: string, mac: string, token: string): Prom
 
 /** Command of a movie, which is resolved with type=vod instead of type=itv. */
 const VOD_CMD = 'vod:';
-const MAX_VOD_PAGES = 1000;
+const MAX_VOD_PAGES = 5000;
 /** Stands in for a command when the file has to be looked up at play time: `file-of;title;season;episode`. */
 const FILE_OF = 'file-of;';
 /** Marks a show that came from the movie catalog, which is browsed with type=vod. */
@@ -359,7 +359,14 @@ const PARALLEL_PAGES = 6;
  * Movies and series both arrive a page at a time (usually 14). A page that keeps failing is counted and
  * skipped, so one bad reply does not cost the rest of the library.
  */
-async function loadPaged(type: 'vod' | 'series', label: string, endpoint: string, mac: string, token: string) {
+async function loadPaged(
+  type: 'vod' | 'series',
+  label: string,
+  endpoint: string,
+  mac: string,
+  token: string,
+  onRows?: (rows: Record<string, unknown>[], categories: Map<string, string>) => Promise<void>
+) {
   const categories = new Map<string, string>();
   const rows: Record<string, unknown>[] = [];
   const warnings: string[] = [];
@@ -392,6 +399,8 @@ async function loadPaged(type: 'vod' | 'series', label: string, endpoint: string
         if (result.status === 'fulfilled') add(result.value);
         else failed++;
       }
+      // A big library shows up as it arrives instead of all at the end.
+      if ((p - 2) % (PARALLEL_PAGES * 25) === 0 && p + PARALLEL_PAGES <= last) await onRows?.(rows, categories);
       // A portal that has stopped answering is not asked hundreds more times.
       if (failed >= PARALLEL_PAGES * 3) break;
     }
@@ -421,6 +430,8 @@ async function loadPaged(type: 'vod' | 'series', label: string, endpoint: string
 
 function shared(row: Record<string, unknown>, endpoint: string, categories: Map<string, string>, fallback: string) {
   return {
+    adult: String(row.censored) === '1' || undefined,
+    rating: sanitizeText(row.rating_mpaa || row.age || '', 16) || undefined,
     poster: artwork(row, endpoint),
     category: categories.get(String(row.category_id)) || fallback,
     description: sanitizeText(row.description || '', 600) || undefined,
@@ -428,9 +439,37 @@ function shared(row: Record<string, unknown>, endpoint: string, categories: Map<
   };
 }
 
-async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: string, token: string) {
-  const movies = await loadPaged('vod', 'movie', endpoint, mac, token);
+type Paged = Pick<Awaited<ReturnType<typeof loadPaged>>, 'rows' | 'categories'>;
+export type LibraryPart = { vod: VodItem[]; series: SeriesItem[] };
+
+async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: string, token: string, onPart?: (part: LibraryPart) => Promise<void>) {
+  const none: Paged = { rows: [], categories: new Map() };
+  const movies = await loadPaged('vod', 'movie', endpoint, mac, token,
+    onPart && ((rows, categories) => onPart(mapLibrary(sourceId, endpoint, { rows, categories }, none))));
   const shows = await loadPaged('series', 'series', endpoint, mac, token);
+  return { ...mapLibrary(sourceId, endpoint, movies, shows), warnings: [...movies.warnings, ...shows.warnings] };
+}
+
+/** Asks the portal itself, for titles that have not been downloaded or did not fit. */
+export async function searchStalkerLibrary(config: StalkerConfig, sourceId: string, query: string): Promise<LibraryPart> {
+  return withSession(config, async (endpoint, token) => {
+    const find = async (type: 'vod' | 'series'): Promise<Paged> => {
+      const rows: Record<string, unknown>[] = [];
+      for (let p = 1; p <= 3; p++) {
+        const res = await call(endpoint, { type, action: 'get_ordered_list', category: '*', search: query, sortby: 'added', p: String(p) }, config.macAddress.trim(), token, 'Search').catch(() => undefined);
+        const batch = Array.isArray(res?.data) ? res.data.map(asRecord) : [];
+        rows.push(...batch);
+        if (!batch.length || rows.length >= Number(res?.total_items || 0)) break;
+      }
+      // Some portals ignore the search word and send everything; keep only what matches.
+      const q = query.toLowerCase();
+      return { rows: rows.filter((r) => String(r.name ?? '').toLowerCase().includes(q)), categories: new Map() };
+    };
+    return mapLibrary(sourceId, endpoint, await find('vod'), await find('series'));
+  });
+}
+
+function mapLibrary(sourceId: string, endpoint: string, movies: Paged, shows: Paged): LibraryPart {
   const vod: VodItem[] = [];
   const seenSeries = new Set<string>();
   const series: SeriesItem[] = shows.rows.filter((r) => r.id !== undefined).map((row) => {
@@ -477,7 +516,7 @@ async function loadStalkerLibrary(sourceId: string, endpoint: string, mac: strin
       ...shared(row, endpoint, movies.categories, 'Movies'),
     });
   }
-  return { vod, series, warnings: [...movies.warnings, ...shows.warnings] };
+  return { vod, series };
 }
 
 /** Every page of one folder inside a show or film. */
@@ -580,7 +619,8 @@ export async function fetchStalkerSeasons(config: StalkerConfig, seriesId: strin
 export async function syncStalkerSource(
   sourceId: string,
   config: StalkerConfig,
-  onChannels?: (channels: Channel[]) => Promise<unknown>
+  onChannels?: (channels: Channel[]) => Promise<unknown>,
+  onPart?: (part: LibraryPart) => Promise<void>
 ): Promise<StalkerSyncResult> {
   if (!validateMacAddress(config.macAddress)) throw new Error('MAC address must follow AA:BB:CC:DD:EE:FF format.');
   const mac = config.macAddress.trim();
@@ -636,6 +676,7 @@ export async function syncStalkerSource(
       streamUrl,
       formatHint,
       logo: logo?.valid ? logo.url : undefined,
+      adult: String(row.censored) === '1' || undefined,
       group: genres.get(genreId) || (genreId ? `Genre ${sanitizeText(genreId, 40)}` : 'Stalker TV'),
       epgId: sanitizeText(typeof row.xmltv_id === 'string' ? row.xmltv_id : '', 120) || undefined,
     });
@@ -643,7 +684,7 @@ export async function syncStalkerSource(
 
   // Channels are usable now; the library can take minutes on a large portal.
   await onChannels?.(channels);
-  const library = await loadStalkerLibrary(sourceId, endpoint, mac, token);
+  const library = await loadStalkerLibrary(sourceId, endpoint, mac, token, onPart);
   return { channels, ...library, token };
 }
 

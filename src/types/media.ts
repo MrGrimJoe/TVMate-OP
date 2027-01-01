@@ -144,6 +144,8 @@ export interface Channel {
   catchupMode?: string;
   drm?: DrmConfig[];
   locked?: boolean;
+  /** The provider marks it as adult. */
+  adult?: boolean;
 }
 
 export interface EpgProgram {
@@ -174,6 +176,8 @@ export interface VodItem {
   addedAt?: number;
   drm?: DrmConfig[];
   locked?: boolean;
+  /** The provider marks it as adult. */
+  adult?: boolean;
 }
 
 export interface Episode {
@@ -196,6 +200,7 @@ export interface Season {
 }
 
 export interface SeriesItem {
+  adult?: boolean;
   id: string;
   sourceId: string;
   title: string;

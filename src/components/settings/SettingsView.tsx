@@ -1,4 +1,6 @@
 import { BackupPanel } from './BackupPanel';
+import { ParentalLockPage } from '../parental/ParentalLockPage';
+import { SubtitleKeyField } from './SubtitleKeyField';
 import { KeyRound, Lock, Plus, Shield, Trash2, Unlock, User } from 'lucide-react';
 import React, { lazy, Suspense, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -12,7 +14,8 @@ const PAGES = [
   ['look', 'Appearance'],
   ['profiles', 'Profiles'],
   ['playback', 'Playback'],
-  ['privacy', 'Privacy and parental controls'],
+  ['parental', 'Parental lock'],
+  ['privacy', 'Privacy and saved passwords'],
   ['drive', 'Google Drive'],
   ['about', 'About and storage'],
 ] as const;
@@ -23,7 +26,6 @@ export const SettingsView: React.FC = () => {
     profiles,
     updateSettings,
     setSection,
-    setParentalPin,
     saveProfile,
     deleteProfile,
     resetAllAppData,
@@ -32,10 +34,9 @@ export const SettingsView: React.FC = () => {
     lockVault,
   } = useApp();
   const rec = useRecording();
+  const { parentalUnlocked } = useApp();
 
   const [newProfileName, setNewProfileName] = useState('');
-  const [pinDraft, setPinDraft] = useState('');
-  const [pinMsg, setPinMsg] = useState('');
   const [vaultPassphrase, setVaultPassphrase] = useState('');
   const [vaultMsg, setVaultMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
@@ -52,13 +53,6 @@ export const SettingsView: React.FC = () => {
       createdAt: Date.now(),
     });
     setNewProfileName('');
-  };
-
-  const handleSetPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await setParentalPin(pinDraft);
-    setPinMsg(pinDraft.trim() ? 'Parental PIN updated.' : 'Parental PIN cleared.');
-    setPinDraft('');
   };
 
   const handleVaultUnlock = async (e: React.FormEvent) => {
@@ -277,16 +271,19 @@ export const SettingsView: React.FC = () => {
           </label>
           
         </div>
+        <SubtitleKeyField />
       </section>
 )}
 
-      {/* Security, Encrypted Vault & Parental Controls */}
+      {page === 'parental' && <ParentalLockPage />}
+
+      {/* Encrypted vault */}
 {page === 'privacy' && (
       <section className="py-2 space-y-5">
         <div className="flex items-center gap-2">
           <Shield className="h-4 w-4 text-accent-text" />
           <h2 className="text-sm font-semibold text-label">
-            Security Vault &amp; Parental Controls
+            Saved passwords
           </h2>
         </div>
 
@@ -298,11 +295,11 @@ export const SettingsView: React.FC = () => {
               Web Crypto AES-GCM Credential Vault
             </span>
             <span className="text-xs text-label-2">
-              {vaultUnlocked ? 'Unlocked' : settings.vaultEnabled ? 'Locked' : 'Session-only secrets'}
+              {vaultUnlocked ? 'Unlocked' : settings.vaultEnabled ? 'Locked' : 'Off: kept on this device'}
             </span>
           </div>
           <p className="text-[11px] leading-relaxed text-label-2">
-            Enable vault encryption with a passphrase to persist provider passwords in IndexedDB using PBKDF2 + AES-GCM. Note: Browser-side encryption protects stored records at rest against casual inspection, but does not make a compromised device or origin completely secure.
+            Passwords are already kept on this device. Add a passphrase to encrypt them in IndexedDB using PBKDF2 + AES-GCM. Note: Browser-side encryption protects stored records at rest against casual inspection, but does not make a compromised device or origin completely secure.
           </p>
 
           {vaultUnlocked ? (
@@ -335,29 +332,6 @@ export const SettingsView: React.FC = () => {
           {vaultMsg && <p className="text-xs text-accent-text">{vaultMsg}</p>}
         </div>
 
-        {/* Parental PIN */}
-        <form onSubmit={handleSetPin} className="space-y-2">
-          <label className="block text-xs font-medium text-label-2">
-            Parental Control PIN {settings.parentalPinHash ? '(Configured)' : '(Not set)'}
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="password"
-              inputMode="numeric"
-              value={pinDraft}
-              onChange={(e) => setPinDraft(e.target.value)}
-              placeholder="Set new PIN (leave blank & save to clear)"
-              className="h-9 flex-1 min-w-[200px] rounded-lg border border-white/10 bg-canvas px-3 text-xs text-label"
-            />
-            <button
-              type="submit"
-              className="h-9 rounded-lg border border-white/10 bg-elevated px-3.5 text-xs font-medium text-label hover:bg-hover"
-            >
-              Save PIN
-            </button>
-          </div>
-          {pinMsg && <p className="text-xs text-label-2">{pinMsg}</p>}
-        </form>
       </section>
 )}
 
@@ -417,6 +391,8 @@ export const SettingsView: React.FC = () => {
           {!confirmReset ? (
             <button
               type="button"
+              disabled={Boolean(settings.parentalPinHash) && !parentalUnlocked}
+              title={settings.parentalPinHash && !parentalUnlocked ? 'Unlock under Parental lock first' : undefined}
               onClick={() => setConfirmReset(true)}
               className="rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20"
             >

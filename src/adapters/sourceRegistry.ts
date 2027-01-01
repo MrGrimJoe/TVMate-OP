@@ -10,6 +10,7 @@ import {
   cmdFromPlaceholder,
   isStalkerPlaceholder,
   fetchStalkerSeasons,
+  searchStalkerLibrary,
   resolveStalkerStream,
   syncStalkerSource,
   testStalkerConnection,
@@ -395,10 +396,10 @@ export async function refreshSourceData(
     const seriesPartial = synced.warnings.some((w) => w.startsWith('The series list did not load completely'));
     const savedVodCount = !replaceAll && vodPartial ? (await localDb.getVod()).filter((v) => v.sourceId === source.id).length : 0;
     const savedSeriesCount = !replaceAll && seriesPartial ? (await localDb.getSeries()).filter((s) => s.sourceId === source.id).length : 0;
-    const movies = savedVodCount > 0 ? savedVodCount : await storeVod(source.id, synced.vod, replaceAll, warnings);
-    const shows = savedSeriesCount > 0 ? savedSeriesCount : await storeSeries(source.id, synced.series, replaceAll, warnings);
-    if (savedVodCount > 0) warnings.push(`Kept the ${savedVodCount} movies saved earlier because this refresh was incomplete.`);
-    if (savedSeriesCount > 0) warnings.push(`Kept the ${savedSeriesCount} series saved earlier because this refresh was incomplete.`);
+    const movies = savedVodCount > synced.vod.length ? savedVodCount : await storeVod(source.id, synced.vod, replaceAll, warnings);
+    const shows = savedSeriesCount > synced.series.length ? savedSeriesCount : await storeSeries(source.id, synced.series, replaceAll, warnings);
+    if (savedVodCount > synced.vod.length) warnings.push(`Kept the ${savedVodCount} movies saved earlier because this refresh was incomplete.`);
+    if (savedSeriesCount > synced.series.length) warnings.push(`Kept the ${savedSeriesCount} series saved earlier because this refresh was incomplete.`);
 
     // Provider guide (xmltv.php). A failure here must not fail the whole sync.
     let xtreamEpgCount = 0;
@@ -437,6 +438,9 @@ export async function refreshSourceData(
     const synced = await syncStalkerSource(source.id, await stalkerConfig(source), async (channels) => {
       await storeChannels(source.id, channels, replaceAll, []);
       globalThis.window?.dispatchEvent(new Event('tvmate:catalog'));
+    }, async (part) => {
+      await localDb.addItems('vod', part.vod);
+      globalThis.window?.dispatchEvent(new Event('tvmate:catalog'));
     });
     warnings.push(...synced.warnings);
     const live = await storeChannels(source.id, synced.channels, replaceAll, warnings);
@@ -469,4 +473,23 @@ export async function refreshSourceData(
   };
   await localDb.saveSource(updated);
   return { source: updated, warnings };
+}
+
+/** Searches Stalker portals themselves and keeps anything new. Returns how many titles were added. */
+export async function searchPortals(sources: MediaSource[], query: string, known: Set<string>): Promise<number> {
+  let added = 0;
+  for (const source of sources.filter((s) => s.type === 'stalker' && s.url && s.macAddress)) {
+    try {
+      const found = await searchStalkerLibrary(await stalkerConfig(source), source.id, query);
+      const vod = found.vod.filter((v) => !known.has(v.id));
+      const series = found.series.filter((v) => !known.has(v.id));
+      await localDb.addItems('vod', vod);
+      await localDb.addItems('series', series);
+      added += vod.length + series.length;
+    } catch {
+      // A portal that cannot search leaves the saved library results as they are.
+    }
+  }
+  if (added) globalThis.window?.dispatchEvent(new Event('tvmate:catalog'));
+  return added;
 }

@@ -7,6 +7,9 @@ import { installTvHost } from './platform/tvHost';
 import { initTv, looksLikeTv } from './platform/tv';
 import { captureInvitationFromLocation } from './provider/invite';
 
+// Asks the browser not to clear saved connections and libraries when space runs low.
+void navigator.storage?.persist?.().catch(() => {});
+
 // Invitation links only stash their token here; nothing is sent anywhere until the user taps Accept.
 captureInvitationFromLocation();
 

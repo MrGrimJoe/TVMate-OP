@@ -466,33 +466,39 @@ class PlayerActivity : ComponentActivity() {
             .show()
     }
 
-    /** The stream's own tracks, then loading, searching, timing and size. */
+    /** Audio and subtitles as two short groups with a tick on the current one; the rest sits behind "options". */
     private fun chooseTracks() {
         val entries = mutableListOf<Pair<String, () -> Unit>>()
-        player.spuTracks?.forEach { track ->
-            entries.add("Subtitles: ${track.name}" to {
-                player.setSpuTrack(track.id)
-                prefs.edit().putString("subtitle", language(track.name)).apply()
-                Unit
-            })
-        }
-        player.audioTracks?.forEach { track ->
-            entries.add("Audio: ${track.name}" to {
+        fun tick(on: Boolean) = if (on) "✓ " else "    "
+        player.audioTracks?.filter { it.id != -1 }?.forEach { track ->
+            entries.add("${tick(track.id == player.audioTrack)}Audio: ${track.name}" to {
                 player.setAudioTrack(track.id)
                 prefs.edit().putString("audio", language(track.name)).apply()
                 Unit
             })
         }
-        entries.add("Load subtitle file…" to { pickFile() })
-        if (!live && intent.getBooleanExtra("canSearch", false)) entries.add("Find subtitles online" to {
+        entries.add("${tick(player.spuTrack == -1)}Subtitles: Off" to { player.setSpuTrack(-1); Unit })
+        player.spuTracks?.filter { it.id != -1 }?.forEach { track ->
+            entries.add("${tick(track.id == player.spuTrack)}Subtitles: ${track.name}" to {
+                player.setSpuTrack(track.id)
+                prefs.edit().putString("subtitle", language(track.name)).apply()
+                Unit
+            })
+        }
+        if (!live && intent.getBooleanExtra("canSearch", false)) entries.add("    Search subtitles online" to {
             searching = true
             status.text = "Searching…"
             onSubtitles?.invoke(null)
             Unit
         })
-        entries.add("Subtitle timing" to { chooseTiming() })
-        entries.add("Subtitle size" to { chooseSize() })
-        menu("Subtitles and audio", entries)
+        entries.add("    Subtitle options…" to {
+            menu("Subtitle options", listOf(
+                "Timing" to { chooseTiming() },
+                "Size" to { chooseSize() },
+                "Load a subtitle file" to { pickFile() },
+            ))
+        })
+        menu("Audio and subtitles", entries)
     }
 
     private fun pickFile() {

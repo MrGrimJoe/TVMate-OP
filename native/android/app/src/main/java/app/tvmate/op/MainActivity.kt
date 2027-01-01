@@ -65,6 +65,15 @@ class MainActivity : ComponentActivity() {
     private var reply: JavaScriptReplyProxy? = null
     private var playId: Int? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private var authId: Int? = null
+
+    private val deviceAuth = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = authId ?: return@registerForActivityResult
+        authId = null
+        respond(id, true, JSONObject().put("ok", result.resultCode == RESULT_OK))
+    }
+
+    private fun keyguard() = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
 
     private val player = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val id = playId ?: return@registerForActivityResult
@@ -198,9 +207,17 @@ class MainActivity : ComponentActivity() {
         when (msg.getString("type")) {
             "hello" -> {
                 val mode = (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType
-                respond(id, true, JSONObject().put("isTv", mode == Configuration.UI_MODE_TYPE_TELEVISION))
+                val tv = mode == Configuration.UI_MODE_TYPE_TELEVISION
+                // Televisions use the parental PIN instead.
+                respond(id, true, JSONObject().put("isTv", tv).put("deviceLock", !tv && keyguard().isDeviceSecure))
             }
             "exit" -> finish()
+            "deviceAuth" -> runOnUiThread {
+                @Suppress("DEPRECATION")
+                val ask = keyguard().createConfirmDeviceCredentialIntent("Parental lock", "Confirm to watch age restricted titles")
+                if (ask == null || authId != null) respond(id, true, JSONObject().put("ok", false))
+                else { authId = id; deviceAuth.launch(ask) }
+            }
             "playerError" -> runOnUiThread { PlayerActivity.current?.showError(msg.optString("text")) }
             "subResults" -> runOnUiThread { PlayerActivity.current?.showResults(msg.getJSONArray("items")) }
             "subText" -> runOnUiThread { PlayerActivity.current?.useDownloaded(msg.getString("text"), msg.optInt("remaining", -1)) }
@@ -307,7 +324,7 @@ class MainActivity : ComponentActivity() {
         super.onUserLeaveHint()
         // playId is set while the native player is opening or open; that one looks after itself.
         // Opening the file picker also counts as leaving, and must not shrink the app.
-        if (webPlayerOpen && playId == null && fileCallback == null && canPip(this)) enterPip(this)
+        if (webPlayerOpen && playId == null && fileCallback == null && authId == null && canPip(this)) enterPip(this)
     }
 
     override fun onDestroy() {

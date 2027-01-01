@@ -1,5 +1,11 @@
 # Security notes
 
+## Saved passwords and the parental lock
+
+Without the optional vault, a provider password is encrypted with a non-exportable AES-GCM key kept in IndexedDB.
+This stops it being read from a copy of the data, not from code running as the app. The parental lock is a
+household control, not a security boundary: anyone who can clear the browser or app data removes it.
+
 ## Content-Security-Policy (`public/_headers`)
 
 | Directive | Value | Why |

@@ -39,6 +39,10 @@ go to an installed **mpv or VLC**, which must be installed separately. `--tv` st
 CI builds both macOS architectures on the `macos-15-intel` runner, because Apple silicon runners are often unavailable.
 The builds are not code signed, so Windows and macOS will warn on first launch.
 
+## Device password
+
+`hello` may answer `deviceLock: true`; the app then sends `deviceAuth` and expects `{ ok }`. Only the Android app does.
+
 ## TVs
 
 | Brand | Package | Notes |

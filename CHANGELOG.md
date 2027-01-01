@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fixed: a badly spaced subtitle file showed the whole film's text at once and then nothing.
+- Fixed: a remembered built-in track no longer replaces a subtitle you just loaded.
+- Online subtitles: short list by language, retried without the year, and an OpenSubtitles key can be typed in Settings, Playback.
+- New "Audio and subtitles" panel (web and Android): two lists, with size, timing and file loading behind "Subtitle options".
+- New Settings page "Parental lock". Adult categories, 18+ titles and R / TV-MA ratings ask for the PIN, or the device password (Android app; supporting browsers once switched on).
+- Changing or removing the lock, and wiping data, need an unlock first.
+- Fixed: provider passwords were forgotten on closing the app. They are now kept encrypted on the device. Re-enter them once.
+- Large libraries: search keeps loading as you scroll and asks Stalker portals directly; "See all" on every category; Stalker page limit raised from 1,000 to 5,000; movies appear while a big first load runs.
 - Android: libVLC 3.6.5 (16 KB page-size support for Google Play).
 - Privacy policy page published on the site at /privacy.html.
 

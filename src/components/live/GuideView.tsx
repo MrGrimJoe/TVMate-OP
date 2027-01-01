@@ -1,3 +1,4 @@
+import { More } from '../ui/Rows';
 import React, { useMemo, useState } from 'react';
 import { canCatchUp, catchupUrlFor } from '../../catchup/catchup';
 import { useApp } from '../../context/AppContext';
@@ -80,6 +81,7 @@ export const GuideView: React.FC = () => {
           </div>
         ))}
       </div>
+      {channels.length > limit && <More onSee={() => setLimit((l) => l + PAGE)} />}
       {channels.length > limit && <button className={button} onClick={() => setLimit((l) => l + PAGE)}>More channels</button>}
     </section>
   );
