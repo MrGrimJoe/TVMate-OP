@@ -1,0 +1,43 @@
+name: TVMate
+options:
+  deploymentTarget:
+    iOS: "16.0"
+    tvOS: "17.0"
+targets:
+  TVMate:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources: [App]
+    info:
+      path: Info.plist
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mrmib.tvmate
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+  TVMateTV:
+    type: application
+    platform: tvOS
+    scheme: {}
+    sources: [App]
+    info:
+      path: Info-tvOS.plist
+      properties:
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mrmib.tvmate
+        PRODUCT_NAME: TVMateTV
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
