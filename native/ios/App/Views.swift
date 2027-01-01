@@ -1,4 +1,7 @@
 import SwiftUI
+#if !os(tvOS)
+import LocalAuthentication
+#endif
 import UniformTypeIdentifiers
 #if os(tvOS)
 import TVVLCKit
@@ -64,6 +67,7 @@ struct ChannelsView: View {
     @State private var group = "All"
     @State private var about = false
     @State private var lock = false
+    @State private var people = false
     var body: some View {
         let mine = store.channels.filter { $0.kind == kind && !store.locked.contains($0.group) }
         let shown = mine.filter {
@@ -95,12 +99,14 @@ struct ChannelsView: View {
                         }
                     }
                     Menu {
+                        Button("Profiles") { people = true }
                         Button("Parental lock") { lock = true }
                         Button("About") { about = true }
                         Button("Sign out") { store.signOut() }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
                 .sheet(isPresented: $lock) { LockView() }
+                .sheet(isPresented: $people) { ProfilesView() }
                 .sheet(isPresented: $about) {
                     VStack(spacing: 16) {
                         Text("TVMate").font(.title)
@@ -185,16 +191,25 @@ struct PlayerView: View {
         .task { guide = await store.guide(for: channel) }
         .sheet(isPresented: $showSchedule) { List(schedule, id: \.self) { Text($0) } }
         .sheet(isPresented: $tracks) { TracksView(player: player) }
-        .onReceive(clock) { _ in if !seeking { position = Double(player.position) } }
+        .onReceive(clock) { _ in
+            if !seeking { position = Double(player.position) }
+            // Saved as it plays, so closing the app keeps the place.
+            if player.isPlaying { store.remember(channel, seconds: Int(player.time.intValue) / 1000, position: player.position) }
+        }
         .task {
             guard let url = try? await store.playURL(channel), !Task.isCancelled else { return }
             let media = VLCMedia(url: url)
             if channel.cmd != nil { media.addOption(":http-user-agent=\(Stalker.agent)") }
+            let start = channel.kind == .live ? 0 : store.resumeSeconds(channel)
+            if start > 0 { media.addOption(":start-time=\(start)") }
             player.media = media
             player.play()
             paused = false
         }
-        .onDisappear { player.stop() }
+        .onDisappear {
+            store.remember(channel, seconds: Int(player.time.intValue) / 1000, position: player.position)
+            player.stop()
+        }
     }
 
     private func toggle() { paused ? player.play() : player.pause(); paused.toggle() }
@@ -250,17 +265,49 @@ struct TracksView: View {
 }
 
 struct LinkView: View {
+    @EnvironmentObject var store: Store
+    @State private var name = ""
     @State private var address = ""
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Stream or camera address (rtsp, http…)", text: $address)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                if let url = URL(string: address), url.scheme != nil {
-                    NavigationLink("Play") { PlayerView(channel: Channel(id: -1, name: url.host ?? "Stream", group: "", url: url)) }
+                Section("Add a camera or link") {
+                    TextField("Name", text: $name)
+                    TextField("Address (rtsp, http…)", text: $address)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button("Save") {
+                        store.links.append(SavedLink(name: name.isEmpty ? "Camera" : name, address: address))
+                        name = ""; address = ""
+                    }.disabled(URL(string: address)?.scheme == nil)
                 }
-            }.navigationTitle("Link")
+                Section("Saved") {
+                    ForEach(store.links) { link in
+                        if let url = URL(string: link.address) {
+                            NavigationLink(link.name) {
+                                PlayerView(channel: Channel(id: -1, name: link.name, group: "", url: url))
+                            }
+                            .contextMenu { Button("Remove") { store.links.removeAll { $0.id == link.id } } }
+                        }
+                    }
+                }
+            }.navigationTitle("Links")
+        }
+    }
+}
+
+struct ProfilesView: View {
+    @EnvironmentObject var store: Store
+    @State private var name = ""
+    var body: some View {
+        Form {
+            Picker("Profile", selection: $store.profile) {
+                Text("Main").tag("")
+                ForEach(store.profiles, id: \.self) { Text($0).tag($0) }
+            }.pickerStyle(.inline)
+            TextField("New profile name", text: $name)
+            Button("Add") { store.profiles.append(name); store.profile = name; name = "" }
+                .disabled(name.isEmpty || name == "Main" || store.profiles.contains(name))
         }
     }
 }
@@ -270,6 +317,16 @@ struct LockView: View {
     @AppStorage("pin") private var pin = ""
     @State private var entry = ""
     @State private var open = false
+    #if os(tvOS)
+    @State private var unlocked = true
+    #else
+    // A device with no passcode has nothing to ask for, the same as on Android.
+    @State private var unlocked = !LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+
+    private func unlock() async -> Bool {
+        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Set up the parental lock")) ?? false
+    }
+    #endif
     var body: some View {
         Form {
             if open {
@@ -280,10 +337,14 @@ struct LockView: View {
             } else {
                 SecureField(pin.isEmpty ? "Choose a PIN (4 digits or more)" : "PIN", text: $entry).keyboardType(.numberPad)
                 Button("Continue") {
-                    if pin.isEmpty && entry.count >= 4 { pin = entry }
-                    open = !pin.isEmpty && entry == pin
+                    if !pin.isEmpty { open = entry == pin }
+                    else if entry.count >= 4 { pin = entry; open = true }
                     entry = ""
-                }
+                }.disabled(pin.isEmpty && !unlocked)
+                #if !os(tvOS)
+                if !pin.isEmpty { Button("Use this device's passcode or Face ID") { Task { open = await unlock() } } }
+                else if !unlocked { Button("Unlock this device to make a PIN") { Task { unlocked = await unlock() } } }
+                #endif
             }
         }
     }

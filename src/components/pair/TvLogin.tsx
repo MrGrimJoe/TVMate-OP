@@ -24,7 +24,7 @@ const Qr: React.FC<{ text: string }> = ({ text }) => {
 
 /** The TV's side: show a code, wait for the phone, save what it sends and say whether it worked. */
 export const TvLogin: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { sources, saveSource, deleteSource, setSection } = useApp();
+  const { sources, saveSource, deleteSource, setSection, settings, updateSettings } = useApp();
   const [code, setCode] = useState<PairCode | null>(null);
   const [message, setMessage] = useState('');
   const [round, setRound] = useState(0);
@@ -52,6 +52,8 @@ export const TvLogin: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           syncAfterSave: true,
         });
         ack = { ok: res.ok, message: res.message };
+        // A TV that already has a PIN keeps it, so pairing cannot be used to replace it.
+        if (res.ok && offer.parentalPinHash && !settings.parentalPinHash) await updateSettings({ parentalPinHash: offer.parentalPinHash });
         if (res.ok) for (const f of offer.favorites) await localDb.saveFavorite(f);
         else if (before) await localDb.saveSource(before);
         else await app.current.deleteSource(offer.source.id);

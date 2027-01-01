@@ -2,7 +2,7 @@
 import type { FavoriteItem, MediaSource } from '../types/media';
 
 export interface PairCode { id: string; key: string }
-export interface PairOffer { source: MediaSource; secret: string; favorites: FavoriteItem[] }
+export interface PairOffer { source: MediaSource; secret: string; favorites: FavoriteItem[]; parentalPinHash?: string }
 export interface PairAck { ok: boolean; message: string }
 
 const PREFIX = 'tvmate-pair';
@@ -120,11 +120,12 @@ export async function receive<T>(code: PairCode, kind: 'offer' | 'ack', signal: 
 }
 
 /** What travels to the TV. Device-bound and per-phone fields stay behind. */
-export function offerFor(source: MediaSource, secret: string, favorites: FavoriteItem[]): PairOffer {
+export function offerFor(source: MediaSource, secret: string, favorites: FavoriteItem[], parentalPinHash?: string): PairOffer {
   const { deviceSecret, secretRefId, hasEncryptedSecret, providerConnectionId, ...rest } = source;
   return {
     source: { ...rest, isDefault: false, profileIds: [], status: { state: 'idle' } },
     secret,
+    parentalPinHash,
     favorites: favorites.filter((f) => f.sourceId === source.id).slice(0, 100),
   };
 }

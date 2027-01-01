@@ -11,7 +11,7 @@ const canForward = (s: MediaSource) => Boolean(s.url);
 
 /** The phone's side: scan the TV's code, pick a connection, send it, and remove it here once the TV has it. */
 export const ForwardConnection: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { sources, favorites, deleteSource } = useApp();
+  const { sources, favorites, deleteSource, settings } = useApp();
   const [code, setCode] = useState<PairCode | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ export const ForwardConnection: React.FC<{ onClose: () => void }> = ({ onClose }
     setBusy(true);
     setMessage('Sending…');
     try {
-      await send(code!, 'offer', offerFor(source, secret, favorites));
+      await send(code!, 'offer', offerFor(source, secret, favorites, settings.parentalPinHash));
       setMessage('Waiting for the TV to sign in. Keep this open.');
       const ack = await receive<PairAck>(code!, 'ack', stop.current.signal, 5 * 60 * 1000);
       if (stop.current.signal.aborted) return;

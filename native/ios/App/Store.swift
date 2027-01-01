@@ -62,14 +62,34 @@ struct Source: Codable {
         return try await get(api.string ?? "")
     }
 
-    @Published var favourites = Set(UserDefaults.standard.stringArray(forKey: "favourites") ?? [])
+    @Published var favourites = Set(UserDefaults.standard.stringArray(
+        forKey: "favourites" + (UserDefaults.standard.string(forKey: "profile") ?? "")) ?? [])
+    // "" is the first profile, so favourites saved before profiles existed stay with it.
+    @Published var profile = UserDefaults.standard.string(forKey: "profile") ?? "" {
+        didSet {
+            UserDefaults.standard.set(profile, forKey: "profile")
+            favourites = Set(UserDefaults.standard.stringArray(forKey: "favourites" + profile) ?? [])
+        }
+    }
+    @Published var profiles = UserDefaults.standard.stringArray(forKey: "profiles") ?? [] {
+        didSet { UserDefaults.standard.set(profiles, forKey: "profiles") }
+    }
+    // Camera addresses can contain passwords, so they live in the Keychain.
+    @Published var links = LinkStore.load() { didSet { LinkStore.save(links) } }
+
+    private func resumeKey(_ c: Channel) -> String { "resume\(profile)|\(c.kind.rawValue)|\(c.url.lastPathComponent)" }
+    func resumeSeconds(_ c: Channel) -> Int { UserDefaults.standard.integer(forKey: resumeKey(c)) }
+    func remember(_ c: Channel, seconds: Int, position: Float) {
+        guard c.kind != .live, seconds > 0 else { return }
+        UserDefaults.standard.set(position > 0.95 ? 0 : seconds, forKey: resumeKey(c))
+    }
 
     // Keyed by kind and name, so no password-bearing address is stored.
     func key(_ c: Channel) -> String { "\(c.kind.rawValue)|\(c.group)|\(c.name)" }
 
     func toggleFavourite(_ c: Channel) {
         favourites.formSymmetricDifference([key(c)])
-        UserDefaults.standard.set(Array(favourites), forKey: "favourites")
+        UserDefaults.standard.set(Array(favourites), forKey: "favourites" + profile)
     }
 
     /// Now and next programme titles. Xtream only.
@@ -125,5 +145,27 @@ enum Keychain {
         let q = query.merging([kSecReturnData as String: true]) { $1 }
         guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
         return try? JSONDecoder().decode(Source.self, from: data)
+    }
+}
+
+struct SavedLink: Codable, Identifiable {
+    var id = UUID()
+    var name: String
+    var address: String
+}
+
+enum LinkStore {
+    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                               kSecAttrService as String: "tvmate.links"]
+    static func save(_ links: [SavedLink]) {
+        SecItemDelete(query as CFDictionary)
+        guard let data = try? JSONEncoder().encode(links) else { return }
+        SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+    }
+    static func load() -> [SavedLink] {
+        var item: CFTypeRef?
+        let q = query.merging([kSecReturnData as String: true]) { $1 }
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return [] }
+        return (try? JSONDecoder().decode([SavedLink].self, from: data)) ?? []
     }
 }
