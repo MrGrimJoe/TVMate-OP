@@ -6,7 +6,7 @@ struct Programme {
     let title: String
 }
 
-/// Reads an XMLTV guide, keeping only the next day.
+/// Reads an XMLTV guide, keeping the last week and the next day.
 final class XMLTV: NSObject, XMLParserDelegate {
     private var out: [String: [Programme]] = [:]
     private var channel = "", title = "", text = ""
@@ -38,7 +38,7 @@ final class XMLTV: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
     func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
         if name == "title", title.isEmpty { title = text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard name == "programme", let start, let stop, stop > Date(), start < Date().addingTimeInterval(86_400) else { return }
+        guard name == "programme", let start, let stop, stop > Date().addingTimeInterval(-7 * 86_400), start < Date().addingTimeInterval(86_400) else { return }
         out[channel, default: []].append(Programme(start: start, stop: stop, title: title))
     }
 }

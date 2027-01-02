@@ -4,33 +4,6 @@ options:
     iOS: "16.0"
     tvOS: "17.0"
 targets:
-  TVMate:
-    type: application
-    platform: iOS
-    scheme: {}
-    sources: [App]
-    info:
-      path: Info.plist
-      properties:
-        UILaunchScreen: {}
-        UIBackgroundModes: [audio]
-        TVMateAPIURL: $(TVMATE_API_URL)
-        TVMateSubtitleKey: $(OPENSUBTITLES_API_KEY)
-        NSCameraUsageDescription: TVMate uses the camera to scan the code shown on your TV.
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        NSAppTransportSecurity:
-          NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
-        NSFaceIDUsageDescription: TVMate asks you to unlock before setting the parental PIN.
-        CFBundleURLTypes:
-          - CFBundleURLName: com.mrmib.tvmate.invitation
-            CFBundleURLSchemes: [tvmate]
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.mrmib.tvmate
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1,2"
   TVMateWeb:
     type: application
     platform: iOS
@@ -44,8 +17,9 @@ targets:
     info:
       path: Info-web.plist
       properties:
-        CFBundleDisplayName: TVMate Web
+        CFBundleDisplayName: TVMate
         UILaunchScreen: {}
+        UIBackgroundModes: [audio]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
@@ -53,7 +27,7 @@ targets:
         NSCameraUsageDescription: TVMate scans the code shown on your TV.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.mrmib.tvmate.web
+        PRODUCT_BUNDLE_IDENTIFIER: com.mrmib.tvmate
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"

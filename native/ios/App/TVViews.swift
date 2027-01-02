@@ -1,5 +1,6 @@
 #if os(tvOS)
 import SwiftUI
+import TVVLCKit
 
 /// The web app's colours (src/index.css).
 private enum Web {
@@ -11,7 +12,7 @@ private enum Web {
 }
 
 /// Flat rows that turn white under focus, in place of the system's glass buttons.
-private struct RowStyle: ButtonStyle {
+struct RowStyle: ButtonStyle {
     var selected = false
     func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration, selected: selected) }
 
@@ -68,10 +69,12 @@ struct TVRoot: View {
             item("Home", "house")
             item("Live TV", "tv")
             NavigationLink { GuideView() } label: { label("TV Guide", "calendar") }.buttonStyle(RowStyle())
+            NavigationLink { TVCameras() } label: { label("Cameras", "video") }.buttonStyle(RowStyle())
             item("Movies", "film")
             item("Series", "rectangle.stack")
             Spacer()
-            NavigationLink { SearchView() } label: { label("Search", "magnifyingglass") }.buttonStyle(RowStyle())
+            NavigationLink { TVHistory() } label: { label("History", "clock") }.buttonStyle(RowStyle())
+            NavigationLink { TVSearch() } label: { label("Search", "magnifyingglass") }.buttonStyle(RowStyle())
             NavigationLink { LinkView(embedded: true) } label: { label("Links", "link") }.buttonStyle(RowStyle())
             NavigationLink { SettingsView() } label: { label("Settings", "gearshape") }.buttonStyle(RowStyle())
         }
@@ -86,6 +89,101 @@ struct TVRoot: View {
 
     private func item(_ text: String, _ icon: String) -> some View {
         Button { section = text } label: { label(text, icon) }.buttonStyle(RowStyle(selected: section == text))
+    }
+}
+
+/// The last 20 things watched on this profile.
+private struct TVHistory: View {
+    @EnvironmentObject var store: Store
+    @State private var items: [Channel] = []
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 8) {
+                if items.isEmpty { Text("Nothing watched yet.").foregroundStyle(Web.label2) }
+                ForEach(items, id: \.self) { TVResult(c: $0) }
+                if !items.isEmpty { Button("Clear watch history") { History.clear(); items = [] }.buttonStyle(RowStyle()) }
+            }
+            .padding(48)
+        }
+        .background(Color.black)
+        .navigationTitle("History")
+        .onAppear { items = store.recent().filter { !store.isLocked($0) } }
+    }
+}
+
+private struct TVResult: View {
+    let c: Channel
+    var body: some View {
+        NavigationLink(value: c) { ChannelLabel(c: c).frame(maxWidth: .infinity, alignment: .leading) }
+            .buttonStyle(RowStyle())
+    }
+}
+
+private struct TVSearch: View {
+    @EnvironmentObject var store: Store
+    @State private var text = ""
+
+    var body: some View {
+        let found = store.results(text)
+        ScrollView {
+            LazyVStack(spacing: 8) {
+                ForEach(found, id: \.self) { TVResult(c: $0) }
+                if !text.isEmpty && found.isEmpty { Text("Nothing found.").foregroundStyle(Web.label2) }
+            }
+            .padding(48)
+        }
+        .background(Color.black)
+        .searchable(text: $text, prompt: "Search everything")
+        .task(id: text) { await store.searchPortal(text) }
+    }
+}
+
+/// Up to four saved links at once, muted. Selecting one opens it full screen.
+private struct TVCameras: View {
+    @EnvironmentObject var store: Store
+
+    private var feeds: [(id: UUID, name: String, url: URL)] {
+        store.links.compactMap { link in
+            guard link.drm == nil, let url = URL(string: link.address), embedURL(url) == nil, !isWHEP(url) else { return nil }
+            return (link.id, link.name, url)
+        }
+    }
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 32) {
+            ForEach(Array(feeds.prefix(4)), id: \.id) { feed in
+                NavigationLink {
+                    if isSnapshot(feed.url) { SnapshotView(url: feed.url) }
+                    else { PlayerView(channel: Channel(id: -1, name: feed.name, group: "", url: feed.url)) }
+                } label: {
+                    VStack {
+                        if isSnapshot(feed.url) { SnapshotView(url: feed.url) } else { TVFeed(url: feed.url) }
+                        Text(feed.name).lineLimit(1)
+                    }
+                    .frame(height: 440)
+                }
+                .buttonStyle(.card)
+            }
+        }
+        .padding(48)
+        .overlay { if feeds.isEmpty { Text("Add camera addresses under Links.").foregroundStyle(Web.label2) } }
+        .navigationTitle("Cameras")
+    }
+}
+
+private struct TVFeed: View {
+    let url: URL
+    @State private var player = VLCMediaPlayer()
+
+    var body: some View {
+        VideoSurface(player: player)
+            .onAppear {
+                player.media = VLCMedia(url: url)
+                player.play()
+                player.audio?.isMuted = true
+            }
+            .onDisappear { player.stop() }
     }
 }
 

@@ -78,6 +78,7 @@ struct DetailsView: View {
             }
         }
         .navigationTitle(item.name)
+        .webStyle()
         .onAppear { resume = store.resumeSeconds(item) }
         .task { await load() }
     }

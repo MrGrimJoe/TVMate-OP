@@ -5,6 +5,10 @@ struct Source: Codable, Hashable {
     var address = "", user = "", pass = ""
     var mac: String? = nil
     var connection: String? = nil
+    var name: String? = nil
+    /// An XMLTV address for a playlist, and hours to move the guide by.
+    var guide: String? = nil
+    var offset: Int? = nil
 
     var title: String {
         let host = URL(string: address.contains("://") ? address : "http://" + address)?.host ?? address
@@ -78,12 +82,12 @@ enum SourceList {
             } else if s.user.isEmpty {
                 let text = String(decoding: try await get(address), as: UTF8.self)
                 channels = Catalog.m3u(text)
-                if let guide = Catalog.guideURL(text) {
+                if let guide = s.guide.flatMap({ $0.isEmpty ? nil : $0 }) ?? Catalog.guideURL(text) {
                     // In the background, so a large guide does not hold up the channels.
                     Task {
                         guard let data = try? await get(guide) else { return }
                         let parsed = await Task.detached { XMLTV.parse(data) }.value
-                        if source?.address == s.address { epg = parsed }
+                        if source?.address == s.address { epg = parsed.mapValues { shifted($0) } }
                     }
                 }
             } else {
@@ -184,10 +188,10 @@ enum SourceList {
     @Published var links = LinkStore.load() { didSet { LinkStore.save(links) } }
 
     private func resumeKey(_ c: Channel) -> String { "resume\(profile)|\(c.kind.rawValue)|\(c.url.lastPathComponent)" }
-    func resumeSeconds(_ c: Channel) -> Int { UserDefaults.standard.integer(forKey: resumeKey(c)) }
+    func resumeSeconds(_ c: Channel) -> Int { c.id < 0 && c.name.contains(": ") ? 0 : UserDefaults.standard.integer(forKey: resumeKey(c)) }
     func forgetResume(_ c: Channel) { UserDefaults.standard.removeObject(forKey: resumeKey(c)) }
     func remember(_ c: Channel, seconds: Int, position: Float) {
-        guard c.kind != .live, seconds > 0 else { return }
+        guard c.kind != .live, seconds > 0, !(c.id < 0 && c.name.contains(": ")) else { return }
         UserDefaults.standard.set(position > 0.95 ? 0 : seconds, forKey: resumeKey(c))
     }
 
@@ -206,9 +210,22 @@ enum SourceList {
 
     /// Timed programmes for the guide grid, from XMLTV or Xtream.
     func programmes(for c: Channel) async -> [Programme] {
-        if c.cmd != nil { return await portal?.guide(c.url.lastPathComponent) ?? [] }
+        if c.cmd != nil { return shifted(await portal?.guide(c.url.lastPathComponent) ?? []) }
         guard var s = source else { return [] }
-        if s.user.isEmpty { return epg[c.epgID ?? ""] ?? [] }
+        if s.user.isEmpty { return (epg[c.epgID ?? ""] ?? []).filter { $0.stop > Date() } }
+        if !s.address.contains("://") { s.address = "http://" + s.address }
+        while s.address.hasSuffix("/") { s.address.removeLast() }
+        return shifted(await listings(for: c).filter { $0.stop > Date() })
+    }
+
+    private func shifted(_ list: [Programme]) -> [Programme] {
+        let hours = Double(source?.offset ?? 0) * 3600
+        return list.map { Programme(start: $0.start.addingTimeInterval(hours), stop: $0.stop.addingTimeInterval(hours), title: $0.title) }
+    }
+
+    /// Every programme an Xtream server lists for a channel, past ones included.
+    func listings(for c: Channel) async -> [Programme] {
+        guard var s = source, !s.user.isEmpty else { return [] }
         if !s.address.contains("://") { s.address = "http://" + s.address }
         while s.address.hasSuffix("/") { s.address.removeLast() }
         let id = c.url.deletingPathExtension().lastPathComponent
@@ -217,7 +234,7 @@ enum SourceList {
               let list = root["epg_listings"] as? [[String: Any]] else { return [] }
         return list.compactMap { item in
             guard let start = Double("\(item["start_timestamp"] ?? "")"),
-                  let stop = Double("\(item["stop_timestamp"] ?? "")"), stop > Date().timeIntervalSince1970,
+                  let stop = Double("\(item["stop_timestamp"] ?? "")"),
                   let title = (item["title"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
             return Programme(start: Date(timeIntervalSince1970: start), stop: Date(timeIntervalSince1970: stop),
                              title: String(decoding: title, as: UTF8.self))

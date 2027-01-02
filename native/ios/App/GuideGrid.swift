@@ -26,6 +26,7 @@ struct GuideView: View {
         }
         .listStyle(.plain)
         .navigationTitle("TV guide")
+        .webStyle()
     }
 }
 

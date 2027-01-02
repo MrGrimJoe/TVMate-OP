@@ -15,15 +15,27 @@ struct Channel: Identifiable, Hashable, Codable {
     var info: String? = nil
     var drm: DRM? = nil
     var adult: Bool? = nil
+    var archiveDays: Int? = nil
+    var catchupMode: String? = nil
+    var catchupSource: String? = nil
 }
 
 enum Catalog {
     static func m3u(_ text: String) -> [Channel] {
         var out: [Channel] = [], name = "", group = "Other", logo: URL?, epgID: String?
         var kodi: [String: String] = [:]
+        var mode: String?, template: String?, days = 0
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#EXTINF") {
+                func attribute(_ key: String) -> String? {
+                    guard let r = line.range(of: key + "=\"", options: .caseInsensitive) else { return nil }
+                    return String(line[r.upperBound...].prefix { $0 != "\"" })
+                }
+                mode = attribute("catchup")?.lowercased()
+                if mode == "none" || mode == "" { mode = nil }
+                template = attribute("catchup-source")
+                days = Int(attribute("catchup-days") ?? "") ?? 0
                 // The title follows the first comma that is outside quotes.
                 var quoted = false
                 if let i = line.indices.first(where: { j in
@@ -45,6 +57,8 @@ enum Catalog {
             } else if !line.isEmpty, !line.hasPrefix("#"), let url = URL(string: line) {
                 out.append(Channel(id: out.count, name: name.isEmpty ? line : name,
                                    group: group.isEmpty ? "Other" : group, url: url, kind: kind(url), logo: logo, epgID: epgID, drm: DRM.kodi(kodi)))
+                if let mode { out[out.count - 1].catchupMode = mode; out[out.count - 1].catchupSource = template; out[out.count - 1].archiveDays = max(1, days) }
+                mode = nil; template = nil; days = 0
                 kodi = [:]
                 name = ""; group = "Other"; logo = nil; epgID = nil
             }
@@ -67,6 +81,12 @@ enum Catalog {
         if url.path.contains("/series/") { return .series }
         if url.path.contains("/movie/") || ["mkv", "mp4", "avi"].contains(url.pathExtension.lowercased()) { return .movie }
         return .live
+    }
+
+    /// Most panels report days, some hours, as in src/catchup/catchup.ts.
+    static func days(_ raw: Any?) -> Int {
+        let n = Int("\(raw ?? "")") ?? 0
+        return n <= 0 ? 1 : n > 31 ? max(1, Int((Double(n) / 24).rounded())) : n
     }
 
     static func rows(_ d: Data) throws -> [[String: Any]] {
@@ -95,7 +115,8 @@ enum Catalog {
                            group: groups["\(item["category_id"] ?? "")"] ?? "Other", url: url,
                            kind: kind, seriesID: kind == .series ? sid : nil,
                            logo: (item[kind == .series ? "cover" : "stream_icon"] as? String).flatMap { URL(string: $0) },
-                           adult: "\(item["is_adult"] ?? "")" == "1")
+                           adult: "\(item["is_adult"] ?? "")" == "1",
+                           archiveDays: kind == .live && "\(item["tv_archive"] ?? "")" == "1" ? days(item["tv_archive_duration"]) : nil)
         }
     }
 

@@ -44,6 +44,7 @@ struct SignInView: View {
     @State private var s = Source()
     @State private var provider = false
     var adding = false
+    var editing: Source? = nil
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         if adding { form } else { NavigationStack { form } }
@@ -57,11 +58,17 @@ struct SignInView: View {
                     if provider {
                         TextField("Username (Xtream)", text: $s.user)
                         SecureField("Password", text: $s.pass)
-                        TextField("MAC address (Stalker)", text: Binding(get: { s.mac ?? "" }, set: { s.mac = $0 }))
+                        TextField("Name (optional)", text: Binding(get: { s.name ?? "" }, set: { s.name = $0.isEmpty ? nil : $0 }))
+                    TextField("XMLTV guide address (playlists)", text: Binding(get: { s.guide ?? "" }, set: { s.guide = $0.isEmpty ? nil : $0 }))
+                    GuideOffsetPicker(hours: Binding(get: { s.offset ?? 0 }, set: { s.offset = $0 }))
+                    TextField("MAC address (Stalker)", text: Binding(get: { s.mac ?? "" }, set: { s.mac = $0 }))
                     }
                     Button { Task {
                         await store.load(s)
-                        if adding && store.error == nil { dismiss() }
+                        if adding && store.error == nil {
+                            if let old = editing, !old.sameAccount(s) { store.sources.removeAll { $0.sameAccount(old) } }
+                            dismiss()
+                        }
                     } } label: {
                         Text(store.loading ? "Loading…" : "Continue").frame(maxWidth: .infinity)
                     }
@@ -77,6 +84,7 @@ struct SignInView: View {
                     if let e = store.error { Text(e).foregroundStyle(.red) }
                 }
                 .padding()
+                .onAppear { if let editing, s == Source() { s = editing; provider = true } }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 #if !os(tvOS)
@@ -84,6 +92,16 @@ struct SignInView: View {
                 #endif
             }
             .background(.black)
+    }
+}
+
+/// Hours to move the guide by. tvOS has no Stepper.
+struct GuideOffsetPicker: View {
+    @Binding var hours: Int
+    var body: some View {
+        Picker("Guide time correction", selection: $hours) {
+            ForEach(-12...12, id: \.self) { Text("\($0) h").tag($0) }
+        }.pickerStyle(.menu)
     }
 }
 
@@ -197,6 +215,7 @@ struct SettingsView: View {
                 NavigationLink("About") { AboutView() }
             }
             .navigationTitle("Settings")
+        .webStyle()
     }
 }
 
@@ -218,12 +237,15 @@ struct SourcesView: View {
             ForEach(store.sources, id: \.self) { s in
                 Button { Task { await store.use(s) } } label: {
                     HStack {
-                        Text(s.title)
+                        Text(s.name ?? s.title)
                         Spacer()
                         if store.source?.sameAccount(s) == true { Image(systemName: "checkmark") }
                     }
                 }
-                .contextMenu { Button("Remove") { Task { await store.remove(s) } } }
+                .contextMenu {
+                    NavigationLink("Edit") { SignInView(adding: true, editing: s) }
+                    Button("Remove") { Task { await store.remove(s) } }
+                }
             }
             NavigationLink("Add a source") { SignInView(adding: true) }
             if store.loading { ProgressView() }
@@ -249,6 +271,8 @@ struct PlayerView: View {
     @State private var tracks = false
     @State private var schedule: [String] = []
     @State private var showSchedule = false
+    @State private var past: [Programme] = []
+    @State private var showPast = false
     @State private var position = 0.0
     @State private var seeking = false
     @State private var speed: Float = 1
@@ -289,7 +313,7 @@ struct PlayerView: View {
                 }.padding(.horizontal)
             }
             #endif
-            controls.padding()
+            controls.padding().webStyle()
             }
         }
         .background(.black)
@@ -301,6 +325,17 @@ struct PlayerView: View {
         #endif
         .task(id: now) { await start(now) }
         .sheet(isPresented: $showSchedule) { List(schedule, id: \.self) { Text($0) } }
+        .sheet(isPresented: $showPast) {
+            List {
+                if past.isEmpty { Text("The provider lists no earlier programmes.") }
+                ForEach(past, id: \.start) { p in
+                    Button("\(p.start.formatted(date: .abbreviated, time: .shortened))  \(p.title)") {
+                        showPast = false
+                        if let replay = store.catchup(now, p) { position = 0; attempts = 0; picked = replay }
+                    }
+                }
+            }
+        }
         .sheet(isPresented: $tracks) { NavigationStack { TracksView(player: player, title: now.name) } }
         .onChange(of: speed) { player.rate = $0 }
         .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty || $0 == "fill" ? nil : strdup($0); player.videoCropGeometry = $0 == "fill" ? strdup("16:9") : nil }
@@ -320,6 +355,11 @@ struct PlayerView: View {
             if now.kind == .live, let last = previous {
                 Button { save(); previous = now; attempts = 0; failure = nil; picked = last } label: { Image(systemName: "arrow.uturn.backward") }
                     .accessibilityLabel("Last channel")
+            }
+            if now.archiveDays != nil {
+                Button { Task { past = await store.pastProgrammes(for: now); showPast = true } } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }.accessibilityLabel("Catch-up")
             }
             if !guide.isEmpty {
                 Button { Task { schedule = await store.guide(for: now, full: true); showSchedule = true } } label: {

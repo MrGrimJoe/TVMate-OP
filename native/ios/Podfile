@@ -1,8 +1,4 @@
 platform :ios, '16.0'
-target 'TVMate' do
-  use_frameworks!
-  pod 'MobileVLCKit', '~> 3.6'
-end
 target 'TVMateTV' do
   platform :tvos, '17.0'
   use_frameworks!

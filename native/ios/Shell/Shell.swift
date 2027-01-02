@@ -2,16 +2,25 @@ import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
 import LocalAuthentication
+import AVFoundation
 import MobileVLCKit
 
 @main struct ShellApp: App {
+    @StateObject private var host = Host()
+    // Lets sound carry on, and web video stay in picture-in-picture, outside the app.
+    init() { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
     var body: some Scene {
-        WindowGroup { Web().ignoresSafeArea(.keyboard).background(.black).preferredColorScheme(.dark) }
+        WindowGroup {
+            Web(host: host).ignoresSafeArea(.keyboard).background(.black).preferredColorScheme(.dark)
+                .statusBarHidden(host.immersive)
+                .persistentSystemOverlays(host.immersive ? .hidden : .automatic)
+        }
     }
 }
 
 struct Web: UIViewRepresentable {
-    func makeCoordinator() -> Host { Host() }
+    let host: Host
+    func makeCoordinator() -> Host { host }
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
@@ -47,7 +56,8 @@ final class Files: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
 }
 
-@MainActor final class Host: NSObject, WKScriptMessageHandler {
+@MainActor final class Host: NSObject, ObservableObject, WKScriptMessageHandler {
+    @Published var immersive = false
     weak var web: WKWebView?
     private var playing: (model: Playing, screen: UIViewController)?
 
@@ -71,6 +81,7 @@ final class Files: NSObject, WKURLSchemeHandler {
                 catch { send(["id": id, "ok": false, "error": "Network request failed"]) }
             }
         case "play": play(id, msg)
+        case "immersive": immersive = msg["on"] as? Bool ?? false
         case "playerError": playing?.model.status = msg["text"] as? String ?? ""
         case "subResults": playing?.model.show(msg["items"] as? [[String: Any]] ?? [])
         case "subText": playing?.model.use(msg["text"] as? String ?? "")
