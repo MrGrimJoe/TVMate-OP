@@ -24,6 +24,31 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
+  TVMateWeb:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources:
+      - Shell
+      - App/Player.swift
+      - path: web
+        type: folder
+    info:
+      path: Info-web.plist
+      properties:
+        CFBundleDisplayName: TVMate Web
+        UILaunchScreen: {}
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
+        NSFaceIDUsageDescription: TVMate asks you to unlock for the parental lock.
+        NSCameraUsageDescription: TVMate scans the code shown on your TV.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mrmib.tvmate.web
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
   TVMateTV:
     type: application
     platform: tvOS

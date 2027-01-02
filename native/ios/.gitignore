@@ -1,0 +1,5 @@
+web/
+*.xcworkspace
+*.xcodeproj
+Pods/
+build/

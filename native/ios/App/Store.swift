@@ -12,6 +12,18 @@ struct Source: Codable {
     @Published var loading = false
     @Published var source: Source? = Keychain.load()
 
+    #if DEBUG
+    // Made-up channels, only for the screenshots taken by the build.
+    init() {
+        guard UserDefaults.standard.bool(forKey: "demo") else { return }
+        source = Source(address: "demo")
+        channels = Catalog.m3u(["News,City News", "News,World 24", "Sports,Match Day", "Kids,Toon Time"].map {
+            let p = $0.split(separator: ",")
+            return "#EXTINF:-1 group-title=\"\(p[0])\",\(p[1])\nhttps://example.com/a.m3u8"
+        }.joined(separator: "\n"))
+    }
+    #endif
+
     func load(_ s: Source) async {
         loading = true; error = nil
         defer { loading = false }

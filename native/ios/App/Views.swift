@@ -23,24 +23,37 @@ import MobileVLCKit
 struct SignInView: View {
     @EnvironmentObject var store: Store
     @State private var s = Source()
+    @State private var provider = false
     var body: some View {
         NavigationStack {
-            Form {
-                TextField("Playlist or server address", text: $s.address).keyboardType(.URL)
-                Section("Xtream login (leave empty for M3U)") {
-                    TextField("Username", text: $s.user)
-                    SecureField("Password", text: $s.pass)
-                }
-                Section("Stalker portal (leave empty otherwise)") {
-                    TextField("MAC address", text: Binding(get: { s.mac ?? "" }, set: { s.mac = $0 }))
-                }
-                Button(store.loading ? "Loading…" : "Continue") { Task { await store.load(s) } }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("What do you\nwant to watch?").font(.largeTitle.bold()).padding(.top, 30)
+                    TextField("Playlist, provider or stream address", text: $s.address).keyboardType(.URL)
+                    if provider {
+                        TextField("Username (Xtream)", text: $s.user)
+                        SecureField("Password", text: $s.pass)
+                        TextField("MAC address (Stalker)", text: Binding(get: { s.mac ?? "" }, set: { s.mac = $0 }))
+                    }
+                    Button { Task { await store.load(s) } } label: {
+                        Text(store.loading ? "Loading…" : "Continue").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
                     .disabled(s.address.isEmpty || store.loading)
-                if let e = store.error { Text(e).foregroundStyle(.red) }
+                    Button("Sign in to a provider") { provider.toggle() }.padding(.top, 20)
+                    #if os(tvOS)
+                    NavigationLink("Sign in with your phone") { PairView() }
+                    #endif
+                    if let e = store.error { Text(e).foregroundStyle(.red) }
+                }
+                .padding()
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                #if !os(tvOS)
+                .textFieldStyle(.roundedBorder)
+                #endif
             }
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .navigationTitle("TVMate")
+            .background(.black)
         }
     }
 }
@@ -215,55 +228,6 @@ struct PlayerView: View {
     private func toggle() { paused ? player.play() : player.pause(); paused.toggle() }
 }
 
-struct TracksView: View {
-    let player: VLCMediaPlayer
-    @State private var subtitle: Int32 = -1
-    @State private var audio: Int32 = -1
-    @State private var delay = 0.0
-    @State private var importing = false
-
-    private func list(_ ids: [Any], _ names: [Any]) -> [(id: Int32, name: String)] {
-        zip(ids, names).compactMap { i, n in
-            guard let i = i as? NSNumber, let n = n as? String else { return nil }
-            return (i.int32Value, n)
-        }
-    }
-
-    var body: some View {
-        Form {
-            Picker("Subtitles", selection: $subtitle) {
-                ForEach(list(player.videoSubTitlesIndexes, player.videoSubTitlesNames), id: \.id) { Text($0.name).tag($0.id) }
-            }.pickerStyle(.inline)
-            #if !os(tvOS)
-            Button("Add subtitle file…") { importing = true }
-            Stepper("Subtitle delay: \(delay, specifier: "%.1f") s", value: $delay, in: -30...30, step: 0.5)
-            #endif
-            Picker("Audio", selection: $audio) {
-                ForEach(list(player.audioTrackIndexes, player.audioTrackNames), id: \.id) { Text($0.name).tag($0.id) }
-            }.pickerStyle(.inline)
-        }
-        .onAppear {
-            subtitle = player.currentVideoSubTitleIndex
-            audio = player.currentAudioTrackIndex
-            delay = Double(player.currentVideoSubTitleDelay) / 1_000_000
-        }
-        .onChange(of: subtitle) { player.currentVideoSubTitleIndex = $0 }
-        .onChange(of: audio) { player.currentAudioTrackIndex = $0 }
-        .onChange(of: delay) { player.currentVideoSubTitleDelay = Int($0 * 1_000_000) }
-        #if !os(tvOS)
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
-            guard let file = try? result.get(), file.startAccessingSecurityScopedResource() else { return }
-            defer { file.stopAccessingSecurityScopedResource() }
-            // VLC reads the file later, so keep our own copy.
-            let copy = FileManager.default.temporaryDirectory.appendingPathComponent(file.lastPathComponent)
-            try? FileManager.default.removeItem(at: copy)
-            guard (try? FileManager.default.copyItem(at: file, to: copy)) != nil else { return }
-            player.addPlaybackSlave(copy, type: .subtitle, enforce: true)
-        }
-        #endif
-    }
-}
-
 struct LinkView: View {
     @EnvironmentObject var store: Store
     @State private var name = ""
@@ -315,6 +279,10 @@ struct ProfilesView: View {
 struct LockView: View {
     @EnvironmentObject var store: Store
     @AppStorage("pin") private var pin = ""
+    // Set when the PIN came from a phone.
+    @AppStorage("pinHash") private var pinHash = ""
+    private var hasPin: Bool { !pin.isEmpty || !pinHash.isEmpty }
+    private func right(_ entry: String) -> Bool { pin.isEmpty ? PinHash.matches(entry, pinHash) : entry == pin }
     @State private var entry = ""
     @State private var open = false
     #if os(tvOS)
@@ -335,14 +303,14 @@ struct LockView: View {
                                             set: { if $0 { store.locked.insert(g) } else { store.locked.remove(g) } }))
                 }
             } else {
-                SecureField(pin.isEmpty ? "Choose a PIN (4 digits or more)" : "PIN", text: $entry).keyboardType(.numberPad)
+                SecureField(!hasPin ? "Choose a PIN (4 digits or more)" : "PIN", text: $entry).keyboardType(.numberPad)
                 Button("Continue") {
-                    if !pin.isEmpty { open = entry == pin }
+                    if hasPin { open = right(entry) }
                     else if entry.count >= 4 { pin = entry; open = true }
                     entry = ""
-                }.disabled(pin.isEmpty && !unlocked)
+                }.disabled(!hasPin && !unlocked)
                 #if !os(tvOS)
-                if !pin.isEmpty { Button("Use this device's passcode or Face ID") { Task { open = await unlock() } } }
+                if hasPin { Button("Use this device's passcode or Face ID") { Task { open = await unlock() } } }
                 else if !unlocked { Button("Unlock this device to make a PIN") { Task { unlocked = await unlock() } } }
                 #endif
             }
@@ -350,12 +318,3 @@ struct LockView: View {
     }
 }
 
-struct VideoSurface: UIViewRepresentable {
-    let player: VLCMediaPlayer
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView()
-        player.drawable = view
-        return view
-    }
-    func updateUIView(_ view: UIView, context: Context) {}
-}
