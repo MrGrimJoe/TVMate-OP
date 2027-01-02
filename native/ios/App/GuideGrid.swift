@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Channels down the side, a two-hour window of programmes across.
 struct GuideView: View {
+    init() {}
     @EnvironmentObject var store: Store
     @State private var from = GuideView.halfHour()
     static func halfHour() -> Date { Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 1800).rounded(.down) * 1800) }

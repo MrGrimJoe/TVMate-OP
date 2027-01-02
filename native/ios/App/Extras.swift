@@ -46,6 +46,7 @@ func isSnapshot(_ url: URL) -> Bool {
 
 /// A still-picture camera, fetched again every two seconds.
 struct SnapshotView: View {
+    init(url: URL) { self.url = url }
     let url: URL
     @State private var image: UIImage?
     @State private var message = "Loading…"
@@ -70,6 +71,10 @@ struct SnapshotView: View {
 
 /// OpenSubtitles search, as in src/media/onlineSubtitles.ts.
 struct SubtitleSearch: View {
+    init(onPick: @escaping (URL) -> Void, query: String) {
+        self.onPick = onPick
+        _query = State(initialValue: query)
+    }
     static var key: String { Bundle.main.object(forInfoDictionaryKey: "TVMateSubtitleKey") as? String ?? "" }
     let onPick: (URL) -> Void
     @State var query: String

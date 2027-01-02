@@ -7,6 +7,7 @@ import MobileVLCKit
 #endif
 
 struct TracksView: View {
+    init(player: VLCMediaPlayer, title: String = "") { self.player = player; self.title = title }
     let player: VLCMediaPlayer
     var title = ""
     @State private var subtitle: Int32 = -1

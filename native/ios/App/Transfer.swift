@@ -126,6 +126,7 @@ private struct Scanner: UIViewControllerRepresentable {
 }
 
 struct TransferSections: View {
+    init() {}
     @EnvironmentObject var store: Store
     @AppStorage("pinHash") private var pinHash = ""
     @State private var scanning = false

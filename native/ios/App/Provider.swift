@@ -77,6 +77,7 @@ enum ProviderAPI {
 }
 
 struct InvitationView: View {
+    init() {}
     @EnvironmentObject var store: Store
     @State private var link = ""
     @State private var invite: [String: Any]?

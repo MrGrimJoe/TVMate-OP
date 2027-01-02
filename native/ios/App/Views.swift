@@ -240,6 +240,7 @@ struct PlayerView: View {
     @State private var sleepMinutes = 0
     @State private var sleepAt: Date?
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    @State private var visible = true
     @State private var attempts = 0
     @State private var stalled = 0
     @State private var lastTime: Int32 = -1
@@ -278,7 +279,8 @@ struct PlayerView: View {
         .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty ? nil : strdup($0) }
         .onChange(of: sleepMinutes) { sleepAt = $0 == 0 ? nil : Date().addingTimeInterval(Double($0) * 60) }
         .onReceive(clock) { _ in tick() }
-        .onDisappear { failure = nil; save(); player.stop() }
+        .onAppear { visible = true }
+        .onDisappear { visible = false; failure = nil; save(); player.stop() }
     }
 
     private var controls: some View {
@@ -292,6 +294,9 @@ struct PlayerView: View {
                 Button { Task { schedule = await store.guide(for: now, full: true); showSchedule = true } } label: {
                     Image(systemName: "list.bullet")
                 }
+            }
+            if let url = NativePlayer.address(now) {
+                NavigationLink { NativePlayer(url: url).ignoresSafeArea() } label: { Image(systemName: "pip.enter") }
             }
             Button { tracks = true } label: { Image(systemName: "captions.bubble") }
             options
@@ -355,6 +360,8 @@ struct PlayerView: View {
     }
 
     private func tick() {
+        // Nothing is retried while another screen covers this one.
+        guard visible else { return }
         if !seeking && player.isPlaying { position = Double(player.position) }
         let time = player.time.intValue
         if time != lastTime { stalled = 0; lastTime = time } else if !paused { stalled += 1 }

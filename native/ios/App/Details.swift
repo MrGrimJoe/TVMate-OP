@@ -26,6 +26,7 @@ struct Details {
 }
 
 struct DetailsView: View {
+    init(item: Channel, queue: [Channel] = []) { self.item = item; self.queue = queue }
     let item: Channel
     var queue: [Channel] = []
     @EnvironmentObject var store: Store
