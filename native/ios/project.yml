@@ -13,6 +13,7 @@ targets:
       path: Info.plist
       properties:
         UILaunchScreen: {}
+        TVMateAPIURL: $(TVMATE_API_URL)
         NSCameraUsageDescription: TVMate uses the camera to scan the code shown on your TV.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppTransportSecurity:
@@ -59,6 +60,7 @@ targets:
       path: Info-tvOS.plist
       properties:
         UILaunchScreen: {}
+        TVMateAPIURL: $(TVMATE_API_URL)
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.

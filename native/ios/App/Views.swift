@@ -172,6 +172,7 @@ struct SettingsView: View {
                     Toggle("Continue watching", isOn: $recent)
                     Toggle("Favourites", isOn: $favourites)
                 }
+                if !ProviderAPI.base.isEmpty { NavigationLink("Add from a provider invitation") { InvitationView() } }
                 #if os(iOS)
                 TransferSections()
                 #endif
