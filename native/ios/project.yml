@@ -35,6 +35,7 @@ targets:
     sources:
       - Shell
       - App/Player.swift
+      - App/Extras.swift
       - path: web
         type: folder
     info:
