@@ -114,7 +114,10 @@ enum SourceList {
     }
 
     /// Films and series arrive after live TV, so channels are usable at once.
+    private var libraryRun = 0
     private func loadLibrary(_ p: Stalker, _ s: Source) async {
+        libraryRun += 1
+        let run = libraryRun
         var seen = Set<URL>()
         for type in ["vod", "series"] {
             let names = await p.categories(type)
@@ -123,7 +126,7 @@ enum SourceList {
             while !queue.isEmpty {
                 let category = queue.removeFirst()
                 for n in 1...2000 {
-                    guard let r = try? await p.page(type, category, n, names), source == s else { break }
+                    guard let r = try? await p.page(type, category, n, names), source == s, run == libraryRun else { break }
                     for var c in r.items where seen.insert(c.url).inserted {
                         c = Channel(id: channels.count + pending.count, name: c.name, group: c.group, url: c.url,
                                     kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo)
@@ -133,7 +136,7 @@ enum SourceList {
                     if !r.more { break }
                 }
                 channels += pending; pending = []
-                guard source == s else { return }
+                guard source == s, run == libraryRun else { return }
                 // Some portals return nothing for "all" and list only by category.
                 if category == "*" && !channels.contains(where: { $0.url.host == type }) {
                     queue = names.keys.filter { $0 != "*" }
