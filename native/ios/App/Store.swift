@@ -1,9 +1,33 @@
 import Foundation
 import Security
 
-struct Source: Codable {
+struct Source: Codable, Hashable {
     var address = "", user = "", pass = ""
     var mac: String? = nil
+
+    var title: String {
+        let host = URL(string: address.contains("://") ? address : "http://" + address)?.host ?? address
+        return user.isEmpty ? host : "\(user) at \(host)"
+    }
+    func sameAccount(_ o: Source) -> Bool { address == o.address && user == o.user && mac == o.mac }
+}
+
+enum SourceList {
+    private static let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                               kSecAttrService as String: "tvmate.sources"]
+    static func save(_ list: [Source]) {
+        SecItemDelete(query as CFDictionary)
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        SecItemAdd(query.merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+    }
+    static func load() -> [Source] {
+        var item: CFTypeRef?
+        let q = query.merging([kSecReturnData as String: true]) { $1 }
+        if SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data,
+           let list = try? JSONDecoder().decode([Source].self, from: data) { return list }
+        // Carries over the single connection saved by earlier builds.
+        return Keychain.load().map { [$0] } ?? []
+    }
 }
 
 @MainActor final class Store: ObservableObject {
@@ -24,7 +48,22 @@ struct Source: Codable {
     }
     #endif
 
+    @Published var sources = SourceList.load() { didSet { SourceList.save(sources) } }
+
+    func use(_ s: Source) async {
+        source = s; Keychain.save(s); channels = []
+        await load(s)
+    }
+
+    func remove(_ s: Source) async {
+        sources.removeAll { $0.sameAccount(s) }
+        guard source?.sameAccount(s) == true else { return }
+        if let next = sources.first { await use(next) } else { signOut() }
+    }
+
     func load(_ s: Source) async {
+        let previous = channels
+        epg = [:]
         loading = true; error = nil
         defer { loading = false }
         do {
@@ -35,7 +74,16 @@ struct Source: Codable {
                 channels = try await connection.channels()
                 portal = connection
             } else if s.user.isEmpty {
-                channels = Catalog.m3u(String(decoding: try await get(address), as: UTF8.self))
+                let text = String(decoding: try await get(address), as: UTF8.self)
+                channels = Catalog.m3u(text)
+                if let guide = Catalog.guideURL(text) {
+                    // In the background, so a large guide does not hold up the channels.
+                    Task {
+                        guard let data = try? await get(guide) else { return }
+                        let parsed = await Task.detached { XMLTV.parse(data) }.value
+                        if source?.address == s.address { epg = parsed }
+                    }
+                }
             } else {
                 while address.hasSuffix("/") { address.removeLast() }
                 var server = s; server.address = address
@@ -54,8 +102,13 @@ struct Source: Codable {
                 }
                 channels = all
             }
-            if channels.isEmpty { error = "No channels found at that address." }
-            else { source = s; Keychain.save(s) }
+            if channels.isEmpty {
+                channels = previous
+                error = "No channels found at that address."
+            } else {
+                source = s; Keychain.save(s)
+                if let i = sources.firstIndex(where: { $0.sameAccount(s) }) { sources[i] = s } else { sources.append(s) }
+            }
         } catch { self.error = error.localizedDescription }
     }
 
@@ -106,7 +159,13 @@ struct Source: Codable {
 
     /// Now and next programme titles. Xtream only.
     func guide(for c: Channel, full: Bool = false) async -> [String] {
-        guard c.kind == .live, c.id >= 0, c.cmd == nil, var s = source, !s.user.isEmpty else { return [] }
+        guard c.kind == .live, c.id >= 0, c.cmd == nil, var s = source else { return [] }
+        if s.user.isEmpty {
+            let list = (epg[c.epgID ?? ""] ?? []).filter { $0.stop > Date() }
+            return (full ? list : Array(list.prefix(2))).map {
+                full ? "\($0.start.formatted(date: .omitted, time: .shortened))  \($0.title)" : $0.title
+            }
+        }
         if !s.address.contains("://") { s.address = "http://" + s.address }
         while s.address.hasSuffix("/") { s.address.removeLast() }
         let id = c.url.deletingPathExtension().lastPathComponent
@@ -125,13 +184,29 @@ struct Source: Codable {
 
     private var portal: Stalker?
     @Published var locked = Set(UserDefaults.standard.stringArray(forKey: "locked") ?? []) {
-        didSet { UserDefaults.standard.set(Array(locked), forKey: "locked") }
+        didSet {
+            UserDefaults.standard.set(Array(locked), forKey: "locked")
+            // History is cleared so a newly locked title cannot be replayed from Home.
+            if !locked.subtracting(oldValue).isEmpty { History.clear() }
+        }
     }
 
     func playURL(_ c: Channel) async throws -> URL {
         guard let cmd = c.cmd else { return c.url }
         guard let portal else { throw URLError(.userAuthenticationRequired) }
         return try await portal.link(cmd)
+    }
+
+    @Published var epg: [String: [Programme]] = [:]
+
+    private var historyAccount: String { "\(profile)|\(source?.title ?? "")" }
+    func recent() -> [Channel] { History.load(historyAccount) }
+    func record(_ c: Channel) {
+        guard c.id >= 0 else { return }
+        var list = recent()
+        list.removeAll { $0.url == c.url }
+        list.insert(c, at: 0)
+        History.save(Array(list.prefix(20)), historyAccount)
     }
 
     func signOut() { source = nil; channels = []; Keychain.save(nil) }
@@ -180,4 +255,25 @@ enum LinkStore {
         guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return [] }
         return (try? JSONDecoder().decode([SavedLink].self, from: data)) ?? []
     }
+}
+
+/// Recently watched. In the Keychain because play addresses can contain the password.
+enum History {
+    private static let service: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                                 kSecAttrService as String: "tvmate.recent"]
+    private static func query(_ account: String) -> [String: Any] {
+        service.merging([kSecAttrAccount as String: account]) { $1 }
+    }
+    static func save(_ list: [Channel], _ account: String) {
+        SecItemDelete(query(account) as CFDictionary)
+        guard let data = try? JSONEncoder().encode(list) else { return }
+        SecItemAdd(query(account).merging([kSecValueData as String: data]) { $1 } as CFDictionary, nil)
+    }
+    static func load(_ account: String) -> [Channel] {
+        var item: CFTypeRef?
+        let q = query(account).merging([kSecReturnData as String: true]) { $1 }
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return [] }
+        return (try? JSONDecoder().decode([Channel].self, from: data)) ?? []
+    }
+    static func clear() { SecItemDelete(service as CFDictionary) }
 }

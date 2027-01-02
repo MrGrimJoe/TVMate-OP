@@ -1,8 +1,8 @@
 import Foundation
 
-enum Kind: String, CaseIterable { case live = "Live TV", movie = "Movies", series = "Series" }
+enum Kind: String, CaseIterable, Codable { case live = "Live TV", movie = "Movies", series = "Series" }
 
-struct Channel: Identifiable, Hashable {
+struct Channel: Identifiable, Hashable, Codable {
     let id: Int
     let name: String
     let group: String
@@ -10,11 +10,13 @@ struct Channel: Identifiable, Hashable {
     var kind = Kind.live
     var seriesID: String? = nil
     var cmd: String? = nil
+    var logo: URL? = nil
+    var epgID: String? = nil
 }
 
 enum Catalog {
     static func m3u(_ text: String) -> [Channel] {
-        var out: [Channel] = [], name = "", group = "Other"
+        var out: [Channel] = [], name = "", group = "Other", logo: URL?, epgID: String?
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#EXTINF") {
@@ -24,16 +26,33 @@ enum Catalog {
                     if line[j] == "\"" { quoted.toggle() }
                     return line[j] == "," && !quoted
                 }) { name = String(line[line.index(after: i)...]) }
+                if let r = line.range(of: "tvg-id=\"") {
+                    epgID = String(line[r.upperBound...].prefix { $0 != "\"" })
+                }
+                if let r = line.range(of: "tvg-logo=\"") {
+                    logo = URL(string: String(line[r.upperBound...].prefix { $0 != "\"" }))
+                }
                 if let r = line.range(of: "group-title=\"") {
                     group = String(line[r.upperBound...].prefix { $0 != "\"" })
                 }
             } else if !line.isEmpty, !line.hasPrefix("#"), let url = URL(string: line) {
                 out.append(Channel(id: out.count, name: name.isEmpty ? line : name,
-                                   group: group.isEmpty ? "Other" : group, url: url, kind: kind(url)))
-                name = ""; group = "Other"
+                                   group: group.isEmpty ? "Other" : group, url: url, kind: kind(url), logo: logo, epgID: epgID))
+                name = ""; group = "Other"; logo = nil; epgID = nil
             }
         }
         return out
+    }
+
+    /// The guide address a playlist names in its first line.
+    static func guideURL(_ text: String) -> String? {
+        let head = text.prefix { !$0.isNewline }
+        for tag in ["url-tvg=\"", "x-tvg-url=\""] {
+            if let r = head.range(of: tag) {
+                return head[r.upperBound...].prefix { $0 != "\"" && $0 != "," }.description
+            }
+        }
+        return nil
     }
 
     static func kind(_ url: URL) -> Kind {
@@ -66,7 +85,8 @@ enum Catalog {
             guard let url = link(source, kind == .live ? "live" : kind == .movie ? "movie" : "series", file) else { return nil }
             return Channel(id: firstID + n, name: item["name"] as? String ?? sid,
                            group: groups["\(item["category_id"] ?? "")"] ?? "Other", url: url,
-                           kind: kind, seriesID: kind == .series ? sid : nil)
+                           kind: kind, seriesID: kind == .series ? sid : nil,
+                           logo: (item[kind == .series ? "cover" : "stream_icon"] as? String).flatMap { URL(string: $0) })
         }
     }
 

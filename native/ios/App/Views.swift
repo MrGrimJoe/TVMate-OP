@@ -24,6 +24,8 @@ struct SignInView: View {
     @EnvironmentObject var store: Store
     @State private var s = Source()
     @State private var provider = false
+    var adding = false
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -35,7 +37,10 @@ struct SignInView: View {
                         SecureField("Password", text: $s.pass)
                         TextField("MAC address (Stalker)", text: Binding(get: { s.mac ?? "" }, set: { s.mac = $0 }))
                     }
-                    Button { Task { await store.load(s) } } label: {
+                    Button { Task {
+                        await store.load(s)
+                        if adding && store.error == nil { dismiss() }
+                    } } label: {
                         Text(store.loading ? "Loading…" : "Continue").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -60,14 +65,17 @@ struct SignInView: View {
 
 struct LibraryView: View {
     @EnvironmentObject var store: Store
+    // The screenshot build opens on the channel list.
+    @State private var tab = UserDefaults.standard.bool(forKey: "demo") ? "Live TV" : "Home"
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
+            HomeView().tabItem { Label("Home", systemImage: "house") }.tag("Home")
             ForEach(Kind.allCases, id: \.self) { kind in
                 ChannelsView(kind: kind).tabItem {
                     Label(kind.rawValue, systemImage: kind == .live ? "tv" : kind == .movie ? "film" : "rectangle.stack")
-                }
+                }.tag(kind.rawValue)
             }
-            LinkView().tabItem { Label("Link", systemImage: "link") }
+            LinkView().tabItem { Label("Link", systemImage: "link") }.tag("Link")
         }
         .task { if store.channels.isEmpty, let s = store.source { await store.load(s) } }
     }
@@ -81,15 +89,18 @@ struct ChannelsView: View {
     @State private var about = false
     @State private var lock = false
     @State private var people = false
+    @State private var sources = false
     var body: some View {
         let mine = store.channels.filter { $0.kind == kind && !store.locked.contains($0.group) }
         let shown = mine.filter {
             (group == "All" || $0.group == group) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search))
         }
+        let ordered = shown.sorted { store.favourites.contains(store.key($0)) && !store.favourites.contains(store.key($1)) }
         NavigationStack {
-            List(shown.sorted { store.favourites.contains(store.key($0)) && !store.favourites.contains(store.key($1)) }) { c in
+            List(ordered) { c in
                 NavigationLink(value: c) {
                     HStack {
+                        Logo(url: c.logo, tall: kind != .live)
                         Text(c.name)
                         if store.favourites.contains(store.key(c)) { Spacer(); Image(systemName: "star.fill") }
                     }
@@ -100,7 +111,7 @@ struct ChannelsView: View {
                 .searchable(text: $search)
                 .navigationTitle(group == "All" ? kind.rawValue : group)
                 .navigationDestination(for: Channel.self) { c in
-                    if c.seriesID == nil { PlayerView(channel: c) } else { EpisodesView(series: c) }
+                    if c.seriesID == nil { PlayerView(channel: c, queue: ordered) } else { EpisodesView(series: c) }
                 }
                 .overlay {
                     if store.loading { ProgressView() } else if let e = store.error { Text(e).padding() }
@@ -115,9 +126,10 @@ struct ChannelsView: View {
                         Button("Profiles") { people = true }
                         Button("Parental lock") { lock = true }
                         Button("About") { about = true }
-                        Button("Sign out") { store.signOut() }
+                        Button("Sources") { sources = true }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
+                .sheet(isPresented: $sources) { SourcesView() }
                 .sheet(isPresented: $lock) { LockView() }
                 .sheet(isPresented: $people) { ProfilesView() }
                 .sheet(isPresented: $about) {
@@ -135,12 +147,13 @@ struct ChannelsView: View {
 
 struct EpisodesView: View {
     let series: Channel
+    init(series: Channel) { self.series = series }
     @EnvironmentObject var store: Store
     @State private var episodes: [Channel] = []
     @State private var message: String? = "Loading…"
     var body: some View {
         List(episodes) { e in
-            NavigationLink { PlayerView(channel: e) } label: {
+            NavigationLink { PlayerView(channel: e, queue: episodes) } label: {
                 VStack(alignment: .leading) {
                     Text(e.name)
                     Text(e.group).font(.caption).foregroundStyle(.secondary)
@@ -158,9 +171,49 @@ struct EpisodesView: View {
     }
 }
 
+struct Logo: View {
+    let url: URL?
+    let tall: Bool
+    var body: some View {
+        if let url {
+            AsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.gray.opacity(0.2) }
+                .frame(width: 48, height: tall ? 68 : 36)
+        }
+    }
+}
+
+struct SourcesView: View {
+    @EnvironmentObject var store: Store
+    @State private var adding = false
+    var body: some View {
+        Form {
+            ForEach(store.sources, id: \.self) { s in
+                Button { Task { await store.use(s) } } label: {
+                    HStack {
+                        Text(s.title)
+                        Spacer()
+                        if store.source?.sameAccount(s) == true { Image(systemName: "checkmark") }
+                    }
+                }
+                .contextMenu { Button("Remove") { Task { await store.remove(s) } } }
+            }
+            Button("Add a source") { adding = true }
+            if store.loading { ProgressView() }
+            if let e = store.error { Text(e).foregroundStyle(.red) }
+        }
+        .sheet(isPresented: $adding) { SignInView(adding: true) }
+    }
+}
+
 struct PlayerView: View {
     let channel: Channel
+    let queue: [Channel]
+    init(channel: Channel, queue: [Channel] = []) {
+        self.channel = channel
+        self.queue = queue
+    }
     @EnvironmentObject var store: Store
+    @State private var picked: Channel?
     @State private var guide: [String] = []
     @State private var player = VLCMediaPlayer()
     @State private var paused = false
@@ -169,60 +222,115 @@ struct PlayerView: View {
     @State private var showSchedule = false
     @State private var position = 0.0
     @State private var seeking = false
+    @State private var speed: Float = 1
+    @State private var ratio = ""
+    @State private var sleepMinutes = 0
+    @State private var sleepAt: Date?
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private var now: Channel { picked ?? channel }
+
     var body: some View {
         VStack {
             VideoSurface(player: player)
             if !guide.isEmpty { Text(guide.joined(separator: "  •  next: ")).font(.caption) }
             #if !os(tvOS)
-            if channel.kind != .live {
+            if now.kind != .live {
                 Slider(value: $position) { editing in
                     seeking = editing
                     if !editing { player.position = Float(position) }
                 }.padding(.horizontal)
             }
             #endif
-            HStack(spacing: 40) {
-                if channel.kind != .live { Button { player.jumpBackward(10) } label: { Image(systemName: "gobackward.10") } }
-                Button { toggle() } label: { Image(systemName: paused ? "play.fill" : "pause.fill") }
-                if channel.kind != .live { Button { player.jumpForward(10) } label: { Image(systemName: "goforward.10") } }
-                if !guide.isEmpty {
-                    Button { Task { schedule = await store.guide(for: channel, full: true); showSchedule = true } } label: {
-                        Image(systemName: "list.bullet")
-                    }
-                }
-                Button { tracks = true } label: { Image(systemName: "captions.bubble") }
-            }.padding()
+            controls.padding()
         }
         .background(.black)
-        .navigationTitle(channel.name)
+        .navigationTitle(now.name)
         #if os(tvOS)
         .onPlayPauseCommand { toggle() }
         #else
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .task { guide = await store.guide(for: channel) }
+        .task(id: now) { await start(now) }
         .sheet(isPresented: $showSchedule) { List(schedule, id: \.self) { Text($0) } }
         .sheet(isPresented: $tracks) { TracksView(player: player) }
-        .onReceive(clock) { _ in
-            if !seeking { position = Double(player.position) }
-            // Saved as it plays, so closing the app keeps the place.
-            if player.isPlaying { store.remember(channel, seconds: Int(player.time.intValue) / 1000, position: player.position) }
+        .onChange(of: speed) { player.rate = $0 }
+        .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty ? nil : strdup($0) }
+        .onChange(of: sleepMinutes) { sleepAt = $0 == 0 ? nil : Date().addingTimeInterval(Double($0) * 60) }
+        .onReceive(clock) { _ in tick() }
+        .onDisappear { save(); player.stop() }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 30) {
+            if queue.count > 1 { Button { step(-1) } label: { Image(systemName: "backward.end.fill") } }
+            if now.kind != .live { Button { player.jumpBackward(10) } label: { Image(systemName: "gobackward.10") } }
+            Button { toggle() } label: { Image(systemName: paused ? "play.fill" : "pause.fill") }
+            if now.kind != .live { Button { player.jumpForward(10) } label: { Image(systemName: "goforward.10") } }
+            if queue.count > 1 { Button { step(1) } label: { Image(systemName: "forward.end.fill") } }
+            if !guide.isEmpty {
+                Button { Task { schedule = await store.guide(for: now, full: true); showSchedule = true } } label: {
+                    Image(systemName: "list.bullet")
+                }
+            }
+            Button { tracks = true } label: { Image(systemName: "captions.bubble") }
+            options
         }
-        .task {
-            guard let url = try? await store.playURL(channel), !Task.isCancelled else { return }
-            let media = VLCMedia(url: url)
-            if channel.cmd != nil { media.addOption(":http-user-agent=\(Stalker.agent)") }
-            let start = channel.kind == .live ? 0 : store.resumeSeconds(channel)
-            if start > 0 { media.addOption(":start-time=\(start)") }
-            player.media = media
-            player.play()
-            paused = false
+    }
+
+    private var options: some View {
+        Menu {
+            if now.kind != .live {
+                Picker("Speed", selection: $speed) {
+                    ForEach([Float(0.5), 1, 1.25, 1.5, 2], id: \.self) { Text("\($0.formatted())x").tag($0) }
+                }.pickerStyle(.menu)
+            }
+            Picker("Aspect ratio", selection: $ratio) {
+                Text("Original").tag("")
+                Text("16:9").tag("16:9")
+                Text("4:3").tag("4:3")
+            }.pickerStyle(.menu)
+            Picker("Sleep timer", selection: $sleepMinutes) {
+                ForEach([0, 15, 30, 60, 90], id: \.self) { Text($0 == 0 ? "Off" : "\($0) minutes").tag($0) }
+            }.pickerStyle(.menu)
+        } label: { Image(systemName: "gearshape") }
+    }
+
+    private func start(_ c: Channel) async {
+        guide = []
+        guide = await store.guide(for: c)
+        guard let url = try? await store.playURL(c), !Task.isCancelled else { return }
+        let media = VLCMedia(url: url)
+        if c.cmd != nil { media.addOption(":http-user-agent=\(Stalker.agent)") }
+        let from = c.kind == .live ? 0 : store.resumeSeconds(c)
+        if from > 0 { media.addOption(":start-time=\(from)") }
+        player.media = media
+        player.play()
+        player.rate = c.kind == .live ? 1 : speed
+        paused = false
+        store.record(c)
+    }
+
+    private func save() { store.remember(now, seconds: Int(player.time.intValue) / 1000, position: player.position) }
+
+    /// Channel up and down, or the previous and next episode.
+    private func step(_ by: Int) {
+        guard let i = queue.firstIndex(of: now) else { return }
+        var j = i + by
+        if now.kind == .live { j = (j + queue.count) % queue.count }
+        guard queue.indices.contains(j), queue[j].seriesID == nil else { return }
+        save()
+        player.stop()
+        position = 0
+        picked = queue[j]
+    }
+
+    private func tick() {
+        if !seeking { position = Double(player.position) }
+        if player.isPlaying { save() }
+        if let end = sleepAt, Date() > end {
+            player.pause(); paused = true; sleepMinutes = 0; sleepAt = nil
         }
-        .onDisappear {
-            store.remember(channel, seconds: Int(player.time.intValue) / 1000, position: player.position)
-            player.stop()
-        }
+        if now.kind == .series && player.state == .ended { step(1) }
     }
 
     private func toggle() { paused ? player.play() : player.pause(); paused.toggle() }
