@@ -172,6 +172,9 @@ struct SettingsView: View {
                     Toggle("Continue watching", isOn: $recent)
                     Toggle("Favourites", isOn: $favourites)
                 }
+                #if os(iOS)
+                TransferSections()
+                #endif
             }
             .navigationTitle("Settings")
         }

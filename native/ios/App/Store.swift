@@ -193,6 +193,11 @@ enum SourceList {
     // Keyed by kind and name, so no password-bearing address is stored.
     func key(_ c: Channel) -> String { "\(c.kind.rawValue)|\(c.group)|\(c.name)" }
 
+    func addFavourite(_ key: String) {
+        favourites.insert(key)
+        UserDefaults.standard.set(Array(favourites), forKey: "favourites" + profile)
+    }
+
     func toggleFavourite(_ c: Channel) {
         favourites.formSymmetricDifference([key(c)])
         UserDefaults.standard.set(Array(favourites), forKey: "favourites" + profile)
