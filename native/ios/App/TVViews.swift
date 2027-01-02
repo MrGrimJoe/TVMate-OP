@@ -6,12 +6,18 @@ import TVVLCKit
 private enum Web {
     static let inset = Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x16 / 255)
     static let surface = Color(red: 0x1c / 255, green: 0x1c / 255, blue: 0x1e / 255)
+    static let elevated = Color(red: 0x2c / 255, green: 0x2c / 255, blue: 0x2e / 255)
+    static let hover = Color(red: 0x3a / 255, green: 0x3a / 255, blue: 0x3c / 255)
+    static let borderSubtle = Color.white.opacity(0.07)
+    static let borderStrong = Color.white.opacity(0.14)
     static let label = Color(red: 0xf5 / 255, green: 0xf5 / 255, blue: 0xf7 / 255)
     static let label2 = Color(red: 0xae / 255, green: 0xae / 255, blue: 0xb2 / 255)
+    static let label3 = Color(red: 0x98 / 255, green: 0x98 / 255, blue: 0x9f / 255)
     static let accent = Color(red: 0x0a / 255, green: 0x6c / 255, blue: 0xdb / 255)
+    static let accentText = Color(red: 0x4d / 255, green: 0xa3 / 255, blue: 0xff / 255)
 }
 
-/// Flat rows that turn white under focus, in place of the system's glass buttons.
+/// Flat rows matching the web app's elevated hover state and 2px accent-text focus ring.
 struct RowStyle: ButtonStyle {
     var selected = false
     func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration, selected: selected) }
@@ -23,9 +29,17 @@ struct RowStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .padding(.horizontal, 24).padding(.vertical, 16)
-                .foregroundStyle(focused ? Color.black : selected ? Web.label : Web.label2)
-                .background(focused ? Web.label : selected ? Web.accent : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(focused || selected ? Web.label : Web.label2)
+                .background(
+                    selected ? Web.accent : focused ? Web.elevated : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 12)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(focused ? Web.accentText : .clear, lineWidth: 2)
+                )
+                .scaleEffect(configuration.isPressed ? 0.98 : focused ? 1.02 : 1.0)
+                .animation(.easeOut(duration: 0.12), value: focused)
         }
     }
 }
@@ -81,6 +95,7 @@ struct TVRoot: View {
         .padding(.horizontal, 32).padding(.vertical, 60)
         .frame(width: 360)
         .background(Web.inset)
+        .overlay(alignment: .trailing) { Rectangle().fill(Web.borderSubtle).frame(width: 1) }
     }
 
     private func label(_ text: String, _ icon: String) -> some View {
@@ -199,19 +214,28 @@ private struct TVHome: View {
         let open = store.open
         let resume = showRecent ? recent.filter { !store.isLocked($0) } : []
         let starred = showFavourites ? open.filter { store.favourites.contains(store.key($0)) } : []
+        // Groups the person has watched or starred come first, matching the web app.
+        let liked = Set((recent + starred).map(\.group))
+        let movies = sortedRows(open, .movie, liked)
+        let shows = sortedRows(open, .series, liked)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 48) {
                 if let f = featured, !store.isLocked(f) { hero(f) }
                 if favouritesFirst { PosterRow(title: "Favourites", items: starred) }
                 PosterRow(title: "Continue watching", items: resume)
                 if !favouritesFirst { PosterRow(title: "Favourites", items: starred) }
-                ForEach(Array(grouped(open.filter { $0.kind == .movie }).prefix(4)), id: \.name) { PosterRow(title: $0.name, items: $0.items) }
-                ForEach(Array(grouped(open.filter { $0.kind == .series }).prefix(4)), id: \.name) { PosterRow(title: $0.name, items: $0.items) }
+                ForEach(movies, id: \.name) { PosterRow(title: $0.name, items: $0.items) }
+                ForEach(shows, id: \.name) { PosterRow(title: $0.name, items: $0.items) }
             }
-            .padding(.vertical, 48)
+            .padding(.bottom, 48)
         }
         .onAppear { recent = store.recent(); pick() }
         .onChange(of: store.channels.count) { pick() }
+    }
+
+    private func sortedRows(_ items: [Channel], _ kind: Kind, _ liked: Set<String>) -> [(name: String, items: [Channel])] {
+        let all = grouped(items.filter { $0.kind == kind })
+        return Array((all.filter { liked.contains($0.name) } + all.filter { !liked.contains($0.name) }).prefix(4))
     }
 
     private func pick() {
@@ -220,25 +244,36 @@ private struct TVHome: View {
     }
 
     private func hero(_ f: Channel) -> some View {
-        HStack(alignment: .bottom, spacing: 40) {
+        ZStack(alignment: .bottomLeading) {
+            AsyncImage(url: f.logo) { $0.resizable().scaledToFill() } placeholder: { Web.surface }
+                .frame(maxWidth: .infinity)
+                .frame(height: 540)
+                .clipped()
+            LinearGradient(colors: [.clear, Color.black.opacity(0.6), Color.black], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.3), .clear], startPoint: .leading, endPoint: .trailing)
             VStack(alignment: .leading, spacing: 16) {
-                Text(f.name).font(.title.bold()).foregroundStyle(Web.label).lineLimit(2)
-                Text(f.group).foregroundStyle(Web.label2)
-                HStack(spacing: 24) {
+                Text(f.group.uppercased())
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Web.accentText)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Web.surface.opacity(0.85), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Web.borderStrong, lineWidth: 1))
+                Text(f.name).font(.largeTitle.bold()).foregroundStyle(Web.label).lineLimit(2)
+                HStack(spacing: 20) {
                     if f.seriesID == nil {
                         NavigationLink { PlayerView(channel: f) } label: { Label("Play", systemImage: "play.fill") }
+                            .buttonStyle(RowStyle(selected: true))
                     }
                     NavigationLink("Details", value: f)
+                        .buttonStyle(RowStyle())
                 }
-                .buttonStyle(RowStyle(selected: true))
             }
-            Spacer()
-            AsyncImage(url: f.logo) { $0.resizable().scaledToFit() } placeholder: { Web.surface }
-                .frame(width: 260, height: 390)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            .padding(48)
         }
-        .padding(48)
-        .background(Web.inset)
+        .frame(height: 540)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 48)
+        .padding(.top, 32)
         .focusSection()
     }
 }
@@ -286,13 +321,19 @@ private struct TVLive: View {
             .focusSection()
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(ordered) { c in
+                    ForEach(Array(ordered.enumerated()), id: \.element.id) { idx, c in
                         NavigationLink(value: c) {
-                            HStack(spacing: 24) {
+                            HStack(spacing: 20) {
+                                Text("\(idx + 1)")
+                                    .font(.callout.monospacedDigit())
+                                    .foregroundStyle(Web.label3)
+                                    .frame(width: 52, alignment: .trailing)
                                 Logo(url: c.logo, tall: false)
                                 Text(c.name).lineLimit(1)
                                 Spacer()
-                                if store.favourites.contains(store.key(c)) { Image(systemName: "star.fill") }
+                                if store.favourites.contains(store.key(c)) {
+                                    Image(systemName: "star.fill").foregroundStyle(Web.accentText)
+                                }
                             }
                         }
                         .buttonStyle(RowStyle())
