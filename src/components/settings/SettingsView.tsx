@@ -1,3 +1,4 @@
+import { SyncPanel } from './SyncPanel';
 import { BackupPanel } from './BackupPanel';
 import { ParentalLockPage } from '../parental/ParentalLockPage';
 import { SubtitleKeyField } from './SubtitleKeyField';
@@ -17,6 +18,7 @@ const PAGES = [
   ['parental', 'Parental lock'],
   ['privacy', 'Privacy and saved passwords'],
   ['drive', 'Google Drive'],
+  ['sync', 'Sync'],
   ['about', 'About and storage'],
 ] as const;
 
@@ -422,6 +424,8 @@ export const SettingsView: React.FC = () => {
         </div>
       </section>
 )}
+
+      {page === 'sync' && <SyncPanel />}
 
       {page === 'about' && <BackupPanel />}
 

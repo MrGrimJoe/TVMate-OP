@@ -51,7 +51,9 @@ The builds are not code signed, so Windows and macOS will warn on first launch.
 | LG (webOS) | `.ipk` | Install with Developer Mode and `ares-install`. TV's own player as fallback |
 | Samsung (Tizen) | unsigned `.wgt` | Must be signed with your Samsung certificate (Tizen Studio, Certificate Manager). AVPlay as fallback |
 | Hisense (Vidaa), Philips (Titan OS) | none | Hosted web app only; use `?tv=1` |
-| Roku, Apple TV | none | Cannot run this web app; each needs a separate native rewrite |
+| iPhone, iPad | `native/ios/Shell` | The web app in a `WKWebView` with a VLC player |
+| Apple TV | `native/ios/App` | Separate SwiftUI app; no recording or sync |
+| Roku | none | Cannot run this web app; needs a separate native rewrite |
 
 The webOS and Tizen builds are untested on hardware. The styling (Tailwind 4) expects Chromium 111 or newer,
 so expect broken layout on many TVs made before 2025.
@@ -118,3 +120,13 @@ A native player may stay open on a channel key and send `{ "event": "zap", "to":
 channel number). The app answers with a new `play`, which should swap the stream in the open player.
 
 Replies are `{ id, ok, data?, error? }`. Send `{ "event": "back" }` for the remote's Back button.
+
+## iPhone and iPad
+
+- **Player:** seek bar, double-tap skip, three retries, speed, Fit/Fill/Zoom, subtitle size, and `url|User-Agent=…&Referer=…` headers. There is no picture-in-picture (MobileVLCKit 3 has none).
+- **Recording:** the record button saves direct streams (TS, MP4, MKV) while the app is open. HLS (`.m3u8`) cannot be saved. Files are under Settings → Recordings → "Recordings on this device" and in the Files app. A recording uses its own connection to the provider.
+- **Sync:** Settings → Sync merges an encrypted `tvmate-sync.json` into a folder you pick in iCloud Drive, or into Google Drive. Sync runs when you press the button. Deletions do not propagate. Google Drive needs an OAuth client of type **iOS** with bundle ID `com.mrmib.tvmate`.
+
+## Releases and screenshots
+
+Tagged releases include `TVMate-unsigned.ipa` and `TVMateTV-unsigned.ipa`; sign them before installing. The **Screenshots** workflow uploads `screens-web` and `screens-apple-native`, filled with made-up data.

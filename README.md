@@ -11,7 +11,7 @@ A new install starts empty, on a welcome screen; pages appear as your links add 
 
 ## New in 0.7.3 beta
 
-- **iPhone & iPad (`TVMate`):** Native iOS/iPadOS shell (`native/ios/Shell/Shell.swift`) bundling the local React web UI with `MobileVLCKit` playback, native networking, Face ID / passcode lock, camera QR scanning, background audio, and full parity with Android.
+- **iPhone & iPad (`TVMate`):** the shared web UI in a Swift shell with a VLC player, native networking, device lock, QR scanning, background audio, recording of direct streams, and iCloud Drive or Google Drive sync. Details and limits: [docs/NATIVE.md](docs/NATIVE.md).
 - **Apple TV (`TVMateTV`):** Native SwiftUI + `TVVLCKit` app (`native/ios/App/`) matching the web UI's design tokens (`src/index.css`), full-bleed hero banner, focus rings, sidebar divider, liked-category sorting, and tabular channel numbers (since tvOS does not ship `WKWebView`).
 - **Desktop (`native/desktop/`):** Synced to `0.7.3-beta`, checks bundled `bin/{mpv,vlc}` first before system-installed players, passes stream titles, and matches the `#000000` canvas background.
 - **Earlier 0.7 beta highlights:** Channel zapping (Page Up/Down, number entry, last channel), plain failure reasons, guide time correction, background playlist parsing, encrypted backup, sleep timer, subtitle size, native Android resume, PiP switching fix, 80 MB native fetch limit, and WebView crash recovery. Details in [`CHANGELOG.md`](CHANGELOG.md).

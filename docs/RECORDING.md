@@ -74,3 +74,7 @@ rclone move /rec gdrive:"TVMate Recordings/Front door" --min-age 2m   # run on a
 ```
 
 These are standard ffmpeg and rclone options; check their documentation for your camera and for rclone's Drive setup.
+
+## iPhone and iPad
+
+The browser recorder does not work here; the native player records instead. See [NATIVE.md](NATIVE.md#iphone-and-ipad). These recordings are not uploaded to Google Drive. Apple TV has no recording.

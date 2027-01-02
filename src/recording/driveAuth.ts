@@ -3,6 +3,8 @@
  * /oauth/google.html, which passes the result back. The access token lives in memory only and lasts about an
  * hour; nothing is written to disk. The person supplies their own OAuth client ID (see docs/RECORDING.md).
  */
+import { isIosHost, nativeDriveAuth } from '../platform/host';
+
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
@@ -80,6 +82,13 @@ export class DriveAuth {
   async connect(clientId: string): Promise<DriveToken> {
     const id = clientId.trim();
     if (!id) throw new AuthError('Enter your Google OAuth client ID first.', 'no_client_id');
+    // Google refuses sign-in inside an app's web view, so the iPhone shell runs it in the system sheet.
+    if (isIosHost()) {
+      const r = await nativeDriveAuth(id);
+      const t = { accessToken: r.accessToken, expiresAt: Date.now() + r.expiresIn * 1000, scope: DRIVE_SCOPE };
+      this.set(t);
+      return t;
+    }
     const state = crypto.randomUUID();
     const popup = window.open(buildAuthUrl(id, redirectUri(), state), 'tvmate-google-auth', 'popup,width=520,height=700');
     if (!popup) throw new AuthError('The sign-in window was blocked. Allow pop-ups for this site and try again.', 'popup_blocked');

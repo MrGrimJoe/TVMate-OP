@@ -1,3 +1,4 @@
+import { isIosHost, nativeRecordings } from '../../platform/host';
 import { ChevronDown, ChevronRight, Download, RefreshCw, Trash2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
@@ -52,7 +53,13 @@ export const RecordingsView: React.FC = () => {
         }
       />
 
-      {!rec.supported && <Notice level="warning" title="This browser cannot record video">Recording needs MediaRecorder. Chrome, Edge and Firefox on a computer or Android support it. Safari on iPhone and iPad does not.</Notice>}
+      {isIosHost() && (
+        <button type="button" onClick={nativeRecordings} className="h-9 rounded-lg bg-label px-3.5 text-xs font-medium text-canvas">
+          Recordings on this device
+        </button>
+      )}
+
+      {!rec.supported && !isIosHost() && <Notice level="warning" title="This browser cannot record video">Recording needs MediaRecorder. Chrome, Edge and Firefox on a computer or Android support it. Safari on iPhone and iPad does not.</Notice>}
 
       <Tabs
         label="Recordings sections"

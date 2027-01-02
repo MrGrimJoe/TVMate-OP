@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- iPhone and iPad: new player (seek bar, retries, speed, screen fit, subtitle size, stream headers), recording of direct streams, and sync through iCloud Drive or Google Drive.
+- iPhone and iPad: Save backup now opens the share sheet.
+- Releases now attach the unsigned Apple `.ipa` files. Apple TV builds get the subtitle key and provider address.
+- A Screenshots workflow replaces the Android/iPhone comparison.
+
+## Unreleased
+
 - Apple app: FairPlay streams, WebRTC (WHEP) cameras on iPhone and iPad, and Stalker portal search.
 - Apple app: open invitations from tvmate:// links, and view, disconnect or request deletion of provider services.
 - Apple app: Android-style Home, Movies and Series rows, with Search and Settings at the top right.

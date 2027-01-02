@@ -1,0 +1,53 @@
+name: Screenshots
+on:
+  push:
+    paths: ['src/**', 'native/**', 'scripts/screens/**', '.github/workflows/screenshots.yml']
+  workflow_dispatch:
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile && bun run build
+      - run: npm install --no-save --prefix /tmp/pw playwright@1.57.0 && ln -s /tmp/pw/node_modules/playwright node_modules/playwright
+      - run: /tmp/pw/node_modules/.bin/playwright install --with-deps chromium webkit
+      - run: |
+          bunx vite preview --port 4173 --strictPort > preview.log 2>&1 &
+          sleep 8
+          node scripts/screens/shots.mjs
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: screens-web, path: shots }
+  apple:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile && bun run build && cp -R dist native/ios/web
+      - run: brew install xcodegen && cd native/ios && xcodegen && pod install
+      - name: Native iPhone, iPad and Apple TV screens
+        run: |
+          cd native/ios && mkdir shots
+          device() { xcrun simctl list devices available | grep -m1 "$1" | grep -oE '[0-9A-F-]{36}'; }
+          build() { xcodebuild -workspace TVMate.xcworkspace -scheme $1 -sdk $2 -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build; }
+          shot() { xcrun simctl launch "$ID" com.mrmib.tvmate ${@:2} && sleep 12 && xcrun simctl io "$ID" screenshot "shots/$1.png" && xcrun simctl terminate "$ID" com.mrmib.tvmate; }
+          build TVMate iphonesimulator
+          for D in iPhone iPad; do
+            ID=$(device $D); xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+            xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/TVMate.app
+            shot $D-app
+            shot $D-player -screen player
+            shot $D-recordings -screen recordings
+            xcrun simctl shutdown "$ID"
+          done
+          build TVMateTV appletvsimulator
+          ID=$(device "Apple TV"); xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build/Build/Products/Debug-appletvsimulator/TVMateTV.app
+          shot tv-sign-in
+          for S in Home "Live TV" Movies Series; do
+            xcrun simctl launch "$ID" com.mrmib.tvmate -demo YES -demoSection "$S" && sleep 12 && xcrun simctl io "$ID" screenshot "shots/tv-$S.png" && xcrun simctl terminate "$ID" com.mrmib.tvmate
+          done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: screens-apple-native, path: native/ios/shots }

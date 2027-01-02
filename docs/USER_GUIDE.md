@@ -187,3 +187,7 @@ The player shows a short reason. "Refused access" usually means an expired accou
 ## Subtitles from the internet
 
 If a film or episode has none, open Audio and subtitles and choose Search online. If it says the key was refused, or there is no such button, paste your OpenSubtitles.com API key under Settings, Playback. Arabic, English, Hindi and Urdu results are listed when they exist. Without an account the service allows 5 downloads a day for each internet connection.
+
+## Sync (Settings → Sync)
+
+Enter a passphrase (8 characters or more), then choose an iCloud Drive folder (iPhone and iPad) or sign in to Google Drive. Use the same passphrase on every device.

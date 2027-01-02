@@ -12,6 +12,7 @@ targets:
       - Shell
       - App/Player.swift
       - App/Extras.swift
+      - App/Recorder.swift
       - path: web
         type: folder
     info:
@@ -20,6 +21,8 @@ targets:
         CFBundleDisplayName: TVMate
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

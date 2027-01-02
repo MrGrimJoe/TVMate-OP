@@ -14,7 +14,7 @@ final class Recorder: NSObject, ObservableObject, URLSessionDataDelegate {
     private var handle: FileHandle?
     private var file: URL?
 
-    func start(_ name: String, from url: URL, agent: String?) {
+    func start(_ name: String, from url: URL, agent: String?, referrer: String? = nil) {
         stop()
         guard url.scheme?.hasPrefix("http") == true, url.pathExtension.lowercased() != "m3u8" else {
             message = "This kind of stream can't be recorded."
@@ -30,6 +30,7 @@ final class Recorder: NSObject, ObservableObject, URLSessionDataDelegate {
         file = target
         var request = URLRequest(url: url)
         if let agent { request.setValue(agent, forHTTPHeaderField: "User-Agent") }
+        if let referrer { request.setValue(referrer, forHTTPHeaderField: "Referer") }
         // Delegate calls arrive on the main queue, so the state above needs no lock.
         session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
         session?.dataTask(with: request).resume()
@@ -82,53 +83,6 @@ final class Recorder: NSObject, ObservableObject, URLSessionDataDelegate {
     func delete(_ url: URL) {
         try? FileManager.default.removeItem(at: url)
         reload()
-    }
-}
-
-struct RecordButton: View {
-    let channel: Channel
-    @EnvironmentObject var store: Store
-    @ObservedObject private var recorder = Recorder.shared
-
-    init(channel: Channel) { self.channel = channel }
-
-    var body: some View {
-        Button {
-            if recorder.recording != nil { recorder.stop(); return }
-            Task {
-                guard let url = try? await store.playURL(channel) else { return }
-                recorder.start(channel.name, from: url, agent: channel.cmd == nil ? nil : Stalker.agent)
-            }
-        } label: {
-            Image(systemName: recorder.recording == nil ? "record.circle" : "stop.circle.fill")
-        }
-        .accessibilityLabel(recorder.recording == nil ? "Record" : "Stop recording")
-    }
-}
-
-struct RecordingsView: View {
-    @ObservedObject private var recorder = Recorder.shared
-
-    init() {}
-
-    var body: some View {
-        List {
-            if let name = recorder.recording {
-                Button("Stop recording \(name)") { recorder.stop() }
-            }
-            if !recorder.message.isEmpty { Text(recorder.message) }
-            ForEach(recorder.files, id: \.self) { url in
-                NavigationLink(url.deletingPathExtension().lastPathComponent) {
-                    PlayerView(channel: Channel(id: -1, name: url.lastPathComponent, group: "", url: url, kind: .movie))
-                }
-                .swipeActions {
-                    Button("Delete", role: .destructive) { recorder.delete(url) }
-                }
-                .contextMenu { ShareLink("Share", item: url) }
-            }
-        }
-        .navigationTitle("Recordings")
-        .onAppear { recorder.reload() }
     }
 }
 #endif

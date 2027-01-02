@@ -49,6 +49,8 @@ enum SourceList {
         channels = Catalog.m3u(["News,City News", "News,World 24", "Sports,Match Day", "Kids,Toon Time"].map {
             let p = $0.split(separator: ",")
             return "#EXTINF:-1 group-title=\"\(p[0])\",\(p[1])\nhttps://example.com/a.m3u8"
+        }.joined(separator: "\n") + "\n" + ["The Long Harbour.mp4", "Night Ferry.mp4", "Harbour Lights S01E01.mp4", "Harbour Lights S01E02.mp4"].map {
+            "#EXTINF:-1 group-title=\"Demo\",\($0.dropLast(4))\nhttps://example.com/\($0.replacingOccurrences(of: " ", with: "-"))"
         }.joined(separator: "\n"))
     }
     #endif

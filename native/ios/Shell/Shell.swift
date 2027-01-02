@@ -11,10 +11,17 @@ import MobileVLCKit
     init() { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if UserDefaults.standard.string(forKey: "screen") == "player" { ShellPlayer(model: .demo) } else if UserDefaults.standard.string(forKey: "screen") == "recordings" { RecordingsList() } else { app }
+            #else
+            app
+            #endif
+        }
+    }
+    private var app: some View {
             Web(host: host).ignoresSafeArea(.keyboard).background(.black).preferredColorScheme(.dark)
                 .statusBarHidden(host.immersive)
                 .persistentSystemOverlays(host.immersive ? .hidden : .automatic)
-        }
     }
 }
 
@@ -85,6 +92,20 @@ final class Files: NSObject, WKURLSchemeHandler {
         case "playerError": playing?.model.status = msg["text"] as? String ?? ""
         case "subResults": playing?.model.show(msg["items"] as? [[String: Any]] ?? [])
         case "subText": playing?.model.use(msg["text"] as? String ?? "")
+        case "share": Share.text(msg["text"] as? String ?? "", name: msg["name"] as? String ?? "tvmate.json", from: web)
+        case "recordings": present(RecordingsList())
+        case "cloudPick": CloudFolder.shared.pick(from: web) { self.reply(id, ["name": $0 ?? ""]) }
+        case "cloudRead":
+            do { reply(id, ["text": try CloudFolder.shared.read() ?? ""]) }
+            catch { send(["id": id, "ok": false, "error": error.localizedDescription]) }
+        case "cloudWrite":
+            do { try CloudFolder.shared.write(msg["text"] as? String ?? ""); reply(id, [:]) }
+            catch { send(["id": id, "ok": false, "error": error.localizedDescription]) }
+        case "driveAuth":
+            Task {
+                do { reply(id, try await GoogleSignIn.shared.token(clientId: msg["clientId"] as? String ?? "", window: web?.window)) }
+                catch { send(["id": id, "ok": false, "error": "Google sign-in did not finish."]) }
+            }
         default: break
         }
     }
@@ -116,9 +137,9 @@ final class Files: NSObject, WKURLSchemeHandler {
     }
 
     private func play(_ id: Int, _ msg: [String: Any]) {
-        guard let url = (msg["url"] as? String).flatMap(URL.init(string:)),
+        guard let url = (msg["url"] as? String).flatMap(StreamAddress.init),
               let top = web?.window?.rootViewController else { return reply(id, [:]) }
-        let request = PlayRequest(id: id, url: url, title: msg["title"] as? String ?? "",
+        let request = PlayRequest(id: id, url: url.url, agent: url.agent, referrer: url.referrer, title: msg["title"] as? String ?? "",
                                   live: msg["isLive"] as? Bool ?? false, start: msg["startSeconds"] as? Double ?? 0,
                                   hasNext: msg["hasNext"] as? Bool ?? false, canSearch: msg["canSearch"] as? Bool ?? false)
         // A channel change swaps the stream in the open player.
@@ -144,6 +165,10 @@ final class Files: NSObject, WKURLSchemeHandler {
         DispatchQueue.main.async { top.present(screen, animated: true) }
     }
 
+    private func present<V: View>(_ view: V) {
+        web?.window?.rootViewController?.present(UIHostingController(rootView: view), animated: true)
+    }
+
     private func reply(_ id: Int, _ data: [String: Any]) { send(["id": id, "ok": true, "data": data]) }
 
     private func send(_ object: [String: Any]) {
@@ -153,115 +178,3 @@ final class Files: NSObject, WKURLSchemeHandler {
     }
 }
 
-struct PlayRequest: Equatable {
-    let id: Int
-    let url: URL
-    let title: String
-    let live: Bool
-    let start: Double
-    let hasNext: Bool
-    let canSearch: Bool
-}
-
-@MainActor final class Playing: ObservableObject {
-    @Published var request: PlayRequest
-    @Published var status = ""
-    @Published var results: [(id: Int, label: String)] = []
-    @Published var choosing = false
-    let player = VLCMediaPlayer()
-    var zap: (String) -> Void = { _ in }
-    var search: (Int?) -> Void = { _ in }
-    var done: ([String: Any]) -> Void = { _ in }
-
-    init(_ request: PlayRequest) { self.request = request }
-
-    func start() {
-        status = ""; results = []; choosing = false
-        let media = VLCMedia(url: request.url)
-        if request.start > 0 { media.addOption(":start-time=\(Int(request.start))") }
-        player.media = media
-        player.play()
-    }
-
-    func close(zap: String? = nil, finished: Bool = false) {
-        let length = Double(player.media?.length.intValue ?? 0) / 1000
-        let position = finished ? length : Double(player.time.intValue) / 1000
-        player.stop()
-        var data: [String: Any] = ["positionSeconds": position, "durationSeconds": length]
-        if let zap { data["zap"] = zap }
-        done(data)
-    }
-
-    func show(_ items: [[String: Any]]) {
-        results = items.compactMap { item in
-            guard let id = item["id"] as? Int, let label = item["label"] as? String else { return nil }
-            return (id, label)
-        }
-        status = results.isEmpty ? "No subtitles found for this title." : ""
-        choosing = !results.isEmpty
-    }
-
-    func use(_ text: String) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("online-\(UUID().uuidString).srt")
-        guard (try? text.write(to: file, atomically: true, encoding: .utf8)) != nil else {
-            status = "That subtitle could not be loaded."
-            return
-        }
-        player.addPlaybackSlave(file, type: .subtitle, enforce: true)
-        status = ""
-    }
-}
-
-struct ShellPlayer: View {
-    @ObservedObject var model: Playing
-    @State private var paused = false
-    @State private var tracks = false
-    @State private var ended = false
-    private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-    private var player: VLCMediaPlayer { model.player }
-    private var request: PlayRequest { model.request }
-
-    var body: some View {
-        VStack {
-            HStack {
-                Button { model.close() } label: { Image(systemName: "chevron.left") }
-                Text(request.title).lineLimit(1)
-                Spacer()
-                if request.canSearch {
-                    Button { model.status = "Searching…"; model.search(nil) } label: { Image(systemName: "magnifyingglass") }
-                        .accessibilityLabel("Find subtitles online")
-                }
-                Button { tracks = true } label: { Image(systemName: "captions.bubble") }
-            }.padding()
-            VideoSurface(player: player)
-            if !model.status.isEmpty { Text(model.status).font(.caption) }
-            HStack(spacing: 40) {
-                if request.live { Button { model.zap("prev") } label: { Image(systemName: "backward.end.fill") } }
-                if !request.live { Button { player.jumpBackward(10) } label: { Image(systemName: "gobackward.10") } }
-                Button { paused ? player.play() : player.pause(); paused.toggle() } label: {
-                    Image(systemName: paused ? "play.fill" : "pause.fill")
-                }
-                if !request.live { Button { player.jumpForward(10) } label: { Image(systemName: "goforward.10") } }
-                if request.live { Button { model.zap("next") } label: { Image(systemName: "forward.end.fill") } }
-                if request.hasNext { Button { model.close(zap: "next") } label: { Image(systemName: "forward.end.fill") } }
-            }.font(.title2).padding()
-        }
-        .background(.black)
-        .sheet(isPresented: $tracks) { TracksView(player: player) }
-        .confirmationDialog("Subtitles online", isPresented: $model.choosing) {
-            ForEach(model.results, id: \.id) { r in
-                Button(r.label) { model.status = "Downloading…"; model.search(r.id) }
-            }
-        }
-        .onAppear { model.start() }
-        .onChange(of: model.request) { _ in paused = false; ended = false; model.start() }
-        .onReceive(clock) { _ in
-            if player.isPlaying { ended = false }
-            // The next episode starts by itself, as on Android.
-            else if request.hasNext && !ended && player.state == .ended && player.position > 0.9 {
-                ended = true
-                model.close(zap: "next", finished: true)
-            }
-        }
-    }
-}

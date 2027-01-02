@@ -68,6 +68,13 @@ function call<T>(type: string, payload: object = {}): Promise<T> {
 /** `zap` is set when a channel key closed the player: "next", "prev", "last" or a channel number. */
 export const nativePlay = (request: NativePlayRequest) =>
   call<{ zap?: string; positionSeconds?: number; durationSeconds?: number } | undefined>('play', request);
+/** iPhone and iPad only (see Shell.swift). */
+export const nativeShare = (name: string, text: string) => sendToNativePlayer('share', { name, text });
+export const nativeRecordings = () => sendToNativePlayer('recordings', {});
+export const cloudPick = () => call<{ name: string }>('cloudPick');
+export const cloudRead = () => call<{ text: string }>('cloudRead');
+export const cloudWrite = (text: string) => call('cloudWrite', { text });
+export const nativeDriveAuth = (clientId: string) => call<{ accessToken: string; expiresIn: number }>('driveAuth', { clientId });
 export const nativeExit = () => bridge()?.postMessage(JSON.stringify({ type: 'exit' }));
 
 /** Hides or shows the system bars; a WebView cannot do this itself. */

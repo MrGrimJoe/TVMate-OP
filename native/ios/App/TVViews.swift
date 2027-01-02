@@ -47,7 +47,7 @@ struct RowStyle: ButtonStyle {
 /// A sidebar and a content pane, as the web app has on wide screens.
 struct TVRoot: View {
     @EnvironmentObject var store: Store
-    @State private var section = "Home"
+    @State private var section = UserDefaults.standard.string(forKey: "demoSection") ?? "Home"
 
     var body: some View {
         NavigationStack {

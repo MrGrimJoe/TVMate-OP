@@ -1,3 +1,4 @@
+import { isIosHost, nativeShare } from '../../platform/host';
 import React, { useRef, useState } from 'react';
 import { collectBackup, openBackup, restoreBackup, sealBackup } from '../../security/backup';
 
@@ -16,6 +17,11 @@ export const BackupPanel: React.FC = () => {
   };
 
   const save = () => run(async () => {
+    if (isIosHost()) {
+      nativeShare(`tvmate-backup-${new Date().toISOString().slice(0, 10)}.json`, await sealBackup(await collectBackup(), pass));
+      setMsg('Keep the passphrase: it cannot be recovered.');
+      return;
+    }
     const url = URL.createObjectURL(new Blob([await sealBackup(await collectBackup(), pass)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
