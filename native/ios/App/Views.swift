@@ -201,11 +201,19 @@ struct PlayerView: View {
     @State private var sleepMinutes = 0
     @State private var sleepAt: Date?
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    @State private var attempts = 0
+    @State private var stalled = 0
+    @State private var lastTime: Int32 = -1
+    @State private var failure: String?
     private var now: Channel { picked ?? channel }
 
     var body: some View {
         VStack {
             VideoSurface(player: player)
+            if let failure {
+                Text(failure).foregroundStyle(.white)
+                Button("Try again") { attempts = 0; Task { await start(now) } }
+            }
             if !guide.isEmpty { Text(guide.joined(separator: "  •  next: ")).font(.caption) }
             #if !os(tvOS)
             if now.kind != .live {
@@ -231,7 +239,7 @@ struct PlayerView: View {
         .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty ? nil : strdup($0) }
         .onChange(of: sleepMinutes) { sleepAt = $0 == 0 ? nil : Date().addingTimeInterval(Double($0) * 60) }
         .onReceive(clock) { _ in tick() }
-        .onDisappear { save(); player.stop() }
+        .onDisappear { failure = nil; save(); player.stop() }
     }
 
     private var controls: some View {
@@ -272,7 +280,13 @@ struct PlayerView: View {
     private func start(_ c: Channel) async {
         guide = []
         guide = await store.guide(for: c)
-        guard let url = try? await store.playURL(c), !Task.isCancelled else { return }
+        stalled = 0; lastTime = -1; failure = nil
+        let url: URL
+        do { url = try await store.playURL(c) } catch {
+            if !Task.isCancelled { retry(error.localizedDescription) }
+            return
+        }
+        guard !Task.isCancelled else { return }
         let media = VLCMedia(url: url)
         if c.cmd != nil { media.addOption(":http-user-agent=\(Stalker.agent)") }
         let from = c.kind == .live ? 0 : store.resumeSeconds(c)
@@ -295,16 +309,39 @@ struct PlayerView: View {
         save()
         player.stop()
         position = 0
+        attempts = 0; failure = nil
         picked = queue[j]
     }
 
     private func tick() {
-        if !seeking { position = Double(player.position) }
+        if !seeking && player.isPlaying { position = Double(player.position) }
+        let time = player.time.intValue
+        if time != lastTime { stalled = 0; lastTime = time } else if !paused { stalled += 1 }
+        if player.isPlaying && stalled == 0 && time > 30_000 { attempts = 0 }
+        // Errors, dropped streams and 20 seconds without progress are retried.
+        let dropped = player.state == .ended && (now.kind == .live || position < 0.9)
+        if failure == nil && !paused && (player.state == .error || dropped || stalled >= 20) {
+            retry("This stream is not playing.")
+            return
+        }
         if player.isPlaying { save() }
         if let end = sleepAt, Date() > end {
             player.pause(); paused = true; sleepMinutes = 0; sleepAt = nil
         }
-        if now.kind == .series && player.state == .ended { step(1) }
+        if now.kind == .series && player.state == .ended && position >= 0.9 { step(1) }
+    }
+
+    private func retry(_ reason: String) {
+        stalled = 0
+        guard attempts < 3 else { failure = reason; player.stop(); return }
+        attempts += 1
+        failure = "Reconnecting (\(attempts) of 3)…"
+        let c = now
+        Task {
+            player.stop()
+            try? await Task.sleep(nanoseconds: UInt64(attempts) * 2_000_000_000)
+            if c == now && failure != nil { await start(c) }
+        }
     }
 
     private func toggle() { paused ? player.play() : player.pause(); paused.toggle() }

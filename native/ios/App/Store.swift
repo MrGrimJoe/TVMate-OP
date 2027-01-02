@@ -73,6 +73,7 @@ enum SourceList {
                 let connection = try await Stalker.connect(address: address, mac: mac)
                 channels = try await connection.channels()
                 portal = connection
+                Task { await loadLibrary(connection, s) }
             } else if s.user.isEmpty {
                 let text = String(decoding: try await get(address), as: UTF8.self)
                 channels = Catalog.m3u(text)
@@ -112,9 +113,41 @@ enum SourceList {
         } catch { self.error = error.localizedDescription }
     }
 
+    /// Films and series arrive after live TV, so channels are usable at once.
+    private func loadLibrary(_ p: Stalker, _ s: Source) async {
+        var seen = Set<URL>()
+        for type in ["vod", "series"] {
+            let names = await p.categories(type)
+            var pending: [Channel] = []
+            var queue = ["*"]
+            while !queue.isEmpty {
+                let category = queue.removeFirst()
+                for n in 1...2000 {
+                    guard let r = try? await p.page(type, category, n, names), source == s else { break }
+                    for var c in r.items where seen.insert(c.url).inserted {
+                        c = Channel(id: channels.count + pending.count, name: c.name, group: c.group, url: c.url,
+                                    kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo)
+                        pending.append(c)
+                    }
+                    if n % 10 == 0 || !r.more { channels += pending; pending = [] }
+                    if !r.more { break }
+                }
+                channels += pending; pending = []
+                guard source == s else { return }
+                // Some portals return nothing for "all" and list only by category.
+                if category == "*" && !channels.contains(where: { $0.url.host == type }) {
+                    queue = names.keys.filter { $0 != "*" }
+                }
+            }
+        }
+    }
+
     /// Xtream details, plus the episodes of a series. Other sources have no movie details.
     func details(of item: Channel) async throws -> (details: Details, episodes: [Channel]) {
         let series = item.seriesID != nil
+        if item.cmd != nil, series, let portal, let id = item.seriesID {
+            return (Details(), try await portal.episodes(id))
+        }
         guard var s = source, !s.user.isEmpty, item.cmd == nil, item.id >= 0 else { return (Details(), []) }
         s.address = s.address.trimmingCharacters(in: .whitespacesAndNewlines)
         if !s.address.contains("://") { s.address = "http://" + s.address }
@@ -198,8 +231,16 @@ enum SourceList {
 
     func playURL(_ c: Channel) async throws -> URL {
         guard let cmd = c.cmd else { return c.url }
-        guard let portal else { throw URLError(.userAuthenticationRequired) }
-        return try await portal.link(cmd)
+        func link(_ p: Stalker) async throws -> URL {
+            try await cmd.contains("\n") ? p.videoLink(cmd) : p.link(cmd)
+        }
+        if let portal, let url = try? await link(portal) { return url }
+        // The session may have expired: sign in again once.
+        guard let s = source, let mac = s.mac else { throw URLError(.userAuthenticationRequired) }
+        let address = s.address.contains("://") ? s.address : "http://" + s.address
+        let fresh = try await Stalker.connect(address: address, mac: mac)
+        portal = fresh
+        return try await link(fresh)
     }
 
     @Published var epg: [String: [Programme]] = [:]
