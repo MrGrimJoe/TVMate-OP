@@ -172,6 +172,35 @@ html[data-tv='true'] * {
 html[data-tv='true'] body {
   padding-inline: 2.5vw;
 }
+/* Buttons that sit side by side need room for the focus ring and for aim with a remote. */
+html[data-tv='true'] [data-actions] { gap: 1rem; }
+html[data-tv='true'] kbd { display: none; }
+
+/* A TV has a side rail at any width: icons at rest, names while the remote is on it. */
+[data-tv-only] { display: none; }
+html[data-tv='true'] [data-tv-only] { display: flex; }
+html[data-tv='true'] [data-chrome='tabbar'] { display: none; }
+html[data-tv='true'] [data-chrome='rail'] {
+  display: flex; position: sticky; top: var(--chrome-top); height: calc(100dvh - var(--chrome-top)); width: 4.75rem;
+}
+html[data-tv='true'] [data-chrome='rail']:focus-within { width: 13rem; }
+html[data-tv='true'] [data-chrome='rail']:not(:focus-within) nav button span { display: none; }
+html[data-tv='true'] [data-chrome='rail'] nav button { min-height: 44px; }
+html[data-tv='true'] main { padding-bottom: 1.5rem; }
+html[data-tv='true'] body:has([data-chrome='rail']) header [aria-label='Search library'] { display: none; }
+
+/* Rows fade out at the right edge instead of being cut. */
+.rail { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+
+/* The player is landscape only. A browser that cannot turn the screen asks the person to. */
+@media (pointer: coarse) and (orientation: portrait) {
+  html:not([data-tv='true']) [data-tv-player]::after {
+    content: "Turn your phone sideways";
+    position: absolute; inset: 5rem 0 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: #000; color: #fff;
+  }
+}
 
 /* Touch screens: 44pt hit regions and 17px form text (also stops iOS zooming into fields). */
 @media (pointer: coarse) {

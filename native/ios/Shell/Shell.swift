@@ -6,6 +6,7 @@ import AVFoundation
 import MobileVLCKit
 
 @main struct ShellApp: App {
+    @UIApplicationDelegateAdaptor(Orientation.self) private var orientation
     @StateObject private var host = Host()
     // Lets sound carry on, and web video stay in picture-in-picture, outside the app.
     init() { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback) }

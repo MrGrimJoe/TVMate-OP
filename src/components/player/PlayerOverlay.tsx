@@ -797,7 +797,7 @@ export const PlayerOverlay: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div data-actions className="flex items-center gap-2 shrink-0">
           <RecordButton
             tone="overlay"
             title={activePlayback.title}

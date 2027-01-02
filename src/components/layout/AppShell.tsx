@@ -208,7 +208,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div data-actions className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {!welcome && (
           <button
             type="button"
@@ -245,6 +245,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           >
             <div data-chrome="rail-panel" className="flex h-full flex-col">
               <nav className="space-y-1">
+                <button type="button" data-tv-only data-nav-focusable="true" onClick={() => setSearchOpen(true)}
+                  className="w-full items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-sm font-medium whitespace-nowrap text-label-2">
+                  <Search className="h-4 w-4 shrink-0" />
+                  <span>Search</span>
+                </button>
                 {primary.map((id) => (
                   <RailItem key={id} id={id} active={isActive(id, section)} onSelect={go} />
                 ))}

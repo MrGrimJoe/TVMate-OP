@@ -75,10 +75,25 @@ private struct PiPSurface: UIViewRepresentable {
     func updateUIView(_ view: Surface, context: Context) {}
 }
 
-/// The full screen button: turns the interface sideways and back, whatever way the phone is held.
-@MainActor func rotate(landscape: Bool) {
-    guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
-    scene.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscapeRight : .portrait))
+/// On iPhone the player is landscape only; the rest of the app turns freely.
+/// An iPad window cannot be turned by the app.
+final class Orientation: NSObject, UIApplicationDelegate {
+    static var playing = false
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Self.playing ? .landscape : .all
+    }
+}
+
+@MainActor func lockLandscape(_ on: Bool) {
+    guard UIDevice.current.userInterfaceIdiom == .phone,
+          let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+    Orientation.playing = on
+    var top = scene.windows.first?.rootViewController
+    while let controller = top {
+        controller.setNeedsUpdateOfSupportedInterfaceOrientations()
+        top = controller.presentedViewController
+    }
+    scene.requestGeometryUpdate(.iOS(interfaceOrientations: on ? .landscape : .portrait))
 }
 
 /// "url|User-Agent=x&Referer=y" is the usual IPTV way of attaching headers (as PlayerActivity.kt reads it).
@@ -243,7 +258,6 @@ struct ShellPlayer: View {
     @State private var fill = false
     @State private var dragging: Double?
     @StateObject private var pip = PictureInPicture()
-    @State private var turned = false
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private var request: PlayRequest { model.request }
 
@@ -279,9 +293,9 @@ struct ShellPlayer: View {
                 Button(r.label) { model.status = "Downloading…"; model.search(r.id) }
             }
         }
-        .onAppear { if request.id != 0 || request.url.isFileURL { model.start() } }
+        .onAppear { lockLandscape(true); if request.id != 0 || request.url.isFileURL { model.start() } }
         .onChange(of: model.request) { _ in pip.finish(); shown = true; idle = 0; model.start() }
-        .onDisappear { pip.finish(); model.player.stop(); if turned { rotate(landscape: false) } }
+        .onDisappear { pip.finish(); model.player.stop(); lockLandscape(false) }
         .onReceive(clock) { _ in
             if pip.player == nil && (request.id != 0 || request.url.isFileURL) { model.tick() }
             idle += 1
@@ -344,14 +358,8 @@ struct ShellPlayer: View {
                 Spacer()
                 if request.hasNext { Button("Next episode") { model.close(zap: "next") }.font(.callout.bold()) }
                 // Always last in the row, so a narrow or sideways screen never pushes it off.
-                let wide = UIScreen.main.bounds.width > UIScreen.main.bounds.height
-                let tablet = UIDevice.current.userInterfaceIdiom == .pad
-                let full = tablet ? fill : wide
-                icon(full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                     full ? "Exit full screen" : "Full screen") {
-                    // An iPad window cannot be turned by the app, so there it fills the screen.
-                    if tablet { fill.toggle() } else { turned = !wide; rotate(landscape: !wide) }
-                }
+                icon(fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                     fill ? "Exit full screen" : "Full screen") { fill.toggle() }
             }
         }
         .padding()

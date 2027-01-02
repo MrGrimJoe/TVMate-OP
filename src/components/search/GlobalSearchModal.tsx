@@ -92,7 +92,8 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
 
   const results = useMemo(() => {
     const q = deferred.trim().toLowerCase();
-    if (!q) return null;
+    // A section's search opens on its own titles; the search over everything opens empty.
+    if (!q && scope === 'all') return null;
 
     const matchedChannels = take(channels, (c) => matchesChannelQuery(c, q), 30 * batches);
 
@@ -138,7 +139,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
       onClick={onClose}
     >
       <div
-        className="flex min-h-0 w-full max-w-3xl flex-1 flex-col overflow-hidden"
+        className="flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.08] px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] sm:px-4 sm:py-3">
@@ -174,9 +175,9 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
           onTouchMove={() => inputRef.current?.blur()}
           aria-busy={searching}
         >
-          {!deferred.trim() && !query.trim() ? (
+          {!results ? (
             <p className="py-8 text-center text-xs text-label-3">
-              {scope === 'all' ? 'Find anything in your library.' : `${label} by name.`}
+              Find anything in your library.
             </p>
           ) : searching ? (
             <p className="py-8 text-center text-xs text-label-3">Searching…</p>
@@ -209,7 +210,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
                 )}
 
                 {results.matchedVod.length > 0 && (
-                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-6">
                     {results.matchedVod.map((item) => (
                       <button key={item.id} type="button" onClick={() => { onClose(); setSelectedVod(item); }} className="min-w-0 text-left">
                         <div className="aspect-[2/3] overflow-hidden rounded-md bg-surface">
@@ -222,7 +223,7 @@ export const GlobalSearchModal: React.FC<{ onClose: () => void }> = ({ onClose }
                 )}
 
                 {results.matchedSeries.length > 0 && (
-                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+                  <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-6">
                     {results.matchedSeries.map((item) => (
                       <button key={item.id} type="button" onClick={() => { onClose(); setSelectedSeries(item); }} className="min-w-0 text-left">
                         <div className="aspect-[2/3] overflow-hidden rounded-md bg-surface">

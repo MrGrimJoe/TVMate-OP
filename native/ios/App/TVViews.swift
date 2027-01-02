@@ -83,6 +83,7 @@ struct TVRoot: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("TVMate").font(.title3.bold()).foregroundStyle(Web.label).padding(.leading, 24).padding(.bottom, 32)
+            NavigationLink { TVSearch(section: section) } label: { label("Search", "magnifyingglass") }.buttonStyle(RowStyle())
             item("Home", "house")
             item("Live TV", "tv")
             NavigationLink { GuideView() } label: { label("TV Guide", "calendar") }.buttonStyle(RowStyle())
@@ -91,7 +92,6 @@ struct TVRoot: View {
             item("Series", "rectangle.stack")
             Spacer()
             NavigationLink { TVHistory() } label: { label("History", "clock") }.buttonStyle(RowStyle())
-            NavigationLink { TVSearch() } label: { label("Search", "magnifyingglass") }.buttonStyle(RowStyle())
             NavigationLink { LinkView(embedded: true) } label: { label("Links", "link") }.buttonStyle(RowStyle())
             NavigationLink { SettingsView() } label: { label("Settings", "gearshape") }.buttonStyle(RowStyle())
         }
@@ -141,9 +141,19 @@ private struct TVResult: View {
 private struct TVSearch: View {
     @EnvironmentObject var store: Store
     @State private var text = ""
+    let section: String
+
+    private var kind: Kind? {
+        switch section {
+        case "Live TV": return .live
+        case "Movies": return .movie
+        case "Series": return .series
+        default: return nil
+        }
+    }
 
     var body: some View {
-        let found = store.results(text)
+        let found = store.results(text).filter { kind == nil || $0.kind == kind }
         ScrollView {
             LazyVStack(spacing: 8) {
                 ForEach(found, id: \.self) { TVResult(c: $0) }
@@ -152,7 +162,7 @@ private struct TVSearch: View {
             .padding(48)
         }
         .background(Color.black)
-        .searchable(text: $text, prompt: "Search everything")
+        .searchable(text: $text, prompt: kind == nil ? "Search everything" : "Search \(section)")
         .task(id: text) { await store.searchPortal(text) }
     }
 }
@@ -262,7 +272,7 @@ private struct TVHome: View {
                     .background(Web.surface.opacity(0.85), in: Capsule())
                     .overlay(Capsule().strokeBorder(Web.borderStrong, lineWidth: 1))
                 Text(f.name).font(.largeTitle.bold()).foregroundStyle(Web.label).lineLimit(2)
-                HStack(spacing: 20) {
+                HStack(spacing: 40) {
                     if f.seriesID == nil {
                         NavigationLink { PlayerView(channel: f) } label: { Label("Play", systemImage: "play.fill") }
                             .buttonStyle(RowStyle(selected: true))

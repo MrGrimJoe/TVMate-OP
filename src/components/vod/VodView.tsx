@@ -137,7 +137,7 @@ export const VodDetailModal: React.FC<{ item: VodItem; onClose: () => void }> = 
 
               {item.genre && <p className="text-xs text-label-2">{item.genre}</p>}
 
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div data-actions className="flex flex-wrap items-center gap-3 pt-2">
                 {canResume ? (
                   <>
                     <button

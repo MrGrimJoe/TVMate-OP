@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The phone player is landscape only; the full screen button on iPhone now fills the screen.
+- TV: side rail instead of bottom tabs, and search for the section you are in.
+- TV: more space between buttons; rows fade out at the edge.
 - New, less crowded player controls on web, Android, iPhone, iPad and Apple TV, with a full screen button that stays put.
 - Picture-in-picture for HLS and MP4 streams on iPhone and iPad, and enabled on Apple TV.
 - iPhone and iPad: new player (seek bar, retries, speed, screen fit, subtitle size, stream headers), recording of direct streams, and sync through iCloud Drive or Google Drive.

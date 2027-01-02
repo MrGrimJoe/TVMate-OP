@@ -189,7 +189,7 @@ export const HomeView: React.FC = () => {
     switch (id) {
       case 'featured':
         return featuredVod ? (
-          <section data-hero aria-label="Featured" className="relative overflow-hidden border-b border-white/[0.07] bg-inset">
+          <section data-hero aria-label="Featured" className="relative overflow-hidden bg-canvas">
             <div className="relative h-[420px] overflow-hidden sm:h-[340px] lg:h-[390px]">
               <MediaArtwork
                 src={featuredVod.backdrop || featuredVod.poster}
@@ -210,7 +210,7 @@ export const HomeView: React.FC = () => {
                   </p>
                   <h2 className="mt-1.5 text-3xl font-bold tracking-tight text-label lg:text-4xl">{featuredVod.title}</h2>
                   {featuredVod.description && <p className="mt-2 line-clamp-2 text-sm text-label-2">{featuredVod.description}</p>}
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div data-actions className="mt-4 flex flex-wrap gap-3">
                     <button
                       type="button"
                       onClick={() =>

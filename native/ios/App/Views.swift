@@ -380,7 +380,7 @@ struct PlayerView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 30) {
+        HStack(spacing: 48) {
             if queue.count > 1 { control("backward.end.fill", "Previous") { step(-1) } }
             if now.kind != .live { control("gobackward.10", "Back 10 seconds") { player.jumpBackward(10) } }
             control(paused ? "play.fill" : "pause.fill", paused ? "Play" : "Pause") { toggle() }
