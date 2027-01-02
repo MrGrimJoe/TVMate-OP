@@ -17,6 +17,8 @@ struct HomeView: View {
     @EnvironmentObject var store: Store
     @State private var search = ""
     @State private var recent: [Channel] = []
+    @AppStorage("showRecent") private var showRecent = true
+    @AppStorage("showFavourites") private var showFavourites = true
 
     var body: some View {
         let open = store.channels.filter { !store.locked.contains($0.group) }
@@ -24,8 +26,8 @@ struct HomeView: View {
             List {
                 if search.isEmpty {
                     NavigationLink("TV guide") { GuideView() }
-                    section("Continue watching", recent.filter { !store.locked.contains($0.group) })
-                    section("Favourites", open.filter { store.favourites.contains(store.key($0)) })
+                    section("Continue watching", showRecent ? recent.filter { !store.locked.contains($0.group) } : [])
+                    section("Favourites", !showFavourites ? [] : open.filter { store.favourites.contains(store.key($0)) })
                 } else {
                     section("Results", Array(open.filter { $0.name.localizedCaseInsensitiveContains(search) }.prefix(200)))
                 }
@@ -48,28 +50,3 @@ struct HomeView: View {
     }
 }
 
-struct GuideView: View {
-    @EnvironmentObject var store: Store
-    var body: some View {
-        let live = store.channels.filter { $0.kind == .live && !store.locked.contains($0.group) }
-        List(live) { c in
-            NavigationLink { PlayerView(channel: c, queue: live) } label: { GuideRow(c: c) }
-        }
-        .navigationTitle("TV guide")
-    }
-}
-
-/// Loads a channel's programmes only when its row is on screen.
-struct GuideRow: View {
-    let c: Channel
-    @EnvironmentObject var store: Store
-    @State private var lines: [String] = []
-    var body: some View {
-        VStack(alignment: .leading) {
-            Text(c.name)
-            if let now = lines.first { Text("Now: \(now)").font(.caption) }
-            if lines.count > 1 { Text("Next: \(lines[1])").font(.caption).foregroundStyle(.secondary) }
-        }
-        .task(id: store.epg.count) { lines = await store.guide(for: c) }
-    }
-}

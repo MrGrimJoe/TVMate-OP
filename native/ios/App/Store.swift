@@ -198,6 +198,25 @@ enum SourceList {
         UserDefaults.standard.set(Array(favourites), forKey: "favourites" + profile)
     }
 
+    /// Timed programmes for the guide grid, from XMLTV or Xtream.
+    func programmes(for c: Channel) async -> [Programme] {
+        guard c.cmd == nil, var s = source else { return [] }
+        if s.user.isEmpty { return epg[c.epgID ?? ""] ?? [] }
+        if !s.address.contains("://") { s.address = "http://" + s.address }
+        while s.address.hasSuffix("/") { s.address.removeLast() }
+        let id = c.url.deletingPathExtension().lastPathComponent
+        guard let data = try? await call(s, "get_simple_data_table", ["stream_id": id]),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = root["epg_listings"] as? [[String: Any]] else { return [] }
+        return list.compactMap { item in
+            guard let start = Double("\(item["start_timestamp"] ?? "")"),
+                  let stop = Double("\(item["stop_timestamp"] ?? "")"), stop > Date().timeIntervalSince1970,
+                  let title = (item["title"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return nil }
+            return Programme(start: Date(timeIntervalSince1970: start), stop: Date(timeIntervalSince1970: stop),
+                             title: String(decoding: title, as: UTF8.self))
+        }
+    }
+
     /// Now and next programme titles. Xtream only.
     func guide(for c: Channel, full: Bool = false) async -> [String] {
         guard c.kind == .live, c.id >= 0, c.cmd == nil, var s = source else { return [] }

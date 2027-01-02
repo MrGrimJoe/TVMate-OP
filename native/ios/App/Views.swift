@@ -11,11 +11,12 @@ import MobileVLCKit
 
 @main struct TVMateApp: App {
     @StateObject private var store = Store()
+    @AppStorage("theme") private var theme = "dark"
     var body: some Scene {
         WindowGroup {
             Group { if store.source == nil { SignInView() } else { LibraryView() } }
                 .environmentObject(store)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(theme == "system" ? nil : theme == "light" ? .light : .dark)
         }
     }
 }
@@ -90,6 +91,7 @@ struct ChannelsView: View {
     @State private var lock = false
     @State private var people = false
     @State private var sources = false
+    @State private var settings = false
     var body: some View {
         let mine = store.channels.filter { $0.kind == kind && !store.locked.contains($0.group) }
         let shown = mine.filter {
@@ -123,6 +125,7 @@ struct ChannelsView: View {
                         }
                     }
                     Menu {
+                        Button("Settings") { settings = true }
                         Button("Profiles") { people = true }
                         Button("Parental lock") { lock = true }
                         Button("About") { about = true }
@@ -130,6 +133,7 @@ struct ChannelsView: View {
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
                 .sheet(isPresented: $sources) { SourcesView() }
+                .sheet(isPresented: $settings) { SettingsView() }
                 .sheet(isPresented: $lock) { LockView() }
                 .sheet(isPresented: $people) { ProfilesView() }
                 .sheet(isPresented: $about) {
@@ -141,6 +145,35 @@ struct ChannelsView: View {
                     }.padding()
                 }
                 .refreshable { if let s = store.source { await store.load(s) } }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @AppStorage("theme") private var theme = "dark"
+    @AppStorage("subtitleSize") private var size = 100
+    @AppStorage("showRecent") private var recent = true
+    @AppStorage("showFavourites") private var favourites = true
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Appearance", selection: $theme) {
+                    Text("System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                Picker("Subtitle size", selection: $size) {
+                    Text("Small").tag(75)
+                    Text("Normal").tag(100)
+                    Text("Large").tag(150)
+                    Text("Extra large").tag(200)
+                }
+                Section("Home") {
+                    Toggle("Continue watching", isOn: $recent)
+                    Toggle("Favourites", isOn: $favourites)
+                }
+            }
+            .navigationTitle("Settings")
         }
     }
 }
@@ -288,6 +321,8 @@ struct PlayerView: View {
         }
         guard !Task.isCancelled else { return }
         let media = VLCMedia(url: url)
+        let size = UserDefaults.standard.integer(forKey: "subtitleSize")
+        if size > 0 { media.addOption(":sub-text-scale=\(size)") }
         if c.cmd != nil { media.addOption(":http-user-agent=\(Stalker.agent)") }
         let from = c.kind == .live ? 0 : store.resumeSeconds(c)
         if from > 0 { media.addOption(":start-time=\(from)") }

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Apple app: Stalker movies and series; playback retries with a fresh link, then a Try again button.
+- Apple app: guide grid, appearance, subtitle size and Home section settings.
 - Apple app: movie and series details pages (plot, cast, rating, poster), episodes by season, resume, favourite and retry. Details text needs an Xtream source.
 
 ## Unreleased
