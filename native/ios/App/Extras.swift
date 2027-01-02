@@ -75,7 +75,8 @@ struct SubtitleSearch: View {
         self.onPick = onPick
         _query = State(initialValue: query)
     }
-    static var key: String { Bundle.main.object(forInfoDictionaryKey: "TVMateSubtitleKey") as? String ?? "" }
+    static var key: String { let typed = UserDefaults.standard.string(forKey: "subtitleKey") ?? ""
+        return typed.isEmpty ? Bundle.main.object(forInfoDictionaryKey: "TVMateSubtitleKey") as? String ?? "" : typed }
     let onPick: (URL) -> Void
     @State var query: String
     @State private var results: [(id: Int, label: String)] = []

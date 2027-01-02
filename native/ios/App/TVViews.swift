@@ -99,11 +99,11 @@ private struct TVHome: View {
 
     var body: some View {
         let open = store.open
-        let resume = showRecent ? recent.filter { !store.locked.contains($0.group) } : []
+        let resume = showRecent ? recent.filter { !store.isLocked($0) } : []
         let starred = showFavourites ? open.filter { store.favourites.contains(store.key($0)) } : []
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 48) {
-                if let f = featured, !store.locked.contains(f.group) { hero(f) }
+                if let f = featured, !store.isLocked(f) { hero(f) }
                 if favouritesFirst { PosterRow(title: "Favourites", items: starred) }
                 PosterRow(title: "Continue watching", items: resume)
                 if !favouritesFirst { PosterRow(title: "Favourites", items: starred) }

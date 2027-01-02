@@ -9,7 +9,7 @@ struct GuideView: View {
     private let span: TimeInterval = 7200
 
     var body: some View {
-        let live = store.channels.filter { $0.kind == .live && !store.locked.contains($0.group) }
+        let live = store.channels.filter { $0.kind == .live && !store.isLocked($0) }
         List {
             HStack {
                 Button("Earlier") { from.addTimeInterval(-span) }.disabled(from <= GuideView.halfHour())

@@ -157,6 +157,7 @@ struct AboutView: View {
 struct SettingsView: View {
     @AppStorage("theme") private var theme = "dark"
     @AppStorage("subtitleSize") private var size = 100
+    @AppStorage("subtitleKey") private var subtitleKey = ""
     @AppStorage("showRecent") private var recent = true
     @AppStorage("showFavourites") private var favourites = true
     @AppStorage("favouritesFirst") private var favouritesFirst = false
@@ -176,6 +177,9 @@ struct SettingsView: View {
                     Text("Light").tag("light")
                     Text("Dark").tag("dark")
                 }
+                Button("Clear watch history") { History.clear() }
+                TextField("OpenSubtitles key (optional)", text: $subtitleKey)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                 Picker("Subtitle size", selection: $size) {
                     Text("Small").tag(75)
                     Text("Normal").tag(100)
@@ -238,6 +242,7 @@ struct PlayerView: View {
     }
     @EnvironmentObject var store: Store
     @State private var picked: Channel?
+    @State private var previous: Channel?
     @State private var guide: [String] = []
     @State private var player = VLCMediaPlayer()
     @State private var paused = false
@@ -255,6 +260,7 @@ struct PlayerView: View {
     @State private var attempts = 0
     @State private var stalled = 0
     @State private var lastTime: Int32 = -1
+    @State private var restored = false
     @State private var failure: String?
     private var now: Channel { picked ?? channel }
 
@@ -297,7 +303,7 @@ struct PlayerView: View {
         .sheet(isPresented: $showSchedule) { List(schedule, id: \.self) { Text($0) } }
         .sheet(isPresented: $tracks) { NavigationStack { TracksView(player: player, title: now.name) } }
         .onChange(of: speed) { player.rate = $0 }
-        .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty ? nil : strdup($0) }
+        .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty || $0 == "fill" ? nil : strdup($0); player.videoCropGeometry = $0 == "fill" ? strdup("16:9") : nil }
         .onChange(of: sleepMinutes) { sleepAt = $0 == 0 ? nil : Date().addingTimeInterval(Double($0) * 60) }
         .onReceive(clock) { _ in tick() }
         .onAppear { visible = true }
@@ -311,6 +317,10 @@ struct PlayerView: View {
             Button { toggle() } label: { Image(systemName: paused ? "play.fill" : "pause.fill") }
             if now.kind != .live { Button { player.jumpForward(10) } label: { Image(systemName: "goforward.10") } }
             if queue.count > 1 { Button { step(1) } label: { Image(systemName: "forward.end.fill") } }
+            if now.kind == .live, let last = previous {
+                Button { save(); previous = now; attempts = 0; failure = nil; picked = last } label: { Image(systemName: "arrow.uturn.backward") }
+                    .accessibilityLabel("Last channel")
+            }
             if !guide.isEmpty {
                 Button { Task { schedule = await store.guide(for: now, full: true); showSchedule = true } } label: {
                     Image(systemName: "list.bullet")
@@ -338,6 +348,7 @@ struct PlayerView: View {
                 Text("Original").tag("")
                 Text("16:9").tag("16:9")
                 Text("4:3").tag("4:3")
+                Text("Fill (crop to 16:9)").tag("fill")
             }.pickerStyle(.menu)
             Picker("Sleep timer", selection: $sleepMinutes) {
                 ForEach([0, 15, 30, 60, 90], id: \.self) { Text($0 == 0 ? "Off" : "\($0) minutes").tag($0) }
@@ -348,7 +359,7 @@ struct PlayerView: View {
     private func start(_ c: Channel) async {
         guide = []
         guide = await store.guide(for: c)
-        stalled = 0; lastTime = -1; failure = nil
+        stalled = 0; lastTime = -1; failure = nil; restored = false
         // Protected streams use Apple's player instead of VLC.
         if c.drm != nil { player.stop(); store.record(c); return }
         let url: URL
@@ -382,6 +393,7 @@ struct PlayerView: View {
         player.stop()
         position = 0
         attempts = 0; failure = nil
+        previous = now
         picked = queue[j]
     }
 
@@ -389,6 +401,12 @@ struct PlayerView: View {
         // Nothing is retried while another screen covers this one.
         guard visible, now.drm == nil else { return }
         if !seeking && player.isPlaying { position = Double(player.position) }
+        // Tracks are listed only once playback has started.
+        if player.isPlaying && !restored && !player.audioTrackIndexes.isEmpty {
+            restored = true
+            if let a = TrackMemory.match(player.audioTrackIndexes, player.audioTrackNames, "audioTrack") { player.currentAudioTrackIndex = a }
+            if let s = TrackMemory.match(player.videoSubTitlesIndexes, player.videoSubTitlesNames, "subtitleTrack") { player.currentVideoSubTitleIndex = s }
+        }
         let time = player.time.intValue
         if time != lastTime { stalled = 0; lastTime = time } else if !paused { stalled += 1 }
         if player.isPlaying && stalled == 0 && time > 30_000 { attempts = 0 }
@@ -528,6 +546,7 @@ struct LockView: View {
     var body: some View {
         Form {
             if open {
+                Toggle("Show adult titles until the app closes", isOn: $store.showRestricted)
                 ForEach(Set(store.channels.map(\.group)).sorted(), id: \.self) { g in
                     Toggle(g, isOn: Binding(get: { store.locked.contains(g) },
                                             set: { if $0 { store.locked.insert(g) } else { store.locked.remove(g) } }))

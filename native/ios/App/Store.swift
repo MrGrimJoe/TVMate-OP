@@ -130,7 +130,7 @@ enum SourceList {
                     guard let r = try? await p.page(type, category, n, names), source == s, run == libraryRun else { break }
                     for var c in r.items where seen.insert(c.url).inserted {
                         c = Channel(id: channels.count + pending.count, name: c.name, group: c.group, url: c.url,
-                                    kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo, info: c.info)
+                                    kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo, info: c.info, adult: c.adult)
                         pending.append(c)
                     }
                     if n % 10 == 0 || !r.more { channels += pending; pending = [] }
@@ -281,12 +281,22 @@ enum SourceList {
         portalHits = (query, items)
     }
 
+    /// Set in Parental lock after the PIN, and forgotten when the app closes.
+    @Published var showRestricted = false
+
+    func isLocked(_ c: Channel) -> Bool {
+        if locked.contains(c.group) { return true }
+        let d = UserDefaults.standard
+        let hasPin = !(d.string(forKey: "pin") ?? "").isEmpty || !(d.string(forKey: "pinHash") ?? "").isEmpty
+        return hasPin && !showRestricted && isAgeRestricted(c)
+    }
+
     func results(_ text: String) -> [Channel] {
         let query = text.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return [] }
         let local = channels.filter { $0.name.localizedCaseInsensitiveContains(query) }
         let remote = portalHits.query == query ? portalHits.items : []
-        return Array((local + remote).filter { !locked.contains($0.group) }.prefix(300))
+        return Array((local + remote).filter { !isLocked($0) }.prefix(300))
     }
     @Published var locked = Set(UserDefaults.standard.stringArray(forKey: "locked") ?? []) {
         didSet {

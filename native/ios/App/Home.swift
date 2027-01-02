@@ -23,7 +23,7 @@ struct HomeView: View {
 
     var body: some View {
         let open = store.open
-        let resume = showRecent ? recent.filter { !store.locked.contains($0.group) } : []
+        let resume = showRecent ? recent.filter { !store.isLocked($0) } : []
         let starred = showFavourites ? open.filter { store.favourites.contains(store.key($0)) } : []
         // Groups the person has watched or starred come first.
         let liked = Set((recent + starred).map(\.group))
@@ -32,7 +32,7 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 24) {
-                    if let f = featured, !store.locked.contains(f.group) { hero(f) }
+                    if let f = featured, !store.isLocked(f) { hero(f) }
                     if favouritesFirst { PosterRow(title: "Favourites", items: starred) }
                     PosterRow(title: "Continue watching", items: resume)
                     if !favouritesFirst { PosterRow(title: "Favourites", items: starred) }

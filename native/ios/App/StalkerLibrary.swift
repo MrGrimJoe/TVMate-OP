@@ -43,7 +43,7 @@ extension Stalker {
                            url: URL(string: "stalker://\(type)/\(id)")!, kind: series ? .series : .movie,
                            seriesID: series ? "\(type):\(id)" : nil, cmd: "\(type)\n\(cmd)\n", logo: poster(row),
                            info: ["year", "genres_str", "rating_imdb", "director", "actors", "description"]
-                               .map { text(row[$0]) }.filter { !$0.isEmpty && $0 != "<null>" }.joined(separator: "\n"))
+                               .map { text(row[$0]) }.filter { !$0.isEmpty && $0 != "<null>" }.joined(separator: "\n"), adult: "\(row["censored"] ?? "")" == "1")
         }
         let size = Int(text(js["max_page_items"])) ?? rows.count
         return (items, !rows.isEmpty && p * size < (Int(text(js["total_items"])) ?? 0))

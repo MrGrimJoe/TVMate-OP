@@ -27,7 +27,7 @@ extension View {
 }
 
 extension Store {
-    var open: [Channel] { channels.filter { !locked.contains($0.group) } }
+    var open: [Channel] { channels.filter { !isLocked($0) } }
     func neighbours(_ c: Channel) -> [Channel] { open.filter { $0.kind == c.kind && $0.group == c.group } }
 }
 

@@ -45,8 +45,8 @@ struct TracksView: View {
             audio = player.currentAudioTrackIndex
             delay = Double(player.currentVideoSubTitleDelay) / 1_000_000
         }
-        .onChange(of: subtitle) { player.currentVideoSubTitleIndex = $0 }
-        .onChange(of: audio) { player.currentAudioTrackIndex = $0 }
+        .onChange(of: subtitle) { player.currentVideoSubTitleIndex = $0; TrackMemory.save(player.videoSubTitlesIndexes, player.videoSubTitlesNames, $0, "subtitleTrack") }
+        .onChange(of: audio) { player.currentAudioTrackIndex = $0; TrackMemory.save(player.audioTrackIndexes, player.audioTrackNames, $0, "audioTrack") }
         .onChange(of: delay) { player.currentVideoSubTitleDelay = Int($0 * 1_000_000) }
         #if !os(tvOS)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
@@ -59,6 +59,23 @@ struct TracksView: View {
             player.addPlaybackSlave(copy, type: .subtitle, enforce: true)
         }
         #endif
+    }
+}
+
+/// "Track 2 - [English]" is remembered as "English", which other files also use.
+enum TrackMemory {
+    private static func language(_ name: String) -> String {
+        String(name.split(separator: "[").last?.split(separator: "]").first ?? "")
+    }
+    static func save(_ ids: [Any], _ names: [Any], _ chosen: Int32, _ key: String) {
+        for (id, name) in zip(ids, names) where (id as? NSNumber)?.int32Value == chosen {
+            UserDefaults.standard.set(language("\(name)"), forKey: key)
+        }
+    }
+    static func match(_ ids: [Any], _ names: [Any], _ key: String) -> Int32? {
+        guard let wanted = UserDefaults.standard.string(forKey: key) else { return nil }
+        for (id, name) in zip(ids, names) where language("\(name)") == wanted { return (id as? NSNumber)?.int32Value }
+        return nil
     }
 }
 

@@ -14,6 +14,7 @@ struct Channel: Identifiable, Hashable, Codable {
     var epgID: String? = nil
     var info: String? = nil
     var drm: DRM? = nil
+    var adult: Bool? = nil
 }
 
 enum Catalog {
@@ -93,7 +94,8 @@ enum Catalog {
             return Channel(id: firstID + n, name: item["name"] as? String ?? sid,
                            group: groups["\(item["category_id"] ?? "")"] ?? "Other", url: url,
                            kind: kind, seriesID: kind == .series ? sid : nil,
-                           logo: (item[kind == .series ? "cover" : "stream_icon"] as? String).flatMap { URL(string: $0) })
+                           logo: (item[kind == .series ? "cover" : "stream_icon"] as? String).flatMap { URL(string: $0) },
+                           adult: "\(item["is_adult"] ?? "")" == "1")
         }
     }
 
