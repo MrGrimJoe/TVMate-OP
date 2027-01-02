@@ -108,8 +108,8 @@ for (const [device, engine, viewport] of devices) {
   await step('vod', 'player-controls', film, text('Play Movie'), wake());
   await step('vod', 'player-captions', film, text('Play Movie'), wake(), button('Audio and subtitles'));
   await step('vod', 'player-settings', film, text('Play Movie'), wake(),
-    // The sidebar has a Settings button too; the player's comes later in the page.
-    () => page.getByRole('button', { name: 'Settings' }).locator('visible=true').last());
+    // The navigation has Settings buttons too; only the player's is labelled with aria-label.
+    () => page.locator('button[aria-label="Settings"]').locator('visible=true').first());
   await step('add', 'qr-scanner', button('Scan a QR code'));
   await step('sources', 'send-to-tv', text('Forward connection'));
   await page.goto(`${APP}/i/${'demo'.repeat(6)}`);
