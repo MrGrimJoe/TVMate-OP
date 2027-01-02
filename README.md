@@ -9,10 +9,12 @@ The full product specification is in [`docs/SPEC.md`](docs/SPEC.md).
 
 A new install starts empty, on a welcome screen; pages appear as your links add content.
 
-## New in 0.7 beta
+## New in 0.7.3 beta
 
-Channel zapping (Page Up/Down, number entry, last channel), plain failure reasons, guide time correction,
-background playlist parsing, encrypted backup, sleep timer and subtitle size. Details in [`CHANGELOG.md`](CHANGELOG.md).
+- **iPhone & iPad (`TVMate`):** Native iOS/iPadOS shell (`native/ios/Shell/Shell.swift`) bundling the local React web UI with `MobileVLCKit` playback, native networking, Face ID / passcode lock, camera QR scanning, background audio, and full parity with Android.
+- **Apple TV (`TVMateTV`):** Native SwiftUI + `TVVLCKit` app (`native/ios/App/`) matching the web UI's design tokens (`src/index.css`), full-bleed hero banner, focus rings, sidebar divider, liked-category sorting, and tabular channel numbers (since tvOS does not ship `WKWebView`).
+- **Desktop (`native/desktop/`):** Synced to `0.7.3-beta`, checks bundled `bin/{mpv,vlc}` first before system-installed players, passes stream titles, and matches the `#000000` canvas background.
+- **Earlier 0.7 beta highlights:** Channel zapping (Page Up/Down, number entry, last channel), plain failure reasons, guide time correction, background playlist parsing, encrypted backup, sleep timer, subtitle size, native Android resume, PiP switching fix, 80 MB native fetch limit, and WebView crash recovery. Details in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Phone login for TVs
 
@@ -23,12 +25,17 @@ about 12 hours, it limits how much one address may send, and it can be down.
 To use your own relay instead, run `cd relay && npx wrangler deploy`, set `VITE_TVMATE_PAIR_URL` to the address it
 prints (a repository variable, or `.env` locally) and rebuild.
 
-## iPhone, iPad and Apple TV
+## Platforms
 
-iPhone and iPad run TVMate as a web app in Safari (Share, Add to Home Screen). There is no iOS App Store build.
-MKV and AVI films and some raw TS streams will not play there, `http://` streams are blocked on an `https://` site,
-and recording is unavailable. **Apple TV cannot run it**: tvOS has no browser, so it would need a separate native app.
-Not tested on real Apple hardware.
+| Platform | Target / Installer | UI | Playback |
+| --- | --- | --- | --- |
+| **Web / PWA** | `tvmate-op-web.zip` (any modern browser) | React (`src/`) | `<video>`, HLS.js, dash.js, mpegts.js, WebRTC |
+| **Android & Google TV** | `tvmate-op.apk`, `arm64-v8a`, `armeabi-v7a`, `.aab` | Bundled React + native bridge | WebView + `libVLC` (`3.6.5`) |
+| **iPhone & iPad** | `TVMate-unsigned.ipa` (`native/ios/`) | Bundled React + Swift shell | `WKWebView` + `MobileVLCKit` |
+| **Apple TV (tvOS)** | `TVMateTV-unsigned.ipa` (`native/ios/App/`) | Native SwiftUI (matched to `src/index.css`) | `TVVLCKit` |
+| **Windows / macOS / Linux** | `.exe`, `.dmg`, `.AppImage`, `.deb` (`native/desktop/`) | Bundled React + Electron | Browser engines + bundled/installed `mpv` or `VLC` |
+| **Samsung TV (Tizen)** | `tvmate-op-tizen-unsigned.wgt` | Packaged web app | Platform web player |
+| **LG TV (webOS)** | `tvmate-op-webos.ipk` | Packaged web app | Platform web player |
 
 ## Run it
 

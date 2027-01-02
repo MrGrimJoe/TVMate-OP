@@ -8,12 +8,18 @@ const WWW = path.join(__dirname, 'www');
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 const PLAYERS = {
-  mpv: ['mpv', '/opt/homebrew/bin/mpv', '/usr/local/bin/mpv', 'C:\\Program Files\\mpv\\mpv.exe'],
-  vlc: ['vlc', '/Applications/VLC.app/Contents/MacOS/VLC', 'C:\\Program Files\\VideoLAN\\VLC\\vlc.exe', 'C:\\Program Files (x86)\\VideoLAN\\VLC\\vlc.exe'],
+  mpv: [
+    path.join(process.resourcesPath || '', 'bin', process.platform === 'win32' ? 'mpv.exe' : 'mpv'),
+    'mpv', '/opt/homebrew/bin/mpv', '/usr/local/bin/mpv', 'C:\\Program Files\\mpv\\mpv.exe',
+  ],
+  vlc: [
+    path.join(process.resourcesPath || '', 'bin', process.platform === 'win32' ? 'vlc.exe' : 'vlc'),
+    'vlc', '/Applications/VLC.app/Contents/MacOS/VLC', 'C:\\Program Files\\VideoLAN\\VLC\\vlc.exe', 'C:\\Program Files (x86)\\VideoLAN\\VLC\\vlc.exe',
+  ],
 };
 
-/** Uses an installed mpv or VLC, and resolves when its window closes. */
-async function play({ url, startSeconds }) {
+/** Uses a bundled or installed mpv or VLC, and resolves when its window closes. */
+async function play({ url, title, startSeconds }) {
   const [address, suffix = ''] = url.split(/\|(.*)/s);
   if (!/^(https?|rtsps?|rtp|udp|rtmps?|srt|mms):/i.test(address)) throw new Error('Unsupported address.');
   const headers = new URLSearchParams(suffix);
@@ -22,6 +28,7 @@ async function play({ url, startSeconds }) {
   for (const [kind, paths] of Object.entries(PLAYERS)) {
     const mpv = kind === 'mpv';
     const args = mpv ? ['--fs', '--force-window=immediate'] : ['--fullscreen', '--play-and-exit'];
+    if (title) args.push(`${mpv ? '--title' : '--meta-title'}=${title}`);
     if (agent) args.push(`${mpv ? '--user-agent' : '--http-user-agent'}=${agent}`);
     if (referer) args.push(`${mpv ? '--referrer' : '--http-referrer'}=${referer}`);
     if (startSeconds > 3) args.push(`${mpv ? '--start' : '--start-time'}=${Math.floor(startSeconds)}`);
@@ -81,7 +88,7 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(inside ? file : path.join(WWW, 'index.html')).toString());
   });
   const win = new BrowserWindow({
-    width: 1280, height: 800, backgroundColor: '#0b0d10', autoHideMenuBar: true,
+    width: 1280, height: 800, backgroundColor: '#000000', autoHideMenuBar: true,
     fullscreen: process.argv.includes('--tv'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs') },
   });
