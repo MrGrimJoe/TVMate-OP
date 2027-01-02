@@ -107,7 +107,9 @@ for (const [device, engine, viewport] of devices) {
   const wake = () => () => ({ click: async () => { await page.waitForTimeout(1500); await page.mouse.move(100, 200); await page.mouse.move(160, 240); } });
   await step('vod', 'player-controls', film, text('Play Movie'), wake());
   await step('vod', 'player-captions', film, text('Play Movie'), wake(), button('Audio and subtitles'));
-  await step('vod', 'player-settings', film, text('Play Movie'), wake(), button('Settings'));
+  await step('vod', 'player-settings', film, text('Play Movie'), wake(),
+    // The sidebar has a Settings button too; the player's comes later in the page.
+    () => page.getByRole('button', { name: 'Settings' }).locator('visible=true').last());
   await step('add', 'qr-scanner', button('Scan a QR code'));
   await step('sources', 'send-to-tv', text('Forward connection'));
   await page.goto(`${APP}/i/${'demo'.repeat(6)}`);
