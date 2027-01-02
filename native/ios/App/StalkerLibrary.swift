@@ -13,6 +13,15 @@ extension Stalker {
         return raw.flatMap { URL(string: $0, relativeTo: endpoint)?.absoluteURL }
     }
 
+    func guide(_ channel: String) async -> [Programme] {
+        let rows = (try? await call(["type": "itv", "action": "get_short_epg", "ch_id": channel, "size": "10"])) as? [[String: Any]] ?? []
+        return rows.compactMap { row in
+            guard let a = Double(text(row["start_timestamp"])), let b = Double(text(row["stop_timestamp"])),
+                  b > Date().timeIntervalSince1970 else { return nil }
+            return Programme(start: Date(timeIntervalSince1970: a), stop: Date(timeIntervalSince1970: b), title: text(row["name"]))
+        }
+    }
+
     func categories(_ type: String) async -> [String: String] {
         let rows = (try? await call(["type": type, "action": "get_categories"])) as? [[String: Any]] ?? []
         return Dictionary(rows.map { (text($0["id"]), text($0["title"])) }) { a, _ in a }
@@ -30,7 +39,9 @@ extension Stalker {
             if cmd.isEmpty { cmd = "/media/\(id).mpg" }
             return Channel(id: 0, name: text(row["name"]), group: names[text(row["category_id"])] ?? "Other",
                            url: URL(string: "stalker://\(type)/\(id)")!, kind: series ? .series : .movie,
-                           seriesID: series ? "\(type):\(id)" : nil, cmd: "\(type)\n\(cmd)\n", logo: poster(row))
+                           seriesID: series ? "\(type):\(id)" : nil, cmd: "\(type)\n\(cmd)\n", logo: poster(row),
+                           info: ["year", "genres_str", "rating_imdb", "director", "actors", "description"]
+                               .map { text(row[$0]) }.filter { !$0.isEmpty && $0 != "<null>" }.joined(separator: "\n"))
         }
         let size = Int(text(js["max_page_items"])) ?? rows.count
         return (items, !rows.isEmpty && p * size < (Int(text(js["total_items"])) ?? 0))

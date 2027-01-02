@@ -45,6 +45,7 @@ struct DetailsView: View {
             Section {
                 Logo(url: details.poster ?? item.logo, tall: true)
                 if !details.facts.isEmpty { Text(details.facts).foregroundStyle(.secondary) }
+                if let info = item.info, !info.isEmpty { Text(info) }
                 if !details.plot.isEmpty { Text(details.plot) }
                 if !details.director.isEmpty { Text("Director: " + details.director).font(.caption) }
                 if !details.cast.isEmpty { Text("Cast: " + details.cast).font(.caption) }

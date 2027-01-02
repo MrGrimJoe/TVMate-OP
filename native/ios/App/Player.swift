@@ -8,6 +8,7 @@ import MobileVLCKit
 
 struct TracksView: View {
     let player: VLCMediaPlayer
+    var title = ""
     @State private var subtitle: Int32 = -1
     @State private var audio: Int32 = -1
     @State private var delay = 0.0
@@ -22,6 +23,11 @@ struct TracksView: View {
 
     var body: some View {
         Form {
+            if !SubtitleSearch.key.isEmpty {
+                NavigationLink("Find subtitles online") {
+                    SubtitleSearch(onPick: { player.addPlaybackSlave($0, type: .subtitle, enforce: true) }, query: title)
+                }
+            }
             Picker("Subtitles", selection: $subtitle) {
                 ForEach(list(player.videoSubTitlesIndexes, player.videoSubTitlesNames), id: \.id) { Text($0.name).tag($0.id) }
             }.pickerStyle(.inline)

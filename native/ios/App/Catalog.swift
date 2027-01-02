@@ -12,6 +12,7 @@ struct Channel: Identifiable, Hashable, Codable {
     var cmd: String? = nil
     var logo: URL? = nil
     var epgID: String? = nil
+    var info: String? = nil
 }
 
 enum Catalog {

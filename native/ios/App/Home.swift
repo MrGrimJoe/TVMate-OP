@@ -17,6 +17,7 @@ struct HomeView: View {
     @EnvironmentObject var store: Store
     @State private var search = ""
     @State private var recent: [Channel] = []
+    @AppStorage("favouritesFirst") private var favouritesFirst = false
     @AppStorage("showRecent") private var showRecent = true
     @AppStorage("showFavourites") private var showFavourites = true
 
@@ -26,8 +27,11 @@ struct HomeView: View {
             List {
                 if search.isEmpty {
                     NavigationLink("TV guide") { GuideView() }
-                    section("Continue watching", showRecent ? recent.filter { !store.locked.contains($0.group) } : [])
-                    section("Favourites", !showFavourites ? [] : open.filter { store.favourites.contains(store.key($0)) })
+                    let resumeList = showRecent ? recent.filter { !store.locked.contains($0.group) } : []
+                    let starred = !showFavourites ? [] : open.filter { store.favourites.contains(store.key($0)) }
+                    if favouritesFirst { section("Favourites", starred) }
+                    section("Continue watching", resumeList)
+                    if !favouritesFirst { section("Favourites", starred) }
                 } else {
                     section("Results", Array(open.filter { $0.name.localizedCaseInsensitiveContains(search) }.prefix(200)))
                 }

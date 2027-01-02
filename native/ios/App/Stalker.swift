@@ -52,7 +52,7 @@ struct Stalker {
             guard let cmd = row["cmd"] as? String else { return nil }
             return Channel(id: n, name: row["name"] as? String ?? "Channel \(n + 1)",
                            group: names["\(row["tv_genre_id"] ?? "")"] ?? "Other",
-                           url: URL(string: "stalker://\(n)")!, cmd: cmd,
+                           url: URL(string: "stalker://\(n)/\(row["id"] as? String ?? "\(row["id"] ?? n)")")!, cmd: cmd,
                            logo: (row["logo"] as? String).flatMap { $0.hasPrefix("http") ? URL(string: $0) : nil })
         }
     }

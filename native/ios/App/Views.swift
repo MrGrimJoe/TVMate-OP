@@ -154,6 +154,7 @@ struct SettingsView: View {
     @AppStorage("subtitleSize") private var size = 100
     @AppStorage("showRecent") private var recent = true
     @AppStorage("showFavourites") private var favourites = true
+    @AppStorage("favouritesFirst") private var favouritesFirst = false
     var body: some View {
         NavigationStack {
             Form {
@@ -171,6 +172,7 @@ struct SettingsView: View {
                 Section("Home") {
                     Toggle("Continue watching", isOn: $recent)
                     Toggle("Favourites", isOn: $favourites)
+                    Toggle("Favourites first", isOn: $favouritesFirst)
                 }
                 if !ProviderAPI.base.isEmpty { NavigationLink("Add from a provider invitation") { InvitationView() } }
                 #if os(iOS)
@@ -271,7 +273,7 @@ struct PlayerView: View {
         #endif
         .task(id: now) { await start(now) }
         .sheet(isPresented: $showSchedule) { List(schedule, id: \.self) { Text($0) } }
-        .sheet(isPresented: $tracks) { TracksView(player: player) }
+        .sheet(isPresented: $tracks) { NavigationStack { TracksView(player: player, title: now.name) } }
         .onChange(of: speed) { player.rate = $0 }
         .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty ? nil : strdup($0) }
         .onChange(of: sleepMinutes) { sleepAt = $0 == 0 ? nil : Date().addingTimeInterval(Double($0) * 60) }
@@ -407,7 +409,17 @@ struct LinkView: View {
                     ForEach(store.links) { link in
                         if let url = URL(string: link.address) {
                             NavigationLink(link.name) {
-                                PlayerView(channel: Channel(id: -1, name: link.name, group: "", url: url))
+                                if let page = embedURL(url) {
+                                    #if os(iOS)
+                                    EmbedView(address: page)
+                                    #else
+                                    Text("Apple TV has no web player for this site.")
+                                    #endif
+                                } else if isSnapshot(url) {
+                                    SnapshotView(url: url)
+                                } else {
+                                    PlayerView(channel: Channel(id: -1, name: link.name, group: "", url: url))
+                                }
                             }
                             .contextMenu { Button("Remove") { store.links.removeAll { $0.id == link.id } } }
                         }

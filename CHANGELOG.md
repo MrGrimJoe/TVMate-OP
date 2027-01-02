@@ -4,6 +4,7 @@
 
 - Apple app: Stalker movies and series; playback retries with a fresh link, then a Try again button.
 - Apple app: guide grid, appearance, subtitle size and Home section settings.
+- Apple app: Stalker guide and film details, Favourites-first Home, YouTube/Twitch/Vimeo (iPhone and iPad), snapshot cameras, subtitle search (set OPENSUBTITLES_API_KEY when building).
 - Apple app: provider invitations (set TVMATE_API_URL when building).
 - Apple app: send a connection from iPhone or iPad to a TV, and encrypted backup and restore.
 - Apple app: movie and series details pages (plot, cast, rating, poster), episodes by season, resume, favourite and retry. Details text needs an Xtream source.

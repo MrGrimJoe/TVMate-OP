@@ -129,7 +129,7 @@ enum SourceList {
                     guard let r = try? await p.page(type, category, n, names), source == s, run == libraryRun else { break }
                     for var c in r.items where seen.insert(c.url).inserted {
                         c = Channel(id: channels.count + pending.count, name: c.name, group: c.group, url: c.url,
-                                    kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo)
+                                    kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo, info: c.info)
                         pending.append(c)
                     }
                     if n % 10 == 0 || !r.more { channels += pending; pending = [] }
@@ -205,7 +205,8 @@ enum SourceList {
 
     /// Timed programmes for the guide grid, from XMLTV or Xtream.
     func programmes(for c: Channel) async -> [Programme] {
-        guard c.cmd == nil, var s = source else { return [] }
+        if c.cmd != nil { return await portal?.guide(c.url.lastPathComponent) ?? [] }
+        guard var s = source else { return [] }
         if s.user.isEmpty { return epg[c.epgID ?? ""] ?? [] }
         if !s.address.contains("://") { s.address = "http://" + s.address }
         while s.address.hasSuffix("/") { s.address.removeLast() }
@@ -224,7 +225,13 @@ enum SourceList {
 
     /// Now and next programme titles. Xtream only.
     func guide(for c: Channel, full: Bool = false) async -> [String] {
-        guard c.kind == .live, c.id >= 0, c.cmd == nil, var s = source else { return [] }
+        if c.kind == .live, c.cmd != nil {
+            let list = await programmes(for: c)
+            return (full ? list : Array(list.prefix(2))).map {
+                full ? "\($0.start.formatted(date: .omitted, time: .shortened))  \($0.title)" : $0.title
+            }
+        }
+        guard c.kind == .live, c.id >= 0, var s = source else { return [] }
         if s.user.isEmpty {
             let list = (epg[c.epgID ?? ""] ?? []).filter { $0.stop > Date() }
             return (full ? list : Array(list.prefix(2))).map {
