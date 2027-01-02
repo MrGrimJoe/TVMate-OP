@@ -1,0 +1,210 @@
+#if os(tvOS)
+import SwiftUI
+
+/// The web app's colours (src/index.css).
+private enum Web {
+    static let inset = Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x16 / 255)
+    static let surface = Color(red: 0x1c / 255, green: 0x1c / 255, blue: 0x1e / 255)
+    static let label = Color(red: 0xf5 / 255, green: 0xf5 / 255, blue: 0xf7 / 255)
+    static let label2 = Color(red: 0xae / 255, green: 0xae / 255, blue: 0xb2 / 255)
+    static let accent = Color(red: 0x0a / 255, green: 0x6c / 255, blue: 0xdb / 255)
+}
+
+/// Flat rows that turn white under focus, in place of the system's glass buttons.
+private struct RowStyle: ButtonStyle {
+    var selected = false
+    func makeBody(configuration: Configuration) -> some View { Row(configuration: configuration, selected: selected) }
+
+    private struct Row: View {
+        let configuration: Configuration
+        let selected: Bool
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 24).padding(.vertical, 16)
+                .foregroundStyle(focused ? Color.black : selected ? Web.label : Web.label2)
+                .background(focused ? Web.label : selected ? Web.accent : Color.clear,
+                            in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+}
+
+/// A sidebar and a content pane, as the web app has on wide screens.
+struct TVRoot: View {
+    @EnvironmentObject var store: Store
+    @State private var section = "Home"
+
+    var body: some View {
+        NavigationStack {
+            HStack(spacing: 0) {
+                sidebar.focusSection()
+                Group {
+                    switch section {
+                    case "Live TV": TVLive()
+                    case "Movies": TVCatalogue(kind: .movie)
+                    case "Series": TVCatalogue(kind: .series)
+                    default: TVHome()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    if store.loading && store.channels.isEmpty { ProgressView() }
+                    else if let e = store.error, store.channels.isEmpty { Text(e).foregroundStyle(Web.label2) }
+                }
+                .focusSection()
+            }
+            .background(Color.black)
+            .ignoresSafeArea(edges: [.leading, .vertical])
+            .opens { store.neighbours($0) }
+        }
+        .tint(Web.accent)
+        .preferredColorScheme(.dark)
+        .task { if store.channels.isEmpty, let s = store.source { await store.load(s) } }
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("TVMate").font(.title3.bold()).foregroundStyle(Web.label).padding(.leading, 24).padding(.bottom, 32)
+            item("Home", "house")
+            item("Live TV", "tv")
+            NavigationLink { GuideView() } label: { label("TV Guide", "calendar") }.buttonStyle(RowStyle())
+            item("Movies", "film")
+            item("Series", "rectangle.stack")
+            Spacer()
+            NavigationLink { SearchView() } label: { label("Search", "magnifyingglass") }.buttonStyle(RowStyle())
+            NavigationLink { LinkView(embedded: true) } label: { label("Links", "link") }.buttonStyle(RowStyle())
+            NavigationLink { SettingsView() } label: { label("Settings", "gearshape") }.buttonStyle(RowStyle())
+        }
+        .padding(.horizontal, 32).padding(.vertical, 60)
+        .frame(width: 360)
+        .background(Web.inset)
+    }
+
+    private func label(_ text: String, _ icon: String) -> some View {
+        Label(text, systemImage: icon).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func item(_ text: String, _ icon: String) -> some View {
+        Button { section = text } label: { label(text, icon) }.buttonStyle(RowStyle(selected: section == text))
+    }
+}
+
+private struct TVHome: View {
+    @EnvironmentObject var store: Store
+    @State private var recent: [Channel] = []
+    @State private var featured: Channel?
+    @AppStorage("showRecent") private var showRecent = true
+    @AppStorage("showFavourites") private var showFavourites = true
+    @AppStorage("favouritesFirst") private var favouritesFirst = false
+
+    var body: some View {
+        let open = store.open
+        let resume = showRecent ? recent.filter { !store.locked.contains($0.group) } : []
+        let starred = showFavourites ? open.filter { store.favourites.contains(store.key($0)) } : []
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 48) {
+                if let f = featured, !store.locked.contains(f.group) { hero(f) }
+                if favouritesFirst { PosterRow(title: "Favourites", items: starred) }
+                PosterRow(title: "Continue watching", items: resume)
+                if !favouritesFirst { PosterRow(title: "Favourites", items: starred) }
+                ForEach(Array(grouped(open.filter { $0.kind == .movie }).prefix(4)), id: \.name) { PosterRow(title: $0.name, items: $0.items) }
+                ForEach(Array(grouped(open.filter { $0.kind == .series }).prefix(4)), id: \.name) { PosterRow(title: $0.name, items: $0.items) }
+            }
+            .padding(.vertical, 48)
+        }
+        .onAppear { recent = store.recent(); pick() }
+        .onChange(of: store.channels.count) { pick() }
+    }
+
+    private func pick() {
+        if let f = featured, store.channels.contains(f) { return }
+        featured = store.open.filter { $0.kind != .live && $0.logo != nil }.randomElement()
+    }
+
+    private func hero(_ f: Channel) -> some View {
+        HStack(alignment: .bottom, spacing: 40) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(f.name).font(.title.bold()).foregroundStyle(Web.label).lineLimit(2)
+                Text(f.group).foregroundStyle(Web.label2)
+                HStack(spacing: 24) {
+                    if f.seriesID == nil {
+                        NavigationLink { PlayerView(channel: f) } label: { Label("Play", systemImage: "play.fill") }
+                    }
+                    NavigationLink("Details", value: f)
+                }
+                .buttonStyle(RowStyle(selected: true))
+            }
+            Spacer()
+            AsyncImage(url: f.logo) { $0.resizable().scaledToFit() } placeholder: { Web.surface }
+                .frame(width: 260, height: 390)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .padding(48)
+        .background(Web.inset)
+        .focusSection()
+    }
+}
+
+private struct TVCatalogue: View {
+    let kind: Kind
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        let mine = store.open.filter { $0.kind == kind }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 48) {
+                Text(kind.rawValue).font(.title2.bold()).foregroundStyle(Web.label).padding(.horizontal)
+                PosterRow(title: "Favourites", items: mine.filter { store.favourites.contains(store.key($0)) })
+                ForEach(grouped(mine), id: \.name) { PosterRow(title: $0.name, items: $0.items) }
+            }
+            .padding(.vertical, 48)
+        }
+    }
+}
+
+/// Categories beside the channel rows.
+private struct TVLive: View {
+    @EnvironmentObject var store: Store
+    @State private var group = "All"
+
+    var body: some View {
+        let mine = store.open.filter { $0.kind == .live }
+        let names = ["All"] + Set(mine.map(\.group)).sorted()
+        let shown = mine.filter { group == "All" || $0.group == group }
+        let ordered = shown.filter { store.favourites.contains(store.key($0)) }
+            + shown.filter { !store.favourites.contains(store.key($0)) }
+        HStack(alignment: .top, spacing: 32) {
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(names, id: \.self) { name in
+                        Button { group = name } label: {
+                            Text(name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(RowStyle(selected: group == name))
+                    }
+                }
+            }
+            .frame(width: 340)
+            .focusSection()
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(ordered) { c in
+                        NavigationLink(value: c) {
+                            HStack(spacing: 24) {
+                                Logo(url: c.logo, tall: false)
+                                Text(c.name).lineLimit(1)
+                                Spacer()
+                                if store.favourites.contains(store.key(c)) { Image(systemName: "star.fill") }
+                            }
+                        }
+                        .buttonStyle(RowStyle())
+                        .contextMenu { Button("Add or remove favourite") { store.toggleFavourite(c) } }
+                    }
+                }
+            }
+            .focusSection()
+        }
+        .padding(48)
+    }
+}
+#endif

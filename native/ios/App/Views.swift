@@ -15,7 +15,13 @@ import MobileVLCKit
     @State private var invitation: String?
     var body: some Scene {
         WindowGroup {
-            Group { if store.source == nil { SignInView() } else { LibraryView() } }
+            Group { if store.source == nil { SignInView() } else {
+                #if os(tvOS)
+                TVRoot()
+                #else
+                LibraryView()
+                #endif
+            } }
                 .task { await Providers.refresh(store) }
                 .onOpenURL { url in
                     if url.scheme == "tvmate", ProviderAPI.token(url.absoluteString) != nil { invitation = url.absoluteString }
@@ -416,6 +422,8 @@ struct PlayerView: View {
 }
 
 struct LinkView: View {
+    /// True inside a stack that already exists, as on Apple TV.
+    var embedded = false
     @EnvironmentObject var store: Store
     @State private var name = ""
     @State private var address = ""
@@ -429,7 +437,10 @@ struct LinkView: View {
         return DRM(license: license, certificate: certificate, headers: pair.count == 2 ? [pair[0]: pair[1]] : [:])
     }
     var body: some View {
-        NavigationStack {
+        if embedded { content } else { NavigationStack { content } }
+    }
+
+    private var content: some View {
             Form {
                 Section("Add a camera or link") {
                     TextField("Name", text: $name)
@@ -476,7 +487,6 @@ struct LinkView: View {
                     }
                 }
             }.navigationTitle("Links")
-        }
     }
 }
 
