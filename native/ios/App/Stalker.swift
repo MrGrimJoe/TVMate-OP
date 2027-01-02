@@ -53,7 +53,8 @@ struct Stalker {
             return Channel(id: n, name: row["name"] as? String ?? "Channel \(n + 1)",
                            group: names["\(row["tv_genre_id"] ?? "")"] ?? "Other",
                            url: URL(string: "stalker://\(n)/\(row["id"] as? String ?? "\(row["id"] ?? n)")")!, cmd: cmd,
-                           logo: (row["logo"] as? String).flatMap { $0.hasPrefix("http") ? URL(string: $0) : nil }, adult: "\(row["censored"] ?? "")" == "1")
+                           logo: (row["logo"] as? String).flatMap { $0.hasPrefix("http") ? URL(string: $0) : nil }, adult: "\(row["censored"] ?? "")" == "1",
+                           rating: ["rating_mpaa", "age"].compactMap { row[$0].map { "\($0)" } }.first { !$0.isEmpty })
         }
     }
 

@@ -4,7 +4,7 @@ target 'TVMateTV' do
   use_frameworks!
   pod 'TVVLCKit', '~> 3.6'
 end
-target 'TVMateWeb' do
+target 'TVMate' do
   use_frameworks!
   pod 'MobileVLCKit', '~> 3.6'
 end

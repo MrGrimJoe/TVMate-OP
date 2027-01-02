@@ -134,7 +134,7 @@ enum SourceList {
                     guard let r = try? await p.page(type, category, n, names), source == s, run == libraryRun else { break }
                     for var c in r.items where seen.insert(c.url).inserted {
                         c = Channel(id: channels.count + pending.count, name: c.name, group: c.group, url: c.url,
-                                    kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo, info: c.info, adult: c.adult)
+                                    kind: c.kind, seriesID: c.seriesID, cmd: c.cmd, logo: c.logo, info: c.info, adult: c.adult, rating: c.rating)
                         pending.append(c)
                     }
                     if n % 10 == 0 || !r.more { channels += pending; pending = [] }

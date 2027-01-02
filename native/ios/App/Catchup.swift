@@ -29,7 +29,7 @@ extension Store {
 
     // The kind is movie so the player can seek. Programme times in the address keep resume from mixing them up.
     private func replay(_ c: Channel, _ p: Programme, _ url: URL) -> Channel {
-        Channel(id: -1, name: "\(c.name): \(p.title)", group: c.group, url: url, kind: .movie, adult: c.adult)
+        Channel(id: -1, name: "\(c.name): \(p.title)", group: c.group, url: url, kind: .movie, adult: c.adult, rating: c.rating)
     }
 
     /// The port of m3uCatchupUrl in src/catchup/templates.ts.

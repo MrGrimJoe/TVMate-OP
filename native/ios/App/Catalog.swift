@@ -15,6 +15,7 @@ struct Channel: Identifiable, Hashable, Codable {
     var info: String? = nil
     var drm: DRM? = nil
     var adult: Bool? = nil
+    var rating: String? = nil
     var archiveDays: Int? = nil
     var catchupMode: String? = nil
     var catchupSource: String? = nil
@@ -116,6 +117,7 @@ enum Catalog {
                            kind: kind, seriesID: kind == .series ? sid : nil,
                            logo: (item[kind == .series ? "cover" : "stream_icon"] as? String).flatMap { URL(string: $0) },
                            adult: "\(item["is_adult"] ?? "")" == "1",
+                           rating: item["rating"].map { "\($0)" },
                            archiveDays: kind == .live && "\(item["tv_archive"] ?? "")" == "1" ? days(item["tv_archive_duration"]) : nil)
         }
     }

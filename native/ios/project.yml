@@ -4,7 +4,7 @@ options:
     iOS: "16.0"
     tvOS: "17.0"
 targets:
-  TVMateWeb:
+  TVMate:
     type: application
     platform: iOS
     scheme: {}
@@ -20,6 +20,7 @@ targets:
         CFBundleDisplayName: TVMate
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
