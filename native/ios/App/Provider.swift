@@ -77,9 +77,9 @@ enum ProviderAPI {
 }
 
 struct InvitationView: View {
-    init() {}
+    init(link: String = "") { _link = State(initialValue: link) }
     @EnvironmentObject var store: Store
-    @State private var link = ""
+    @State private var link: String
     @State private var invite: [String: Any]?
     @State private var shared: Set<String> = []
     @State private var email = ""
@@ -127,6 +127,7 @@ struct InvitationView: View {
             if !message.isEmpty { Text(message) }
         }
         .navigationTitle("Provider invitation")
+        .task { if invite == nil && ProviderAPI.token(link) != nil { run(preview) } }
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
@@ -151,28 +152,32 @@ struct InvitationView: View {
 
     private func redeem() async throws {
         var contact: [String: String] = [:]
+        let name = (invite?["provider"] as? [String: Any])?["name"] as? String ?? "Provider"
         if shared.contains("email") { contact["email"] = email }
         if shared.contains("phone") { contact["phone"] = phone }
-        let reply = try await ProviderAPI.call("POST", "/v1/invitations/redeem", [
-            "token": ProviderAPI.token(link) ?? "", "sharedFields": Array(shared), "contact": contact,
-            "disclosureVersion": sharing["version"] as? String ?? "1"], idempotency: attempt)
-        guard let id = reply["connectionId"] as? String,
-              let safe = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_")))
-        else { throw URLError(.badServerResponse) }
+        var body: [String: Any] = ["token": ProviderAPI.token(link) ?? "", "sharedFields": Array(shared),
+                                   "disclosureVersion": sharing["version"] as? String ?? "1"]
+        if !contact.isEmpty { body["contact"] = contact }
+        let reply = try await ProviderAPI.call("POST", "/v1/invitations/redeem", body, idempotency: attempt)
+        guard let id = reply["connectionId"] as? String else { throw URLError(.badServerResponse) }
+        // Saved at once: the invitation is now used, so a dropped network must not lose the service.
+        Providers.put(ProviderLink(id: id, name: name))
+        invite = nil
         message = "Setting up your service…"
         for _ in 0..<15 {
-            let connection = try await ProviderAPI.call("GET", "/v1/connections/\(safe)")
-            if let s = connection["source"] as? [String: Any], let address = s["url"] as? String {
-                var source = Source(address: address)
-                source.user = s["username"] as? String ?? ""
-                source.pass = s["password"] as? String ?? ""
-                source.mac = s["macAddress"] as? String
-                await store.load(source)
-                message = store.error ?? "Connected."
-                return
+            if let found = try? await Providers.check(id) {
+                if let source = found.source {
+                    await store.load(source)
+                    message = store.error ?? "Connected."
+                    return
+                }
+                if !["active", "provisioning"].contains(found.status) {
+                    message = "The provider could not set this up (\(found.status))."
+                    return
+                }
             }
             try await Task.sleep(nanoseconds: 2_000_000_000)
         }
-        message = "The provider is still setting this up. Try again shortly."
+        message = "Still being set up. It is saved under Providers and will finish later."
     }
 }

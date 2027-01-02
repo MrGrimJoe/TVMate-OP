@@ -12,9 +12,21 @@ import MobileVLCKit
 @main struct TVMateApp: App {
     @StateObject private var store = Store()
     @AppStorage("theme") private var theme = "dark"
+    @State private var invitation: String?
     var body: some Scene {
         WindowGroup {
             Group { if store.source == nil { SignInView() } else { LibraryView() } }
+                .task { await Providers.refresh(store) }
+                .onOpenURL { url in
+                    if url.scheme == "tvmate", ProviderAPI.token(url.absoluteString) != nil { invitation = url.absoluteString }
+                }
+                .fullScreenCover(isPresented: Binding(get: { invitation != nil }, set: { if !$0 { invitation = nil } })) {
+                    NavigationStack {
+                        InvitationView(link: invitation ?? "")
+                            .toolbar { Button("Close") { invitation = nil } }
+                    }
+                    .environmentObject(store)
+                }
                 .environmentObject(store)
                 .preferredColorScheme(theme == "system" ? nil : theme == "light" ? .light : .dark)
         }
@@ -28,10 +40,13 @@ struct SignInView: View {
     var adding = false
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        NavigationStack {
+        if adding { form } else { NavigationStack { form } }
+    }
+
+    private var form: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("What do you\nwant to watch?").font(.largeTitle.bold()).padding(.top, 30)
+                    Text("What do you want to watch?").font(.title3.bold()).padding(.top, 30)
                     TextField("Playlist, provider or stream address", text: $s.address).keyboardType(.URL)
                     if provider {
                         TextField("Username (Xtream)", text: $s.user)
@@ -47,8 +62,11 @@ struct SignInView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(s.address.isEmpty || store.loading)
                     Button("Sign in to a provider") { provider.toggle() }.padding(.top, 20)
+                    if !ProviderAPI.base.isEmpty { NavigationLink("I have a provider invitation") { InvitationView() } }
                     #if os(tvOS)
                     NavigationLink("Sign in with your phone") { PairView() }
+                    #else
+                    if !adding { NavigationLink("Restore a backup") { Form { TransferSections() }.navigationTitle("Restore") } }
                     #endif
                     if let e = store.error { Text(e).foregroundStyle(.red) }
                 }
@@ -60,7 +78,6 @@ struct SignInView: View {
                 #endif
             }
             .background(.black)
-        }
     }
 }
 
@@ -71,11 +88,9 @@ struct LibraryView: View {
     var body: some View {
         TabView(selection: $tab) {
             HomeView().tabItem { Label("Home", systemImage: "house") }.tag("Home")
-            ForEach(Kind.allCases, id: \.self) { kind in
-                ChannelsView(kind: kind).tabItem {
-                    Label(kind.rawValue, systemImage: kind == .live ? "tv" : kind == .movie ? "film" : "rectangle.stack")
-                }.tag(kind.rawValue)
-            }
+            ChannelsView().tabItem { Label("Live TV", systemImage: "tv") }.tag("Live TV")
+            CatalogueView(kind: .movie).tabItem { Label("Movies", systemImage: "film") }.tag("Movies")
+            CatalogueView(kind: .series).tabItem { Label("Series", systemImage: "rectangle.stack") }.tag("Series")
             LinkView().tabItem { Label("Link", systemImage: "link") }.tag("Link")
         }
         .task { if store.channels.isEmpty, let s = store.source { await store.load(s) } }
@@ -83,69 +98,53 @@ struct LibraryView: View {
 }
 
 struct ChannelsView: View {
-    let kind: Kind
     @EnvironmentObject var store: Store
-    @State private var search = ""
     @State private var group = "All"
-    @State private var about = false
-    @State private var lock = false
-    @State private var people = false
-    @State private var sources = false
-    @State private var settings = false
     var body: some View {
-        let mine = store.channels.filter { $0.kind == kind && !store.locked.contains($0.group) }
-        let shown = mine.filter {
-            (group == "All" || $0.group == group) && (search.isEmpty || $0.name.localizedCaseInsensitiveContains(search))
-        }
-        let ordered = shown.sorted { store.favourites.contains(store.key($0)) && !store.favourites.contains(store.key($1)) }
+        let mine = store.open.filter { $0.kind == .live }
+        let shown = mine.filter { group == "All" || $0.group == group }
+        let ordered = shown.filter { store.favourites.contains(store.key($0)) }
+            + shown.filter { !store.favourites.contains(store.key($0)) }
         NavigationStack {
             List(ordered) { c in
                 NavigationLink(value: c) {
                     HStack {
-                        Logo(url: c.logo, tall: kind != .live)
+                        Logo(url: c.logo, tall: false)
                         Text(c.name)
                         if store.favourites.contains(store.key(c)) { Spacer(); Image(systemName: "star.fill") }
                     }
                 }
                 .contextMenu { Button("Add or remove favourite") { store.toggleFavourite(c) } }
             }
-                .listStyle(.plain)
-                .searchable(text: $search)
-                .navigationTitle(group == "All" ? kind.rawValue : group)
-                .navigationDestination(for: Channel.self) { c in
-                    if c.kind == .live || (c.kind == .series && c.seriesID == nil) { PlayerView(channel: c, queue: ordered) } else { DetailsView(item: c, queue: ordered) }
-                }
-                .overlay {
-                    if store.loading { ProgressView() } else if let e = store.error { Text(e).padding() }
-                }
-                .toolbar {
-                    Menu("Groups") {
-                        Picker("Group", selection: $group) {
-                            ForEach(["All"] + Set(mine.map(\.group)).sorted(), id: \.self) { Text($0) }
-                        }
+            .listStyle(.plain)
+            .navigationTitle(group == "All" ? "Live TV" : group)
+            .opens { _ in ordered }
+            .overlay {
+                if store.loading { ProgressView() } else if let e = store.error { Text(e).padding() }
+            }
+            .toolbar {
+                Menu("Groups") {
+                    Picker("Group", selection: $group) {
+                        ForEach(["All"] + Set(mine.map(\.group)).sorted(), id: \.self) { Text($0) }
                     }
-                    Menu {
-                        Button("Settings") { settings = true }
-                        Button("Profiles") { people = true }
-                        Button("Parental lock") { lock = true }
-                        Button("About") { about = true }
-                        Button("Sources") { sources = true }
-                    } label: { Image(systemName: "ellipsis.circle") }
                 }
-                .sheet(isPresented: $sources) { SourcesView() }
-                .sheet(isPresented: $settings) { SettingsView() }
-                .sheet(isPresented: $lock) { LockView() }
-                .sheet(isPresented: $people) { ProfilesView() }
-                .sheet(isPresented: $about) {
-                    VStack(spacing: 16) {
-                        Text("TVMate").font(.title)
-                        Text("Playback uses VLCKit by VideoLAN, licensed under the GNU LGPL 2.1 or later.")
-                        Text("Source: code.videolan.org/videolan/VLCKit")
-                        Text("Licence: gnu.org/licenses/old-licenses/lgpl-2.1.html")
-                    }.padding()
-                }
-                .refreshable { if let s = store.source { await store.load(s) } }
+            }
+            .appBar()
+            .refreshable { if let s = store.source { await store.load(s) } }
         }
+    }
+}
+
+struct AboutView: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("TVMate").font(.headline)
+            Text("Playback uses VLCKit by VideoLAN, licensed under the GNU LGPL 2.1 or later.")
+            Text("Source: code.videolan.org/videolan/VLCKit")
+            Text("Licence: gnu.org/licenses/old-licenses/lgpl-2.1.html")
+        }
+        .padding()
+        .navigationTitle("About")
     }
 }
 
@@ -156,8 +155,16 @@ struct SettingsView: View {
     @AppStorage("showFavourites") private var favourites = true
     @AppStorage("favouritesFirst") private var favouritesFirst = false
     var body: some View {
-        NavigationStack {
             Form {
+                Section {
+                    NavigationLink("Connections") { SourcesView() }
+                    NavigationLink("Providers") { ProvidersView() }
+                    NavigationLink("Profiles") { ProfilesView() }
+                    NavigationLink("Parental lock") { LockView() }
+                    #if os(iOS)
+                    NavigationLink("Recordings") { RecordingsView() }
+                    #endif
+                }
                 Picker("Appearance", selection: $theme) {
                     Text("System").tag("system")
                     Text("Light").tag("light")
@@ -174,13 +181,12 @@ struct SettingsView: View {
                     Toggle("Favourites", isOn: $favourites)
                     Toggle("Favourites first", isOn: $favouritesFirst)
                 }
-                if !ProviderAPI.base.isEmpty { NavigationLink("Add from a provider invitation") { InvitationView() } }
                 #if os(iOS)
                 TransferSections()
                 #endif
+                NavigationLink("About") { AboutView() }
             }
             .navigationTitle("Settings")
-        }
     }
 }
 
@@ -197,7 +203,6 @@ struct Logo: View {
 
 struct SourcesView: View {
     @EnvironmentObject var store: Store
-    @State private var adding = false
     var body: some View {
         Form {
             ForEach(store.sources, id: \.self) { s in
@@ -210,11 +215,11 @@ struct SourcesView: View {
                 }
                 .contextMenu { Button("Remove") { Task { await store.remove(s) } } }
             }
-            Button("Add a source") { adding = true }
+            NavigationLink("Add a source") { SignInView(adding: true) }
             if store.loading { ProgressView() }
             if let e = store.error { Text(e).foregroundStyle(.red) }
         }
-        .sheet(isPresented: $adding) { SignInView(adding: true) }
+        .navigationTitle("Connections")
     }
 }
 
@@ -249,6 +254,15 @@ struct PlayerView: View {
 
     var body: some View {
         VStack {
+            if let drm = now.drm {
+                ProtectedPlayer(url: now.url, drm: drm).id(now)
+                if queue.count > 1 {
+                    HStack(spacing: 30) {
+                        Button { step(-1) } label: { Image(systemName: "backward.end.fill") }
+                        Button { step(1) } label: { Image(systemName: "forward.end.fill") }
+                    }.padding()
+                }
+            } else {
             VideoSurface(player: player)
             if let failure {
                 Text(failure).foregroundStyle(.white)
@@ -264,6 +278,7 @@ struct PlayerView: View {
             }
             #endif
             controls.padding()
+            }
         }
         .background(.black)
         .navigationTitle(now.name)
@@ -298,6 +313,9 @@ struct PlayerView: View {
             if let url = NativePlayer.address(now) {
                 NavigationLink { NativePlayer(url: url).ignoresSafeArea() } label: { Image(systemName: "pip.enter") }
             }
+            #if os(iOS)
+            if now.kind == .live { RecordButton(channel: now) }
+            #endif
             Button { tracks = true } label: { Image(systemName: "captions.bubble") }
             options
         }
@@ -325,6 +343,8 @@ struct PlayerView: View {
         guide = []
         guide = await store.guide(for: c)
         stalled = 0; lastTime = -1; failure = nil
+        // Protected streams use Apple's player instead of VLC.
+        if c.drm != nil { player.stop(); store.record(c); return }
         let url: URL
         do { url = try await store.playURL(c) } catch {
             if !Task.isCancelled { retry(error.localizedDescription) }
@@ -344,7 +364,7 @@ struct PlayerView: View {
         store.record(c)
     }
 
-    private func save() { store.remember(now, seconds: Int(player.time.intValue) / 1000, position: player.position) }
+    private func save() { guard now.drm == nil else { return }; store.remember(now, seconds: Int(player.time.intValue) / 1000, position: player.position) }
 
     /// Channel up and down, or the previous and next episode.
     private func step(_ by: Int) {
@@ -361,7 +381,7 @@ struct PlayerView: View {
 
     private func tick() {
         // Nothing is retried while another screen covers this one.
-        guard visible else { return }
+        guard visible, now.drm == nil else { return }
         if !seeking && player.isPlaying { position = Double(player.position) }
         let time = player.time.intValue
         if time != lastTime { stalled = 0; lastTime = time } else if !paused { stalled += 1 }
@@ -399,6 +419,15 @@ struct LinkView: View {
     @EnvironmentObject var store: Store
     @State private var name = ""
     @State private var address = ""
+    @State private var protected = false
+    @State private var license = ""
+    @State private var certificate = ""
+    @State private var header = ""
+    private var drm: DRM? {
+        guard protected else { return nil }
+        let pair = header.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        return DRM(license: license, certificate: certificate, headers: pair.count == 2 ? [pair[0]: pair[1]] : [:])
+    }
     var body: some View {
         NavigationStack {
             Form {
@@ -407,20 +436,34 @@ struct LinkView: View {
                     TextField("Address (rtsp, http…)", text: $address)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    Toggle("Protected stream (FairPlay)", isOn: $protected)
+                    if protected {
+                        TextField("Licence server (https)", text: $license).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Certificate address (https)", text: $certificate).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        TextField("Licence header, Name: value (optional)", text: $header).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
                     Button("Save") {
-                        store.links.append(SavedLink(name: name.isEmpty ? "Camera" : name, address: address))
-                        name = ""; address = ""
-                    }.disabled(URL(string: address)?.scheme == nil)
+                        store.links.append(SavedLink(name: name.isEmpty ? "Camera" : name, address: address, drm: drm))
+                        name = ""; address = ""; protected = false; license = ""; certificate = ""; header = ""
+                    }.disabled(URL(string: address)?.scheme == nil || drm?.problem != nil)
                 }
                 Section("Saved") {
                     ForEach(store.links) { link in
                         if let url = URL(string: link.address) {
                             NavigationLink(link.name) {
-                                if let page = embedURL(url) {
+                                if let drm = link.drm {
+                                    PlayerView(channel: Channel(id: -1, name: link.name, group: "", url: url, drm: drm))
+                                } else if let page = embedURL(url) {
                                     #if os(iOS)
                                     EmbedView(address: page)
                                     #else
                                     Text("Apple TV has no web player for this site.")
+                                    #endif
+                                } else if isWHEP(url) {
+                                    #if os(iOS)
+                                    WebRTCView(url: url)
+                                    #else
+                                    Text("Apple TV cannot play WebRTC. Use the camera's HLS address.")
                                     #endif
                                 } else if isSnapshot(url) {
                                     SnapshotView(url: url)

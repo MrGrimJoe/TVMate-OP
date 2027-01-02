@@ -4,6 +4,7 @@ import Security
 struct Source: Codable, Hashable {
     var address = "", user = "", pass = ""
     var mac: String? = nil
+    var connection: String? = nil
 
     var title: String {
         let host = URL(string: address.contains("://") ? address : "http://" + address)?.host ?? address
@@ -255,6 +256,38 @@ enum SourceList {
     }
 
     private var portal: Stalker?
+
+    /// Titles the portal found that have not been downloaded.
+    @Published private var portalHits: (query: String, items: [Channel]) = ("", [])
+
+    func searchPortal(_ text: String) async {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        guard query.count >= 2, let s = source, let mac = s.mac, !mac.isEmpty else { return }
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        guard !Task.isCancelled else { return }
+        var found: [Channel]?
+        if let portal { found = try? await portal.search(query) }
+        if found == nil && !Task.isCancelled {
+            let address = s.address.contains("://") ? s.address : "http://" + s.address
+            if let fresh = try? await Stalker.connect(address: address, mac: mac), source == s {
+                portal = fresh
+                found = try? await fresh.search(query)
+            }
+        }
+        guard !Task.isCancelled, source == s, var items = found else { return }
+        let known = Set(channels.map(\.url))
+        items = items.filter { !known.contains($0.url) }
+        for i in items.indices { items[i].id = 10_000_000 + i }
+        portalHits = (query, items)
+    }
+
+    func results(_ text: String) -> [Channel] {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        let local = channels.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        let remote = portalHits.query == query ? portalHits.items : []
+        return Array((local + remote).filter { !locked.contains($0.group) }.prefix(300))
+    }
     @Published var locked = Set(UserDefaults.standard.stringArray(forKey: "locked") ?? []) {
         didSet {
             UserDefaults.standard.set(Array(locked), forKey: "locked")
@@ -319,6 +352,7 @@ struct SavedLink: Codable, Identifiable {
     var id = UUID()
     var name: String
     var address: String
+    var drm: DRM? = nil
 }
 
 enum LinkStore {

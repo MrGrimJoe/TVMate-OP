@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 /// The MediaSource shape the web and Android apps read.
 struct SharedSource: Codable {
     var id: String, name: String, type: String
-    var enabled = true, isDefault = false, profileIds: [String] = []
+    // Optional, so a backup from another platform still opens if one is missing.
+    var enabled: Bool? = true, isDefault: Bool? = false, profileIds: [String]? = []
     var url: String?, username: String?, macAddress: String?
 
     init(_ s: Source) {
@@ -60,6 +61,7 @@ enum Backup {
         var sources: [SharedSource]
         var applePasswords: [String]?
         var appleFavourites: [String]?
+        var appleLinks: [SavedLink]?
     }
 
     private static func key(_ pass: String, _ salt: Data, _ rounds: Int) -> SymmetricKey {
@@ -72,9 +74,9 @@ enum Backup {
         return SymmetricKey(data: Data(out))
     }
 
-    static func make(_ sources: [Source], _ favourites: [String], _ pass: String) throws -> URL {
+    static func make(_ sources: [Source], _ favourites: [String], _ links: [SavedLink], _ pass: String) throws -> URL {
         let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
-        let body = Body(sources: sources.map(SharedSource.init), applePasswords: sources.map(\.pass), appleFavourites: favourites)
+        let body = Body(sources: sources.map(SharedSource.init), applePasswords: sources.map(\.pass), appleFavourites: favourites, appleLinks: links)
         let box = try AES.GCM.seal(JSONEncoder().encode(body), using: key(pass, salt, 600_000))
         let file = File(salt: salt.base64EncodedString(), iterations: 600_000,
                         iv: Data(box.nonce).base64EncodedString(), data: (box.ciphertext + box.tag).base64EncodedString())
@@ -83,7 +85,7 @@ enum Backup {
         return url
     }
 
-    static func read(_ url: URL, _ pass: String) throws -> (sources: [Source], favourites: [String]) {
+    static func read(_ url: URL, _ pass: String) throws -> (sources: [Source], favourites: [String], links: [SavedLink]) {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
         let f = try JSONDecoder().decode(File.self, from: Data(contentsOf: url))
@@ -100,7 +102,7 @@ enum Backup {
             if s.type == "stalker" { out.mac = s.macAddress }
             return out
         }
-        return (sources, body.appleFavourites ?? [])
+        return (sources, body.appleFavourites ?? [], body.appleLinks ?? [])
     }
 }
 
@@ -145,7 +147,7 @@ struct TransferSections: View {
             SecureField("Passphrase (8 characters or more)", text: $passphrase)
                 .onChange(of: passphrase) { _ in file = nil }
             Button("Create backup") {
-                do { file = try Backup.make(store.sources, Array(store.favourites), passphrase) }
+                do { file = try Backup.make(store.sources, Array(store.favourites), store.links, passphrase) }
                 catch { message = "Could not create the backup." }
             }.disabled(passphrase.count < 8)
             if let file { ShareLink("Save or share backup", item: file) }
@@ -171,7 +173,10 @@ struct TransferSections: View {
             let r = try Backup.read(result.get(), passphrase)
             for s in r.sources where !store.sources.contains(where: { $0.sameAccount(s) }) { store.sources.append(s) }
             for key in r.favourites where !store.favourites.contains(key) { store.addFavourite(key) }
-            message = "Restored \(r.sources.count) connections. Open Sources to use them."
+            for link in r.links where !store.links.contains(where: { $0.id == link.id }) { store.links.append(link) }
+            message = "Restored \(r.sources.count) connections. Find them under Connections."
+            // On a new install, open the first one straight away.
+            if store.source == nil, let first = r.sources.first { Task { await store.use(first) } }
         } catch { message = "Wrong passphrase, or not a TVMate backup." }
     }
 }

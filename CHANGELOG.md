@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Apple app: FairPlay streams, WebRTC (WHEP) cameras on iPhone and iPad, and Stalker portal search.
+- Apple app: open invitations from tvmate:// links, and view, disconnect or request deletion of provider services.
+- Apple app: Android-style Home, Movies and Series rows, with Search and Settings at the top right.
+- Apple app: restore a backup or use an invitation on a new install; backups now include saved links.
+- Apple app: record live streams on iPhone and iPad while the app is open, then play, share or delete them.
 - Apple app: Stalker movies and series; playback retries with a fresh link, then a Try again button.
 - Apple app: guide grid, appearance, subtitle size and Home section settings.
 - Apple app: picture-in-picture and AirPlay through the system player for HLS and MP4 streams.

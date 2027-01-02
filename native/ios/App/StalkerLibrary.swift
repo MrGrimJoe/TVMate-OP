@@ -28,8 +28,10 @@ extension Stalker {
     }
 
     /// One page of a category, and whether more follow.
-    func page(_ type: String, _ category: String, _ p: Int, _ names: [String: String]) async throws -> (items: [Channel], more: Bool) {
-        let js = try await dict(["type": type, "action": "get_ordered_list", "category": category, "sortby": "added", "p": "\(p)"])
+    func page(_ type: String, _ category: String, _ p: Int, _ names: [String: String], search: String = "") async throws -> (items: [Channel], more: Bool) {
+        var params = ["type": type, "action": "get_ordered_list", "category": category, "sortby": "added", "p": "\(p)"]
+        if !search.isEmpty { params["search"] = search }
+        let js = try await dict(params)
         let rows = js["data"] as? [[String: Any]] ?? []
         let items: [Channel] = rows.compactMap { row in
             let id = text(row["id"])
@@ -45,6 +47,26 @@ extension Stalker {
         }
         let size = Int(text(js["max_page_items"])) ?? rows.count
         return (items, !rows.isEmpty && p * size < (Int(text(js["total_items"])) ?? 0))
+    }
+
+    /// Asks the portal itself. Throws when the session no longer works.
+    func search(_ query: String) async throws -> [Channel] {
+        var out: [Channel] = []
+        for type in ["vod", "series"] {
+            let names = await categories(type)
+            for p in 1...3 {
+                let r: (items: [Channel], more: Bool)
+                do { r = try await page(type, "*", p, names, search: query) } catch {
+                    // Portals without a series section are normal.
+                    if type == "vod" && p == 1 { throw error }
+                    break
+                }
+                // Some portals ignore the search word and send everything.
+                out += r.items.filter { $0.name.localizedCaseInsensitiveContains(query) }
+                if !r.more { break }
+            }
+        }
+        return out
     }
 
     private func folder(_ type: String, _ movie: String, _ season: String, _ episode: String) async throws -> [[String: Any]] {

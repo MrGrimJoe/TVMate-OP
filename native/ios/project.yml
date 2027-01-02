@@ -22,6 +22,9 @@ targets:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
         NSFaceIDUsageDescription: TVMate asks you to unlock before setting the parental PIN.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.mrmib.tvmate.invitation
+            CFBundleURLSchemes: [tvmate]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mrmib.tvmate
