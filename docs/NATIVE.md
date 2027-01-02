@@ -123,10 +123,14 @@ Replies are `{ id, ok, data?, error? }`. Send `{ "event": "back" }` for the remo
 
 ## iPhone and iPad
 
-- **Player:** seek bar, double-tap skip, three retries, speed, Fit/Fill/Zoom, subtitle size, and `url|User-Agent=…&Referer=…` headers. There is no picture-in-picture (MobileVLCKit 3 has none).
+- **Player:** seek bar, double-tap skip, three retries, speed, Fit/Fill/Zoom, subtitle size, and `url|User-Agent=…&Referer=…` headers. Picture-in-picture works for HLS, MP4, M4V and MOV (Xtream live channels are switched to their HLS address). MKV, other raw TS and RTSP have none, because MobileVLCKit 3 cannot do it. Streams needing a Referer have none either.
 - **Recording:** the record button saves direct streams (TS, MP4, MKV) while the app is open. HLS (`.m3u8`) cannot be saved. Files are under Settings → Recordings → "Recordings on this device" and in the Files app. A recording uses its own connection to the provider.
 - **Sync:** Settings → Sync merges an encrypted `tvmate-sync.json` into a folder you pick in iCloud Drive, or into Google Drive. Sync runs when you press the button. Deletions do not propagate. Google Drive needs an OAuth client of type **iOS** with bundle ID `com.mrmib.tvmate`.
 
 ## Releases and screenshots
 
 Tagged releases include `TVMate-unsigned.ipa` and `TVMateTV-unsigned.ipa`; sign them before installing. The **Screenshots** workflow uploads `screens-web` and `screens-apple-native`, filled with made-up data.
+
+## Apple TV player
+
+Controls hide after six seconds; any remote press brings them back, and Menu hides them. On live TV with the controls hidden, Up and Down change channel. The picture-in-picture button opens Apple’s player for HLS and MP4 streams.

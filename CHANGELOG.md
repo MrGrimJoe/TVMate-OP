@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New, less crowded player controls on web, Android, iPhone, iPad and Apple TV, with a full screen button that stays put.
+- Picture-in-picture for HLS and MP4 streams on iPhone and iPad, and enabled on Apple TV.
 - iPhone and iPad: new player (seek bar, retries, speed, screen fit, subtitle size, stream headers), recording of direct streams, and sync through iCloud Drive or Google Drive.
 - iPhone and iPad: Save backup now opens the share sheet.
 - Releases now attach the unsigned Apple `.ipa` files. Apple TV builds get the subtitle key and provider address.

@@ -16,6 +16,7 @@ import android.app.AlertDialog
 import android.view.Gravity
 import android.view.KeyEvent
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.FrameLayout
 import android.view.WindowManager
 import android.widget.Toast
@@ -62,7 +63,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var seekBar: SeekBar
     private lateinit var clock: TextView
     private lateinit var status: TextView
-    private lateinit var playButton: Button
+    private lateinit var playButton: ImageButton
     private val hide = Runnable { bar.visibility = View.GONE }
     private var attempts = 0
     private var position = 0L
@@ -97,9 +98,9 @@ class PlayerActivity : ComponentActivity() {
 
         player.setEventListener { event ->
             when (event.type) {
-                MediaPlayer.Event.Playing -> { status.text = ""; playButton.text = "Pause"; restoreTracks() }
+                MediaPlayer.Event.Playing -> { status.text = ""; playButton.setImageResource(R.drawable.ic_pause); restoreTracks() }
                 MediaPlayer.Event.ESAdded -> restoreTracks()
-                MediaPlayer.Event.Paused -> playButton.text = "Play"
+                MediaPlayer.Event.Paused -> playButton.setImageResource(R.drawable.ic_play)
                 MediaPlayer.Event.TimeChanged -> {
                     // Real progress means the stream recovered.
                     if (event.timeChanged > 0) {
@@ -263,6 +264,27 @@ class PlayerActivity : ComponentActivity() {
         setOnClickListener { action(); showControls() }
     }
 
+    private fun icon(image: Int, label: String, size: Int = 48, action: () -> Unit) = ImageButton(this).apply {
+        setImageResource(image)
+        contentDescription = label
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        val ripple = android.util.TypedValue()
+        context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+        setBackgroundResource(ripple.resourceId)
+        val d = resources.displayMetrics.density
+        layoutParams = LinearLayout.LayoutParams((size * d).toInt(), (size * d).toInt()).apply { marginStart = (8 * d).toInt(); marginEnd = (8 * d).toInt() }
+        setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
+        setOnClickListener { action(); showControls() }
+    }
+
+    /** Speed, screen fit and the small window, kept off the picture. */
+    private fun chooseMore() {
+        val entries = mutableListOf<Pair<String, () -> Unit>>()
+        if (!live) entries.add("Playback speed" to { chooseSpeed() })
+        entries.add("Screen fit" to { nextScale() })
+        menu("Settings", entries)
+    }
+
     private fun buildControls(): FrameLayout {
         clock = TextView(this).apply { setTextColor(Color.WHITE) }
         seekBar = SeekBar(this).apply {
@@ -275,20 +297,17 @@ class PlayerActivity : ComponentActivity() {
                 override fun onStopTrackingTouch(s: SeekBar) {}
             })
         }
-        playButton = button("Pause") { togglePlay() }
+        playButton = icon(R.drawable.ic_pause, "Play or pause", 72) { togglePlay() }
         val transport = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            if (!live) addView(button("−10s") { seek(-10_000) }.apply { textSize = 18f })
-            addView(playButton.apply { textSize = 22f })
-            if (!live) addView(button("+10s") { seek(10_000) }.apply { textSize = 18f })
-            if (!live && intent.getBooleanExtra("hasNext", false)) addView(button("Next episode") { nextEpisode() }.apply { textSize = 18f })
+            if (!live) addView(icon(R.drawable.ic_back10, "Back 10 seconds", 56) { seek(-10_000) })
+            addView(playButton)
+            if (!live) addView(icon(R.drawable.ic_forward10, "Forward 10 seconds", 56) { seek(10_000) })
         }
-        val options = LinearLayout(this).apply {
-            gravity = Gravity.END
-            addView(button("Audio / CC") { chooseTracks() })
-            if (!live) addView(button("Speed") { chooseSpeed() })
-            addView(button("Screen") { nextScale() })
-            if (android.os.Build.VERSION.SDK_INT >= 26) addView(button("Mini") { enterPip(this@PlayerActivity) })
+        // Fills the screen or shows the whole picture; always the last thing in the bottom row.
+        val full = icon(R.drawable.ic_fullscreen, "Full screen") {
+            player.videoScale = if (player.videoScale == MediaPlayer.ScaleType.SURFACE_FIT_SCREEN)
+                MediaPlayer.ScaleType.SURFACE_BEST_FIT else MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
         }
         val red = android.content.res.ColorStateList.valueOf(0xFFE50914.toInt())
         seekBar.progressTintList = red
@@ -309,14 +328,15 @@ class PlayerActivity : ComponentActivity() {
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(clock, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(options)
+                if (!live && intent.getBooleanExtra("hasNext", false)) addView(button("Next episode") { nextEpisode() })
+                addView(full)
             })
         }
         val top = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(0x99000000.toInt())
             setPadding(16, 8, 24, 8)
-            addView(button("←") { finish() }.apply { textSize = 22f; contentDescription = "Back" })
+            addView(icon(R.drawable.ic_back, "Back") { finish() })
             titleView = TextView(context).apply {
                 text = intent.getStringExtra("title")
                 setTextColor(Color.WHITE)
@@ -325,6 +345,9 @@ class PlayerActivity : ComponentActivity() {
                 ellipsize = android.text.TextUtils.TruncateAt.END
             }
             addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
+            if (android.os.Build.VERSION.SDK_INT >= 26) addView(icon(R.drawable.ic_pip, "Picture in picture") { enterPip(this@PlayerActivity) })
+            addView(icon(R.drawable.ic_captions, "Audio and subtitles") { chooseTracks() })
+            addView(icon(R.drawable.ic_settings, "Settings") { chooseMore() })
         }
         return FrameLayout(this).apply {
             addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))

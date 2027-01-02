@@ -56,6 +56,9 @@ struct TVRoot: View {
                 Group {
                     switch section {
                     case "Live TV": TVLive()
+                    #if DEBUG
+                    case "Player": if let c = store.channels.first { PlayerView(channel: c, queue: store.channels) }
+                    #endif
                     case "Movies": TVCatalogue(kind: .movie)
                     case "Series": TVCatalogue(kind: .series)
                     default: TVHome()

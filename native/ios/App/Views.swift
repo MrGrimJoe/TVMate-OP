@@ -288,41 +288,47 @@ struct PlayerView: View {
     @State private var failure: String?
     private var now: Channel { picked ?? channel }
 
+    @State private var shown = true
+    @State private var idle = 0
+
     var body: some View {
-        VStack {
+        ZStack {
             if let drm = now.drm {
-                ProtectedPlayer(url: now.url, drm: drm).id(now)
-                if queue.count > 1 {
-                    HStack(spacing: 30) {
-                        Button { step(-1) } label: { Image(systemName: "backward.end.fill") }
-                        Button { step(1) } label: { Image(systemName: "forward.end.fill") }
-                    }.padding()
+                VStack {
+                    ProtectedPlayer(url: now.url, drm: drm).id(now)
+                    if queue.count > 1 {
+                        HStack(spacing: 30) {
+                            Button { step(-1) } label: { Image(systemName: "backward.end.fill") }
+                            Button { step(1) } label: { Image(systemName: "forward.end.fill") }
+                        }
+                    }
                 }
             } else {
-            VideoSurface(player: player)
-            if let failure {
-                Text(failure).foregroundStyle(.white)
-                Button("Try again") { attempts = 0; Task { await start(now) } }
-            }
-            if !guide.isEmpty { Text(guide.joined(separator: "  •  next: ")).font(.caption) }
-            #if !os(tvOS)
-            if now.kind != .live {
-                Slider(value: $position) { editing in
-                    seeking = editing
-                    if !editing { player.position = Float(position) }
-                }.padding(.horizontal)
-            }
-            #endif
-            controls.padding().webStyle()
+                VideoSurface(player: player).ignoresSafeArea()
+                if let failure {
+                    VStack(spacing: 30) {
+                        Text(failure).foregroundStyle(.white)
+                        Button("Try again") { attempts = 0; Task { await start(now) } }
+                    }
+                }
+                if shown { overlay } else {
+                    // Takes the remote while the controls are away.
+                    Button { reveal() } label: { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }
+                        .buttonStyle(.plain).focusEffectDisabled()
+                        .onMoveCommand { move in
+                            if now.kind == .live && move == .up { step(1) }
+                            else if now.kind == .live && move == .down { step(-1) }
+                            else if now.kind != .live && move == .left { player.jumpBackward(10); reveal() }
+                            else if now.kind != .live && move == .right { player.jumpForward(10); reveal() }
+                            else { reveal() }
+                        }
+                }
             }
         }
+        .onExitCommand(perform: shown && now.drm == nil ? { shown = false } : nil)
+        .toolbar(.hidden, for: .navigationBar)
         .background(.black)
-        .navigationTitle(now.name)
-        #if os(tvOS)
-        .onPlayPauseCommand { toggle() }
-        #else
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .onPlayPauseCommand { toggle(); reveal() }
         .task(id: now) { await start(now) }
         .sheet(isPresented: $showSchedule) { List(schedule, id: \.self) { Text($0) } }
         .sheet(isPresented: $showPast) {
@@ -340,41 +346,55 @@ struct PlayerView: View {
         .onChange(of: speed) { player.rate = $0 }
         .onChange(of: ratio) { player.videoAspectRatio = $0.isEmpty || $0 == "fill" ? nil : strdup($0); player.videoCropGeometry = $0 == "fill" ? strdup("16:9") : nil }
         .onChange(of: sleepMinutes) { sleepAt = $0 == 0 ? nil : Date().addingTimeInterval(Double($0) * 60) }
-        .onReceive(clock) { _ in tick() }
+        .onReceive(clock) { _ in
+            tick()
+            idle += 1
+            if idle >= 6 && !paused && failure == nil { shown = false }
+        }
         .onAppear { visible = true }
         .onDisappear { visible = false; failure = nil; save(); player.stop() }
     }
 
+    private func reveal() { idle = 0; shown = true }
+
+    /// Title at the top; progress and one row of buttons at the bottom.
+    private var overlay: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text(now.name).font(.title3.bold())
+            if !guide.isEmpty { Text(guide.joined(separator: "  •  next: ")).font(.caption) }
+            Spacer()
+            if now.kind == .live {
+                Label("LIVE", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold()).foregroundStyle(.red)
+            } else {
+                ProgressView(value: min(max(position, 0), 1)).tint(.red)
+            }
+            controls
+        }
+        .padding(60)
+        .foregroundStyle(.white)
+        .background(LinearGradient(colors: [.black.opacity(0.7), .clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+    }
+
+    private func control(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button { idle = 0; action() } label: { Image(systemName: icon) }.accessibilityLabel(label)
+    }
+
     private var controls: some View {
         HStack(spacing: 30) {
-            if queue.count > 1 { Button { step(-1) } label: { Image(systemName: "backward.end.fill") } }
-            if now.kind != .live { Button { player.jumpBackward(10) } label: { Image(systemName: "gobackward.10") } }
-            Button { toggle() } label: { Image(systemName: paused ? "play.fill" : "pause.fill") }
-            if now.kind != .live { Button { player.jumpForward(10) } label: { Image(systemName: "goforward.10") } }
-            if queue.count > 1 { Button { step(1) } label: { Image(systemName: "forward.end.fill") } }
-            if now.kind == .live, let last = previous {
-                Button { save(); previous = now; attempts = 0; failure = nil; picked = last } label: { Image(systemName: "arrow.uturn.backward") }
-                    .accessibilityLabel("Last channel")
-            }
-            if now.archiveDays != nil {
-                Button { Task { past = await store.pastProgrammes(for: now); showPast = true } } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                }.accessibilityLabel("Catch-up")
-            }
-            if !guide.isEmpty {
-                Button { Task { schedule = await store.guide(for: now, full: true); showSchedule = true } } label: {
-                    Image(systemName: "list.bullet")
-                }
-            }
+            if queue.count > 1 { control("backward.end.fill", "Previous") { step(-1) } }
+            if now.kind != .live { control("gobackward.10", "Back 10 seconds") { player.jumpBackward(10) } }
+            control(paused ? "play.fill" : "pause.fill", paused ? "Play" : "Pause") { toggle() }
+            if now.kind != .live { control("goforward.10", "Forward 10 seconds") { player.jumpForward(10) } }
+            if queue.count > 1 { control("forward.end.fill", "Next") { step(1) } }
+            Spacer()
             if let url = NativePlayer.address(now) {
                 NavigationLink { NativePlayer(url: url).ignoresSafeArea() } label: { Image(systemName: "pip.enter") }
+                    .accessibilityLabel("Picture in picture")
             }
-            #if os(iOS)
-            if now.kind == .live { RecordButton(channel: now) }
-            #endif
-            Button { tracks = true } label: { Image(systemName: "captions.bubble") }
+            control("captions.bubble", "Audio and subtitles") { tracks = true }
             options
         }
+        .focusSection()
     }
 
     private var options: some View {
@@ -390,6 +410,15 @@ struct PlayerView: View {
                 Text("4:3").tag("4:3")
                 Text("Fill (crop to 16:9)").tag("fill")
             }.pickerStyle(.menu)
+            if now.kind == .live, let last = previous {
+                Button("Last channel") { save(); previous = now; attempts = 0; failure = nil; picked = last }
+            }
+            if now.archiveDays != nil {
+                Button("Catch-up") { Task { past = await store.pastProgrammes(for: now); showPast = true } }
+            }
+            if !guide.isEmpty {
+                Button("Schedule") { Task { schedule = await store.guide(for: now, full: true); showSchedule = true } }
+            }
             Picker("Sleep timer", selection: $sleepMinutes) {
                 ForEach([0, 15, 30, 60, 90], id: \.self) { Text($0 == 0 ? "Off" : "\($0) minutes").tag($0) }
             }.pickerStyle(.menu)

@@ -84,7 +84,7 @@ export const QrScanner: React.FC<Props> = ({ onResult, onClose, hint = 'Point th
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="relative aspect-square bg-black">
+        <div className="relative mx-auto aspect-square w-full max-w-[calc(100dvh-14rem)] bg-black">
           <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
           {!error && <div aria-hidden="true" className="pointer-events-none absolute inset-8 rounded-md border border-white/60" />}
         </div>

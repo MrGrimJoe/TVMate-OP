@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile && bun run build
+      - run: bun install --frozen-lockfile && VITE_TVMATE_API_URL=https://api.demo.invalid bun run build
       - run: npm install --no-save --prefix /tmp/pw playwright@1.57.0 && ln -s /tmp/pw/node_modules/playwright node_modules/playwright
       - run: /tmp/pw/node_modules/.bin/playwright install --with-deps chromium webkit
       - run: |
@@ -45,7 +45,7 @@ jobs:
           ID=$(device "Apple TV"); xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" build/Build/Products/Debug-appletvsimulator/TVMateTV.app
           shot tv-sign-in
-          for S in Home "Live TV" Movies Series; do
+          for S in Home "Live TV" Movies Series Player; do
             xcrun simctl launch "$ID" com.mrmib.tvmate -demo YES -demoSection "$S" && sleep 12 && xcrun simctl io "$ID" screenshot "shots/tv-$S.png" && xcrun simctl terminate "$ID" com.mrmib.tvmate
           done
       - uses: actions/upload-artifact@v6

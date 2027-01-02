@@ -1,5 +1,85 @@
 import SwiftUI
+import AVKit
 import MobileVLCKit
+
+/// VLC cannot do picture-in-picture, so HLS and MP4 streams are handed to Apple's player for it
+/// and handed back when the small window closes.
+@MainActor final class PictureInPicture: NSObject, ObservableObject, AVPictureInPictureControllerDelegate {
+    @Published private(set) var player: AVPlayer?
+    private var controller: AVPictureInPictureController?
+    private var ended: ((Double?) -> Void)?
+
+    /// Nil when Apple's player cannot open the stream. Xtream live channels also exist as HLS.
+    static func address(_ r: PlayRequest) -> URL? {
+        guard AVPictureInPictureController.isPictureInPictureSupported(), r.referrer == nil else { return nil }
+        let ext = r.url.pathExtension.lowercased()
+        if ["m3u8", "mp4", "m4v", "mov"].contains(ext) { return r.url }
+        if ext == "ts" && r.url.path.contains("/live/") { return r.url.deletingPathExtension().appendingPathExtension("m3u8") }
+        return nil
+    }
+
+    func start(_ url: URL, agent: String?, at seconds: Double, ended: @escaping (Double?) -> Void) {
+        var options: [String: Any] = [:]
+        if let agent { options[AVURLAssetHTTPUserAgentKey] = agent }
+        let next = AVPlayer(playerItem: AVPlayerItem(asset: AVURLAsset(url: url, options: options)))
+        if seconds > 0 { next.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
+        self.ended = ended
+        player = next
+        next.play()
+    }
+
+    /// Called once the layer exists; the window can only open after the first frames arrive.
+    func attach(_ layer: AVPlayerLayer) {
+        controller = AVPictureInPictureController(playerLayer: layer)
+        controller?.delegate = self
+        Task {
+            for _ in 0..<40 {
+                if controller?.isPictureInPicturePossible == true { controller?.startPictureInPicture(); return }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            finish()
+        }
+    }
+
+    func finish() {
+        guard let old = player else { return }
+        let at = old.currentTime().seconds
+        old.pause()
+        player = nil
+        controller = nil
+        ended?(at.isFinite && at > 0 ? at : nil)
+        ended = nil
+    }
+
+    nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) {
+        Task { @MainActor in self.finish() }
+    }
+    nonisolated func pictureInPictureController(_ c: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) {
+        Task { @MainActor in self.finish() }
+    }
+}
+
+private struct PiPSurface: UIViewRepresentable {
+    let pip: PictureInPicture
+    let player: AVPlayer
+    final class Surface: UIView {
+        override static var layerClass: AnyClass { AVPlayerLayer.self }
+    }
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface()
+        let layer = view.layer as! AVPlayerLayer
+        layer.player = player
+        pip.attach(layer)
+        return view
+    }
+    func updateUIView(_ view: Surface, context: Context) {}
+}
+
+/// The full screen button: turns the interface sideways and back, whatever way the phone is held.
+@MainActor func rotate(landscape: Bool) {
+    guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+    scene.requestGeometryUpdate(.iOS(interfaceOrientations: landscape ? .landscapeRight : .portrait))
+}
 
 /// "url|User-Agent=x&Referer=y" is the usual IPTV way of attaching headers (as PlayerActivity.kt reads it).
 struct StreamAddress {
@@ -106,6 +186,13 @@ struct PlayRequest: Equatable {
         } else { status = "This stream could not be played after 3 tries." }
     }
 
+    func suspend() { player.stop() }
+    func resume(at seconds: Double?) {
+        if let seconds, !request.live { position = seconds; time = seconds }
+        paused = false
+        load(at: request.live ? 0 : position)
+    }
+
     func toggle() { paused ? player.play() : player.pause(); paused.toggle() }
     func seek(_ seconds: Double) {
         guard !request.live else { return }
@@ -155,6 +242,8 @@ struct ShellPlayer: View {
     @State private var zoom: CGFloat = 1
     @State private var fill = false
     @State private var dragging: Double?
+    @StateObject private var pip = PictureInPicture()
+    @State private var turned = false
     private let clock = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     private var request: PlayRequest { model.request }
 
@@ -163,6 +252,12 @@ struct ShellPlayer: View {
             ZStack {
                 Color.black
                 VideoSurface(player: model.player).scaleEffect(fill ? fillScale(space.size) : zoom)
+                #if DEBUG
+                if request.id == 0 && !request.url.isFileURL {
+                    LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                #endif
+                if let small = pip.player { PiPSurface(pip: pip, player: small) }
                 Color.clear.contentShape(Rectangle())
                     .gesture(SpatialTapGesture(count: 2).onEnded { tap in
                         model.seek(model.time + (tap.location.x > space.size.width / 2 ? 10 : -10))
@@ -185,9 +280,10 @@ struct ShellPlayer: View {
             }
         }
         .onAppear { if request.id != 0 || request.url.isFileURL { model.start() } }
-        .onChange(of: model.request) { _ in shown = true; idle = 0; model.start() }
+        .onChange(of: model.request) { _ in pip.finish(); shown = true; idle = 0; model.start() }
+        .onDisappear { pip.finish(); model.player.stop(); if turned { rotate(landscape: false) } }
         .onReceive(clock) { _ in
-            if request.id != 0 || request.url.isFileURL { model.tick() }
+            if pip.player == nil && (request.id != 0 || request.url.isFileURL) { model.tick() }
             idle += 1
             if idle >= 5 && !model.paused && dragging == nil && (request.id != 0 || request.url.isFileURL) { shown = false }
         }
@@ -212,14 +308,14 @@ struct ShellPlayer: View {
                 icon("chevron.down", "Close") { model.close() }
                 Text(request.title).font(.headline).lineLimit(1)
                 Spacer()
-                if !request.url.isFileURL {
-                    icon(recorder.recording == nil ? "record.circle" : "stop.circle.fill",
-                         recorder.recording == nil ? "Record" : "Stop recording") {
-                        if recorder.recording != nil { recorder.stop() }
-                        else { recorder.start(request.title, from: request.url, agent: request.agent, referrer: request.referrer) }
-                    }.foregroundStyle(recorder.recording == nil ? Color.white : Color.red)
+                if recorder.recording != nil { Image(systemName: "record.circle.fill").foregroundStyle(.red) }
+                if let url = PictureInPicture.address(request) {
+                    icon("pip.enter", "Picture in picture") {
+                        let at = request.live ? 0 : model.time
+                        model.suspend()
+                        pip.start(url, agent: request.agent, at: at) { model.resume(at: $0) }
+                    }
                 }
-                if request.canSearch { icon("magnifyingglass", "Find subtitles online") { model.status = "Searching…"; model.search(nil) } }
                 icon("captions.bubble", "Audio and subtitles") { tracks = true }
                 menu
             }
@@ -233,21 +329,29 @@ struct ShellPlayer: View {
                 else { icon("goforward.10", "Forward 10 seconds", size: 30) { model.seek(model.time + 10) } }
             }
             Spacer()
-            if request.live {
-                Label("LIVE", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold())
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
+            if !request.live {
                 Slider(value: Binding(get: { dragging ?? model.time }, set: { dragging = $0 }), in: 0...max(model.length, 1)) { editing in
                     idle = 0
                     if !editing, let to = dragging { model.seek(to); dragging = nil }
-                }.accessibilityLabel("Seek")
-                HStack {
-                    Text(clockText(dragging ?? model.time))
-                    Spacer()
-                    if request.hasNext { Button("Next episode") { model.close(zap: "next") }.font(.callout.bold()) }
-                    Spacer()
-                    Text("-" + clockText(max(0, model.length - (dragging ?? model.time))))
-                }.font(.caption.monospacedDigit())
+                }.tint(.red).accessibilityLabel("Seek")
+            }
+            HStack {
+                if request.live {
+                    Label("LIVE", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold()).foregroundStyle(.red)
+                } else {
+                    Text(clockText(dragging ?? model.time) + " / " + clockText(model.length)).font(.caption.monospacedDigit())
+                }
+                Spacer()
+                if request.hasNext { Button("Next episode") { model.close(zap: "next") }.font(.callout.bold()) }
+                // Always last in the row, so a narrow or sideways screen never pushes it off.
+                let wide = UIScreen.main.bounds.width > UIScreen.main.bounds.height
+                let tablet = UIDevice.current.userInterfaceIdiom == .pad
+                let full = tablet ? fill : wide
+                icon(full ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                     full ? "Exit full screen" : "Full screen") {
+                    // An iPad window cannot be turned by the app, so there it fills the screen.
+                    if tablet { fill.toggle() } else { turned = !wide; rotate(landscape: !wide) }
+                }
             }
         }
         .padding()
@@ -262,6 +366,13 @@ struct ShellPlayer: View {
                     ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { v in
                         Button("\(v == model.rate ? "✓ " : "")\(v.formatted())×") { model.speed(v) }
                     }
+                }
+            }
+            if request.canSearch { Button("Find subtitles online") { model.status = "Searching…"; model.search(nil) } }
+            if !request.url.isFileURL {
+                Button(recorder.recording == nil ? "Record" : "Stop recording") {
+                    if recorder.recording != nil { recorder.stop() }
+                    else { recorder.start(request.title, from: request.url, agent: request.agent, referrer: request.referrer) }
                 }
             }
             Menu("Screen") {

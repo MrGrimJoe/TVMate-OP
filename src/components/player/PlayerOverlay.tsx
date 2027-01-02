@@ -798,26 +798,6 @@ export const PlayerOverlay: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          {favKind && (
-            <button
-              type="button"
-              onClick={() =>
-                void toggleFavorite({
-                  itemId: activePlayback.id,
-                  kind: favKind,
-                  sourceId: activePlayback.sourceId,
-                  title: activePlayback.title,
-                  subtitle: activePlayback.subtitle,
-                  image: activePlayback.poster,
-                })
-              }
-              aria-label="Toggle favorite"
-              className="flex h-10 w-10 items-center justify-center text-white hover:text-white/70"
-            >
-              <Heart className={`h-4 w-4 ${favorited ? 'fill-amber-400 text-amber-400' : ''}`} />
-            </button>
-          )}
-
           <RecordButton
             tone="overlay"
             title={activePlayback.title}
@@ -851,13 +831,24 @@ export const PlayerOverlay: React.FC = () => {
             }}
           />
 
+            <button type="button" onClick={() => setActiveDrawer(activeDrawer === 'tracks' ? null : 'tracks')} aria-label="Audio and subtitles" className={icon}>
+              <Captions className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={() => setActiveDrawer(activeDrawer ? null : 'menu')} aria-label="Settings" className={icon}>
+              <Settings2 className="h-5 w-5" />
+            </button>
+            {(isAndroidHost() || document.pictureInPictureEnabled) && (
+              <button type="button" onClick={() => { if (isAndroidHost()) nativePip(); else void engineRef.current?.togglePictureInPicture(); }} aria-label="Picture-in-Picture" className={icon}>
+                <PictureInPicture2 className="h-4 w-4" />
+              </button>
+            )}
         </div>
       </div>
 
       {/* Contextual VLC Control Drawers */}
       {activeDrawer && (
         <div
-          className={`absolute bottom-24 right-4 z-40 max-h-[calc(100dvh-7rem)] overflow-y-auto ${activeDrawer === 'tracks' ? 'w-[28rem]' : 'w-80'} max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6`}
+          className={`absolute right-4 top-16 z-40 max-h-[calc(100dvh-9rem)] overflow-y-auto ${activeDrawer === 'tracks' ? 'w-[28rem]' : 'w-80'} max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-surface/95 p-4 shadow-2xl backdrop-blur-md lg:right-6`}
           onClick={(e) => e.stopPropagation()}
         >
           {activeDrawer === 'menu' && (
@@ -865,6 +856,13 @@ export const PlayerOverlay: React.FC = () => {
               {activePlayback.kind === 'channel' && last() && last()!.id !== activePlayback.id && (
                 <button type="button" onClick={() => playMedia(last()!)} className="flex w-full rounded-md px-3 py-2.5 text-left text-sm text-label hover:bg-white/5">
                   Back to {last()!.title}
+                </button>
+              )}
+              {favKind && (
+                <button type="button" onClick={() => void toggleFavorite({ itemId: activePlayback.id, kind: favKind, sourceId: activePlayback.sourceId, title: activePlayback.title, subtitle: activePlayback.subtitle, image: activePlayback.poster })}
+                  className="flex w-full items-center justify-between rounded-md px-3 py-2.5 text-sm text-label hover:bg-white/5">
+                  <span>{favorited ? 'Remove from favorites' : 'Add to favorites'}</span>
+                  <Heart className={`h-4 w-4 ${favorited ? 'fill-amber-400 text-amber-400' : 'text-label-3'}`} />
                 </button>
               )}
               {([
@@ -1087,7 +1085,12 @@ export const PlayerOverlay: React.FC = () => {
 
       {/* Centre transport */}
       {shown && !busy && (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-12 bg-black/40">
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-6 bg-black/40 sm:gap-12">
+          {adjacentTargets.prev && (
+            <button type="button" onClick={() => playMedia(adjacentTargets.prev!)} aria-label="Previous" className={`${big} h-11 w-11`}>
+              <ChevronLeft className="h-8 w-8" />
+            </button>
+          )}
           {!live && snap?.seekable && (
             <button type="button" onClick={() => engineRef.current?.seekRelative(-10)} aria-label="Rewind 10 seconds" className={`${big} h-12 w-12`}>
               <RotateCcw className="h-8 w-8" />
@@ -1099,6 +1102,11 @@ export const PlayerOverlay: React.FC = () => {
           {!live && snap?.seekable && (
             <button type="button" onClick={() => engineRef.current?.seekRelative(10)} aria-label="Forward 10 seconds" className={`${big} h-12 w-12`}>
               <RotateCw className="h-8 w-8" />
+            </button>
+          )}
+          {adjacentTargets.next && (
+            <button type="button" onClick={() => playMedia(adjacentTargets.next!)} aria-label="Next" className={`${big} h-11 w-11`}>
+              <ChevronRight className="h-8 w-8" />
             </button>
           )}
         </div>
@@ -1127,20 +1135,10 @@ export const PlayerOverlay: React.FC = () => {
 
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-1">
-            {adjacentTargets.prev && (
-              <button type="button" onClick={() => playMedia(adjacentTargets.prev!)} aria-label="Previous" className={icon}>
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-            )}
-            {adjacentTargets.next && (
-              <button type="button" onClick={() => playMedia(adjacentTargets.next!)} aria-label="Next" className={icon}>
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            )}
             <button type="button" onClick={() => engineRef.current?.toggleMute()} aria-label={snap?.muted ? 'Unmute' : 'Mute'} className={icon}>
               {snap?.muted || snap?.volume === 0 ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
-            <input type="range" min={0} max={1} step={0.05} value={snap?.muted ? 0 : snap?.volume ?? 1} onChange={(e) => engineRef.current?.setVolume(Number(e.target.value))} aria-label="Volume" className="hidden h-1 w-20 cursor-pointer accent-white sm:block" />
+            <input type="range" min={0} max={1} step={0.05} value={snap?.muted ? 0 : snap?.volume ?? 1} onChange={(e) => engineRef.current?.setVolume(Number(e.target.value))} aria-label="Volume" className="hidden h-1 w-20 cursor-pointer accent-white [@media(pointer:fine)]:sm:block" />
             {live ? (
               // Pausing falls behind; pressing LIVE reloads at the newest picture.
               <button type="button" onClick={() => void engineRef.current?.retry()} aria-label="Go to live" className="ml-2 inline-flex items-center gap-1.5 text-xs font-semibold text-white">
@@ -1156,18 +1154,7 @@ export const PlayerOverlay: React.FC = () => {
             )}
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            <button type="button" onClick={() => setActiveDrawer(activeDrawer === 'tracks' ? null : 'tracks')} aria-label="Audio and subtitles" className={icon}>
-              <Captions className="h-5 w-5" />
-            </button>
-            <button type="button" onClick={() => setActiveDrawer(activeDrawer ? null : 'menu')} aria-label="Settings" className={icon}>
-              <Settings2 className="h-5 w-5" />
-            </button>
-            {(isAndroidHost() || document.pictureInPictureEnabled) && (
-              <button type="button" onClick={() => { if (isAndroidHost()) nativePip(); else void engineRef.current?.togglePictureInPicture(); }} aria-label="Picture-in-Picture" className={icon}>
-                <PictureInPicture2 className="h-4 w-4" />
-              </button>
-            )}
+          <div className="flex shrink-0 items-center">
             <button type="button" onClick={() => void toggleFullscreen()} aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'} className={icon}>
               {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             </button>

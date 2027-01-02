@@ -1,5 +1,5 @@
 // A picture of every screen, filled with made-up data. Run after `bun run build && bunx vite preview`.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { chromium, webkit } from 'playwright';
 
@@ -12,9 +12,9 @@ const films = ['The Long Harbour', 'Paper Satellites', 'Quiet Orchard', 'Night F
 const art = (t, w, h) => `${DATA}/art/${w}x${h}/${encodeURIComponent(t)}.svg`;
 let list = '#EXTM3U\n', n = 0;
 const add = (attrs, name, file) => { list += `#EXTINF:-1 ${attrs},${name}\n${DATA}/${file}\n`; };
-for (const [g, all] of Object.entries(names)) for (const c of all) add(`tvg-id="c${n}" tvg-logo="${art(c, 200, 200)}" group-title="${g}"`, c, `live/${n++}.ts`);
-films.forEach((f, i) => add(`tvg-logo="${art(f, 300, 450)}" group-title="Movies"`, f, `movie/${i}.mp4`));
-for (const s of ['Harbour Lights', 'The Cartographers']) for (let e = 1; e <= 4; e++) add(`tvg-logo="${art(s, 300, 450)}" group-title="Series"`, `${s} S01E0${e}`, `series/${s.length}${e}.mp4`);
+for (const [g, all] of Object.entries(names)) for (const c of all) add(`tvg-id="c${n}" tvg-logo="${art(c, 200, 200)}" group-title="${g}"`, c, `live/${n++}.webm`);
+films.forEach((f, i) => add(`tvg-logo="${art(f, 300, 450)}" group-title="Movies"`, f, `movie/${i}.webm`));
+for (const s of ['Harbour Lights', 'The Cartographers']) for (let e = 1; e <= 4; e++) add(`tvg-logo="${art(s, 300, 450)}" group-title="Series"`, `${s} S01E0${e}`, `series/${s.length}${e}.webm`);
 
 const stamp = (ms) => new Date(ms).toISOString().replace(/[-:T]/g, '').slice(0, 14) + ' +0000';
 const hour = Math.floor(Date.now() / 36e5) * 36e5;
@@ -27,8 +27,13 @@ for (let c = 0; c < n; c++) {
 }
 guide += '</tv>';
 
+const clip = readFileSync(new URL('./demo.webm', import.meta.url));
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
+  if (/^\/(live|movie|series)\//.test(req.url)) {
+    res.setHeader('Content-Type', 'video/webm');
+    return res.end(clip);
+  }
   const art = req.url.match(/^\/art\/(\d+)x(\d+)\/(.*)\.svg/);
   if (art) {
     const [, w, h, t] = art, hue = [...t].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
@@ -49,8 +54,12 @@ const missed = [];
 
 for (const [device, engine, viewport] of devices) {
   mkdirSync(`${OUT}/${device}`, { recursive: true });
-  const browser = await engine.launch(process.env.CHROME && engine === chromium ? { executablePath: process.env.CHROME } : {});
+  const browser = await engine.launch(engine === chromium ? { executablePath: process.env.CHROME || undefined, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } : {});
   const page = await (await browser.newContext({ viewport, serviceWorkers: 'block', reducedMotion: 'reduce' })).newPage();
+  await page.route('**/api.demo.invalid/**', (route) => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+    json: { installId: 'demo-install', invitation: { provider: { id: 'demo', name: 'Demo Provider' }, dataSharing: { fields: [] }, expiresAt: Date.now() + 864e5 } },
+  }));
   let count = 0;
   const shot = async (name) => { await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/${device}/${String(++count).padStart(2, '0')}-${name}.png` }); };
   const open = async (section) => { await page.goto(`${APP}/?section=${section}`); await page.waitForTimeout(1200); };
@@ -92,6 +101,32 @@ for (const [device, engine, viewport] of devices) {
   await step('vod', 'movie-details', () => page.getByText(films[0]).locator('visible=true').first());
   await step('series', 'series-details', () => page.getByText('Harbour Lights').locator('visible=true').first());
   for (const tab of ['Uploads', 'Activity', 'Backup']) await step('recordings', `recordings-${tab.toLowerCase()}`, () => page.getByRole('tab', { name: tab }));
+  // The player: controls, then each panel over them.
+  const film = () => page.getByText(films[0]).locator('visible=true').first();
+  const button = (name) => () => page.getByRole('button', { name }).locator('visible=true').first();
+  const wake = () => () => ({ click: async () => { await page.waitForTimeout(1500); await page.mouse.move(100, 200); await page.mouse.move(160, 240); } });
+  await step('vod', 'player-controls', film, text('Play Movie'), wake());
+  await step('vod', 'player-captions', film, text('Play Movie'), wake(), button('Audio and subtitles'));
+  await step('vod', 'player-settings', film, text('Play Movie'), wake(), button('Settings'));
+  await step('add', 'qr-scanner', button('Scan a QR code'));
+  await step('sources', 'send-to-tv', text('Forward connection'));
+  await page.goto(`${APP}/i/${'demo'.repeat(6)}`);
+  await shot('provider-invitation');
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${APP}/?tv=1&section=sources`);
+  await page.waitForTimeout(1500);
+  try { await text('Log in with phone')().click({ timeout: 4000 }); await shot('tv-login'); } catch (e) { console.log(e.message); missed.push(`${device}: tv-login`); }
+  try {
+    await open('settings');
+    await text('Parental lock')().click();
+    await page.getByPlaceholder('Choose a PIN').fill('2468');
+    await page.getByPlaceholder('Repeat PIN').fill('2468');
+    await text('Save PIN')().click();
+    await page.waitForTimeout(1000);
+    await open('settings');
+    await text('Parental lock')().click({ timeout: 4000 });
+    await shot('parental-locked');
+  } catch (e) { console.log(e.message); missed.push(`${device}: parental-locked`); }
   await browser.close();
 }
 server.close();

@@ -46,6 +46,7 @@ targets:
         UILaunchScreen: {}
         TVMateAPIURL: $(TVMATE_API_URL)
         TVMateSubtitleKey: $(OPENSUBTITLES_API_KEY)
+        UIBackgroundModes: [audio]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: TVMate plays streams from devices on your network.
