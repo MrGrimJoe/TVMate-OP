@@ -2,7 +2,7 @@ import type * as DashJs from 'dashjs';
 import type Hls from 'hls.js';
 import type { HlsConfig } from 'hls.js';
 import { classifyMediaUrl } from '../media/urlClassifier';
-import { hasNativeHost, isAndroidHost, nativePlay, nativePlayerError, setZapHandler, setSubtitleHandler } from '../platform/host';
+import { hasNativeHost, isAndroidHost, isIosHost, nativePlay, nativePlayerError, setZapHandler, setSubtitleHandler } from '../platform/host';
 import { answerNativePlayer, canFindSubtitles } from '../media/onlineSubtitles';
 import type { AspectRatioMode, DrmConfig, MediaFormat, PlaybackTarget } from '../types/media';
 import {
@@ -392,8 +392,8 @@ export class PlaybackEngine {
         /^(rtsp|rtsps|rtp|udp|rtmp|rtmps|srt|mms):/i.test(target.streamUrl) ||
         target.streamUrl.includes('|') ||
         target.formatHint === 'mpegts' ||
-        // The WebView cannot read subtitles inside a film file; the Android player can.
-        (isAndroidHost() && (target.kind === 'vod' || target.kind === 'episode')) ||
+        // The WebView cannot read subtitles inside a film file; the native player can.
+        ((isAndroidHost() || isIosHost()) && (target.kind === 'vod' || target.kind === 'episode')) ||
         /\.(ts|mkv|avi)(\?|$)/i.test(target.streamUrl))
     ) {
       return this.playNative(target);

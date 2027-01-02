@@ -76,6 +76,9 @@ export const nativePip = () => bridge()?.postMessage(JSON.stringify({ type: 'pip
 /** The Android app is the only wrapper with system bars and picture-in-picture to manage. */
 export const isAndroidHost = () => hasNativeHost() && /Android/i.test(navigator.userAgent);
 
+/** The iPhone and iPad shell. Its web view, like Android's, cannot read subtitles inside a film file. */
+export const isIosHost = () => typeof window !== 'undefined' && hasNativeHost() && 'webkit' in window;
+
 // A plain loop: playlists run to tens of megabytes, where a per-byte callback is noticeably slow.
 const decode = (b64: string) => {
   const raw = atob(b64);
