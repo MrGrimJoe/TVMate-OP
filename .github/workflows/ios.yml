@@ -37,6 +37,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile && bun run build && cp -R dist native/ios/web
+        env:
+          VITE_TVMATE_API_URL: ${{ vars.VITE_TVMATE_API_URL }}
+          VITE_TVMATE_PAIR_URL: ${{ vars.VITE_TVMATE_PAIR_URL }}
+          VITE_OPENSUBTITLES_KEY: ${{ secrets.OPENSUBTITLE || secrets.VITE_OPENSUBTITLES_KEY }}
       - run: brew install xcodegen && cd native/ios && xcodegen && pod install
       - run: |
           cd native/ios
