@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Apple app: movie and series details pages (plot, cast, rating, poster), episodes by season, resume, favourite and retry. Details text needs an Xtream source.
+
+## Unreleased
+
 - Fixed: a badly spaced subtitle file showed the whole film's text at once and then nothing.
 - Fixed: a remembered built-in track no longer replaces a subtitle you just loaded.
 - Online subtitles: short list by language, retried without the year, and an OpenSubtitles key can be typed in Settings, Playback.

@@ -33,7 +33,7 @@ struct HomeView: View {
             .searchable(text: $search, prompt: "Search everything")
             .navigationTitle("Home")
             .navigationDestination(for: Channel.self) { c in
-                if c.seriesID == nil { PlayerView(channel: c) } else { EpisodesView(series: c) }
+                if c.kind == .live || (c.kind == .series && c.seriesID == nil) { PlayerView(channel: c) } else { DetailsView(item: c) }
             }
             .onAppear { recent = store.recent() }
         }

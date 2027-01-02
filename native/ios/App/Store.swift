@@ -112,12 +112,16 @@ enum SourceList {
         } catch { self.error = error.localizedDescription }
     }
 
-    func episodes(of series: Channel) async throws -> [Channel] {
-        guard var s = source, let sid = series.seriesID else { return [] }
+    /// Xtream details, plus the episodes of a series. Other sources have no movie details.
+    func details(of item: Channel) async throws -> (details: Details, episodes: [Channel]) {
+        let series = item.seriesID != nil
+        guard var s = source, !s.user.isEmpty, item.cmd == nil, item.id >= 0 else { return (Details(), []) }
         s.address = s.address.trimmingCharacters(in: .whitespacesAndNewlines)
         if !s.address.contains("://") { s.address = "http://" + s.address }
         while s.address.hasSuffix("/") { s.address.removeLast() }
-        return try Catalog.episodes(try await call(s, "get_series_info", ["series_id": sid]), source: s)
+        let id = item.seriesID ?? item.url.deletingPathExtension().lastPathComponent
+        let data = try await call(s, series ? "get_series_info" : "get_vod_info", [series ? "series_id" : "vod_id": id])
+        return (Details.parse(data), series ? try Catalog.episodes(data, source: s) : [])
     }
 
     private func call(_ s: Source, _ action: String, _ extra: [String: String] = [:]) async throws -> Data {
@@ -144,6 +148,7 @@ enum SourceList {
 
     private func resumeKey(_ c: Channel) -> String { "resume\(profile)|\(c.kind.rawValue)|\(c.url.lastPathComponent)" }
     func resumeSeconds(_ c: Channel) -> Int { UserDefaults.standard.integer(forKey: resumeKey(c)) }
+    func forgetResume(_ c: Channel) { UserDefaults.standard.removeObject(forKey: resumeKey(c)) }
     func remember(_ c: Channel, seconds: Int, position: Float) {
         guard c.kind != .live, seconds > 0 else { return }
         UserDefaults.standard.set(position > 0.95 ? 0 : seconds, forKey: resumeKey(c))

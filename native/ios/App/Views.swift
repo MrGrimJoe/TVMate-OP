@@ -111,7 +111,7 @@ struct ChannelsView: View {
                 .searchable(text: $search)
                 .navigationTitle(group == "All" ? kind.rawValue : group)
                 .navigationDestination(for: Channel.self) { c in
-                    if c.seriesID == nil { PlayerView(channel: c, queue: ordered) } else { EpisodesView(series: c) }
+                    if c.kind == .live || (c.kind == .series && c.seriesID == nil) { PlayerView(channel: c, queue: ordered) } else { DetailsView(item: c, queue: ordered) }
                 }
                 .overlay {
                     if store.loading { ProgressView() } else if let e = store.error { Text(e).padding() }
@@ -141,32 +141,6 @@ struct ChannelsView: View {
                     }.padding()
                 }
                 .refreshable { if let s = store.source { await store.load(s) } }
-        }
-    }
-}
-
-struct EpisodesView: View {
-    let series: Channel
-    init(series: Channel) { self.series = series }
-    @EnvironmentObject var store: Store
-    @State private var episodes: [Channel] = []
-    @State private var message: String? = "Loading…"
-    var body: some View {
-        List(episodes) { e in
-            NavigationLink { PlayerView(channel: e, queue: episodes) } label: {
-                VStack(alignment: .leading) {
-                    Text(e.name)
-                    Text(e.group).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .overlay { if let message { Text(message).padding() } }
-        .navigationTitle(series.name)
-        .task {
-            do {
-                episodes = try await store.episodes(of: series)
-                message = episodes.isEmpty ? "No episodes found." : nil
-            } catch { message = error.localizedDescription }
         }
     }
 }
